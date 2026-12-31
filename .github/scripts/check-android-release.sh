@@ -13,7 +13,7 @@ dexdump="$(find "$sdk/build-tools" -name dexdump | sort -V | tail -1)"
 
 # The class, up to where the next one starts.
 class="$("$dexdump" "$apk" | awk '
-  /Class descriptor/ { on = index($0, "Ldev/openward/openward/VaultKeystore;") }
+  /Class descriptor/ { on = index($0, "Lcom/hesperialabs/vaelik/VaultKeystore;") }
   on')"
 [ -n "$class" ] || { echo "VaultKeystore is not in $apk" >&2; exit 1; }
 for method in create read remove; do

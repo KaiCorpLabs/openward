@@ -7,7 +7,7 @@
 //
 // The SSH case needs the S2 test servers (spikes/s2-ssh/servers/up.sh) and
 // their key where the app can read it: the iOS simulator reads the Mac's
-// files, so `--dart-define=S2_FIXTURES=$HOME/Library/Caches/openward/s2-fixtures`
+// files, so `--dart-define=S2_FIXTURES=$HOME/Library/Caches/vaelik/s2-fixtures`
 // is enough; the Android emulator reaches the Mac at 10.0.2.2 but not its
 // files: `--dart-define=S2_HOST=10.0.2.2 --dart-define=S2_KEY_B64=$(base64 < "$S2/id_ed25519")`.
 
@@ -23,20 +23,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:openward/app.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/rust_init.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/tabs/tab_strip.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/key_bar.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/ui/tokens.dart';
-import 'package:openward/welcome/whats_new.dart';
+import 'package:vaelik/app.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/rust_init.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/tabs/tab_strip.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/key_bar.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/ui/tokens.dart';
+import 'package:vaelik/welcome/whats_new.dart';
 
 import '../test/core_folder.dart';
 
@@ -75,16 +75,16 @@ const _host = String.fromEnvironment('S2_HOST', defaultValue: '127.0.0.1');
 const _keyB64 = String.fromEnvironment('S2_KEY_B64');
 
 /// The CI and `make ci` pass it: there a skipped SSH case would pass untested.
-const _requireServers = bool.fromEnvironment('OPENWARD_REQUIRE_SERVERS');
+const _requireServers = bool.fromEnvironment('VAELIK_REQUIRE_SERVERS');
 
 /// The S2 fixtures if the servers answer and the key is readable here.
 Future<String?> _servers() async {
   final cache = Platform.isLinux ? '.cache' : 'Library/Caches';
   var fixtures = _fixturesDefine.isNotEmpty
       ? _fixturesDefine
-      : '${Platform.environment['HOME']}/$cache/openward/s2-fixtures';
+      : '${Platform.environment['HOME']}/$cache/vaelik/s2-fixtures';
   if (_keyB64.isNotEmpty) {
-    final dir = await Directory.systemTemp.createTemp('openward-s2-');
+    final dir = await Directory.systemTemp.createTemp('vaelik-s2-');
     File('${dir.path}/id_ed25519')
         .writeAsBytesSync(base64.decode(_keyB64.replaceAll(RegExp(r'\s'), '')));
     fixtures = dir.path;
@@ -106,13 +106,13 @@ void main() {
   setUpAll(initRustLib);
 
   late Directory dir;
-  late OpenWard app;
+  late Vaelik app;
 
   setUp(() async {
     // Tried on the desktop too: its layout and limits as a phone's.
     Device.debugMobile = true;
-    dir = await Directory.systemTemp.createTemp('openward-mobile-');
-    app = await OpenWard.open(
+    dir = await Directory.systemTemp.createTemp('vaelik-mobile-');
+    app = await Vaelik.open(
       dataDir: '${dir.path}/data',
       requireOnboarding: false,
     );
@@ -139,15 +139,15 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          openWardProvider.overrideWithValue(app),
+          vaelikProvider.overrideWithValue(app),
           settingsFileProvider.overrideWithValue(settings),
           sshConfigFileProvider.overrideWithValue('${dir.path}/no-ssh-config'),
         ],
-        child: const OpenWardApp(),
+        child: const VaelikApp(),
       ),
     );
     await _settle(tester);
-    return ProviderScope.containerOf(tester.element(find.byType(OpenWardApp)));
+    return ProviderScope.containerOf(tester.element(find.byType(VaelikApp)));
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -380,8 +380,8 @@ void main() {
       markTestSkipped("the phone's keychain: iOS or Android only");
       return;
     }
-    final fresh = await Directory.systemTemp.createTemp('openward-vault-');
-    final vault = await OpenWard.open(
+    final fresh = await Directory.systemTemp.createTemp('vaelik-vault-');
+    final vault = await Vaelik.open(
       dataDir: '${fresh.path}/data',
       requireOnboarding: true,
     );

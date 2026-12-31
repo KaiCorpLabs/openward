@@ -57,7 +57,7 @@ words = ("the vault manifest is signed by an admin device and every member key i
          "re-encrypt items lazily on the next write").split()
 tokens = 0
 start = time.time()
-w("\x1b[1m\x1b[38;5;208m● OpenWard agent\x1b[0m  \x1b[90mcwd ~/project\x1b[0m\r\n\r\n")
+w("\x1b[1m\x1b[38;5;208m● Vaelik agent\x1b[0m  \x1b[90mcwd ~/project\x1b[0m\r\n\r\n")
 round_ = 0
 while time.time() - start < 25:
     round_ += 1

@@ -9,8 +9,8 @@ import 'connection.dart' show hostsChanged;
 import 'match.dart';
 
 /// The core, opened in `main` (or by a test) and injected with an override.
-final openWardProvider = Provider<OpenWard>(
-  (ref) => throw UnimplementedError('override openWardProvider'),
+final vaelikProvider = Provider<Vaelik>(
+  (ref) => throw UnimplementedError('override vaelikProvider'),
 );
 
 /// Whether the core gives what the vault holds in this phase.
@@ -20,7 +20,7 @@ bool vaultPhaseOpen(VaultPhase phase) =>
 /// Whether the vault can be read right now. While it cannot the core
 /// answers with nothing, which is not the same as there being nothing:
 /// what is on hand stays until it opens and everything is read again.
-bool vaultOpen(OpenWard app) => vaultPhaseOpen(app.securityState().phase);
+bool vaultOpen(Vaelik app) => vaultPhaseOpen(app.securityState().phase);
 
 /// The `ssh_config` to import from; null for the user's `~/.ssh/config`.
 /// Tests point it at a file of their own.
@@ -95,14 +95,14 @@ class LibraryNotifier extends Notifier<Library> {
   }
 
   Library _load() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     _behind = false;
     return Library(hosts: app.hosts(), groups: app.groups());
   }
 
   /// After anything that changes the vault.
   void refresh() {
-    if (vaultOpen(ref.read(openWardProvider))) state = _load();
+    if (vaultOpen(ref.read(vaelikProvider))) state = _load();
   }
 
   /// The core told of a change: [catchUp] will read it.

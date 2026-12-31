@@ -10,11 +10,11 @@ PUBSPEC = (HERE.parents[1] / "app" / "pubspec.yaml").read_text(encoding="utf-8")
 VERSION = re.search(r"^version: *([^+\s]+)", PUBSPEC, re.M)[1]
 # As the jobs of a tag leave them, a folder per artifact.
 BUILT = {
-    "OpenWard-macOS": ["macos.dmg", "macos.dmg.commit"],
-    "OpenWard-Windows": ["windows-x64.zip"],
-    "OpenWard-Linux": ["linux-x64.tar.gz"],
-    "OpenWard-container-Linux-x86_64": ["linux-x86_64.tar.gz"],
-    "OpenWard-container-Linux-aarch64": ["linux-aarch64.tar.gz"],
+    "Vaelik-macOS": ["macos.dmg", "macos.dmg.commit"],
+    "Vaelik-Windows": ["windows-x64.zip"],
+    "Vaelik-Linux": ["linux-x64.tar.gz"],
+    "Vaelik-container-Linux-x86_64": ["linux-x86_64.tar.gz"],
+    "Vaelik-container-Linux-aarch64": ["linux-aarch64.tar.gz"],
 }
 SENT = ["linux-aarch64.tar.gz", "linux-x86_64.tar.gz", "macos.dmg", "windows-x64.zip"]
 
@@ -25,7 +25,7 @@ def draft(tag, version=VERSION, without=()):
             for name in names:
                 if name in without:
                     continue
-                path = pathlib.Path(tmp, folder, f"OpenWard-{version}-{name}")
+                path = pathlib.Path(tmp, folder, f"Vaelik-{version}-{name}")
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(name)
         return subprocess.run(
@@ -38,9 +38,9 @@ class DraftRelease(unittest.TestCase):
         run = draft(f"v{VERSION}")
         self.assertEqual(run.returncode, 0, run.stderr)
         sums = dict(reversed(line.split()) for line in run.stdout.splitlines() if re.match(r"[0-9a-f]{64} ", line))
-        self.assertEqual(sorted(sums), [f"OpenWard-{VERSION}-{n}" for n in SENT])
+        self.assertEqual(sorted(sums), [f"Vaelik-{VERSION}-{n}" for n in SENT])
         for name in SENT:
-            self.assertEqual(sums[f"OpenWard-{VERSION}-{name}"], hashlib.sha256(name.encode()).hexdigest())
+            self.assertEqual(sums[f"Vaelik-{VERSION}-{name}"], hashlib.sha256(name.encode()).hexdigest())
         command = run.stdout.splitlines()[-1]
         self.assertIn("SHA256SUMS", command)
         self.assertIn("--draft", command)

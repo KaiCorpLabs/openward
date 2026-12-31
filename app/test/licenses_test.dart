@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/fonts.dart';
+import 'package:vaelik/core/fonts.dart';
 
 /// A path as the code writes it: Windows lists `assets\fonts`.
 String _slashed(String path) => path.replaceAll(r'\', '/');
@@ -47,7 +47,7 @@ void main() {
     ]) {
       expect(packages, contains(p));
     }
-    expect(packages.where((p) => p.startsWith('openward-')), isEmpty);
+    expect(packages.where((p) => p.startsWith('vaelik-')), isEmpty);
     expect(core.every((e) => (e['text']! as String).length > 100), isTrue);
   });
 }

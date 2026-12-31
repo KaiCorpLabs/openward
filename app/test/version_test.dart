@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/version.dart';
+import 'package:vaelik/core/version.dart';
 
 void main() {
   test('the version shown matches pubspec.yaml', () {

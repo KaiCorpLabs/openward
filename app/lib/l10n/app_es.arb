@@ -1,7 +1,7 @@
 {
   "@@locale": "es",
   "about": "Acerca de",
-  "aboutVersion": "OpenWard {version}",
+  "aboutVersion": "Vaelik {version}",
   "@aboutVersion": {
     "placeholders": {
       "version": {
@@ -298,7 +298,7 @@
     }
   },
   "cancelled": "Cancelado.",
-  "certCriticalOptions": "pone condiciones que OpenWard no conoce",
+  "certCriticalOptions": "pone condiciones que Vaelik no conoce",
   "checkingCopy": "{count, plural, =1{Comprobando si ya está en el destino…} other{Comprobando si {count} elementos ya están en el destino…}}",
   "@checkingCopy": {
     "placeholders": {
@@ -524,7 +524,7 @@
     }
   },
   "commandHistory": "Historial de comandos",
-  "commandHistoryHelp": "Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con {keys}. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio. Dentro de tmux, GNU Screen o Mosh no hay historial: OpenWard no puede seguir ahí lo que escribes.",
+  "commandHistoryHelp": "Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con {keys}. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio. Dentro de tmux, GNU Screen o Mosh no hay historial: Vaelik no puede seguir ahí lo que escribes.",
   "@commandHistoryHelp": {
     "placeholders": {
       "keys": {
@@ -1157,11 +1157,11 @@
   "errCycle": "un grupo no puede estar dentro de sí mismo",
   "errFileChanged": "el archivo ha cambiado mientras tanto",
   "errInUse": "otros hosts saltan por él",
-  "errInternal": "algo ha fallado dentro de OpenWard (más en «Detalles»)",
+  "errInternal": "algo ha fallado dentro de Vaelik (más en «Detalles»)",
   "errInvalid": "lo que dice no encaja",
-  "errNewerFormat": "tus datos los escribió una versión más nueva de OpenWard",
+  "errNewerFormat": "tus datos los escribió una versión más nueva de Vaelik",
   "errNotFound": "ya no existe",
-  "errOpenElsewhere": "otro OpenWard tiene abiertos estos datos",
+  "errOpenElsewhere": "otro Vaelik tiene abiertos estos datos",
   "errStorage": "el disco no lo ha aceptado",
   "errorDetailsHint": "En inglés, tal como lo dice el núcleo: cópialo si nos informas del problema.",
   "errorDetailsTitle": "Detalles del error",
@@ -1193,7 +1193,7 @@
       }
     }
   },
-  "failureAuthKeyUnread": "{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: OpenWard no ha podido leerla.",
+  "failureAuthKeyUnread": "{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: Vaelik no ha podido leerla.",
   "@failureAuthKeyUnread": {
     "placeholders": {
       "user": {
@@ -1207,7 +1207,7 @@
       }
     }
   },
-  "failureAuthKeyUnsupported": "{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: está hecha o protegida con {what}, que OpenWard no admite.",
+  "failureAuthKeyUnsupported": "{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: está hecha o protegida con {what}, que Vaelik no admite.",
   "@failureAuthKeyUnsupported": {
     "placeholders": {
       "user": {
@@ -1605,7 +1605,7 @@
       }
     }
   },
-  "forgetKeyBody": "OpenWard deja de confiar en esta clave.",
+  "forgetKeyBody": "Vaelik deja de confiar en esta clave.",
   "forgetKeyThen": "La próxima vez que conectes se preguntará otra vez por su clave, salvo que haya otra en la que confíes.",
   "forgetKeyTitle": "¿Olvidar la clave de {name}?",
   "@forgetKeyTitle": {
@@ -1749,7 +1749,7 @@
     }
   },
   "hostKey": "Clave del host",
-  "hostKeyOtherTypeBody": "OpenWard conoce {where} por su clave {known}, pero ahora ofrece una {offered} que no conoce. Puede que el servidor haya cambiado sus claves, o que otro equipo se haga pasar por él: confía en ella solo si sabes por qué ha cambiado.",
+  "hostKeyOtherTypeBody": "Vaelik conoce {where} por su clave {known}, pero ahora ofrece una {offered} que no conoce. Puede que el servidor haya cambiado sus claves, o que otro equipo se haga pasar por él: confía en ella solo si sabes por qué ha cambiado.",
   "@hostKeyOtherTypeBody": {
     "placeholders": {
       "where": {
@@ -1771,7 +1771,7 @@
       }
     }
   },
-  "hostKeyUnknownBody": "OpenWard aún no conoce la clave de {where}. Compara la huella con la que te dé quien administra el servidor antes de confiar en ella.",
+  "hostKeyUnknownBody": "Vaelik aún no conoce la clave de {where}. Compara la huella con la que te dé quien administra el servidor antes de confiar en ella.",
   "@hostKeyUnknownBody": {
     "placeholders": {
       "where": {
@@ -1905,7 +1905,7 @@
   "importIntoGroup": "Se guardan en el grupo «~/.ssh/config». Un host trae consigo los hosts por los que salta.",
   "importIntro": "Trae tus hosts de otro programa. Solo se leen: el original no cambia.",
   "lookingForPrograms": "Buscando programas en este equipo…",
-  "importKeepsFile": "El fichero no se toca, y las claves se quedan donde están: OpenWard guarda la ruta, nunca la clave.",
+  "importKeepsFile": "El fichero no se toca, y las claves se quedan donde están: Vaelik guarda la ruta, nunca la clave.",
   "importKey": "Importar una clave",
   "importKeyAction": "Importar…",
   "importKeyIntro": "Pega una clave privada o elige su archivo. Se guarda como un archivo nuevo en ~/.ssh; el original no cambia.",
@@ -2316,7 +2316,7 @@
   "keyFailed": "No se ha podido (más en «Detalles»).",
   "keyFileTooBig": "Ese archivo es demasiado grande para ser una clave.",
   "keyInKnownHosts": "en ~/.ssh/known_hosts",
-  "keyInOpenWard": "guardada en OpenWard",
+  "keyInVaelik": "guardada en Vaelik",
   "keyMissing": "No está en este equipo",
   "keyMissingWarning": "{path} no está en este equipo. {count, plural, =0{Cópiala o cambia la ruta antes de usarla.} =1{El host que la usa no podrá usar esa clave hasta que la copies o cambies la ruta.} other{Los {count} hosts que la usan no podrán usar esa clave hasta que la copies o cambies la ruta.}}",
   "@keyMissingWarning": {
@@ -2340,7 +2340,7 @@
   },
   "keyNoPublicHalf": "Sin .pub al lado: su tipo se sabrá al conectar",
   "keyNotOpenSsh": "Esta clave no es de OpenSSH: su frase de paso se cambia con el programa que la hizo.",
-  "keyNotReadable": "Eso no es una clave privada que OpenWard pueda leer (OpenSSH, PEM o PuTTY).",
+  "keyNotReadable": "Eso no es una clave privada que Vaelik pueda leer (OpenSSH, PEM o PuTTY).",
   "keyNow": "Ahora ({algorithm})",
   "@keyNow": {
     "placeholders": {
@@ -2393,7 +2393,7 @@
   "keyTypeRsa": "Para servidores antiguos que no aceptan nada más nuevo. Tarda unos segundos en crearse.",
   "keyTypeSecurityEcdsa": "ECDSA P-256 en la llave: la tienen todas las llaves FIDO2.",
   "keyTypeSecurityEd25519": "Ed25519 en la llave: la mejor opción si tu llave la tiene (casi todas desde 2020).",
-  "keyUnsupported": "Esta clave está hecha o protegida con {what}, que OpenWard no admite. Si es su cifrado, guárdala en el formato de OpenSSH con el programa que la hizo.",
+  "keyUnsupported": "Esta clave está hecha o protegida con {what}, que Vaelik no admite. Si es su cifrado, guárdala en el formato de OpenSSH con el programa que la hizo.",
   "@keyUnsupported": {
     "placeholders": {
       "what": {
@@ -2402,7 +2402,7 @@
     }
   },
   "keys": "Claves",
-  "keysHelp": "Una ruta por línea. OpenWard guarda la ruta, nunca la clave.",
+  "keysHelp": "Una ruta por línea. Vaelik guarda la ruta, nunca la clave.",
   "keysInOrder": "Se prueban en este orden; arrastra para cambiarlo.",
   "keysIntro": "Las claves privadas de ~/.ssh. Se quedan ahí: el vault solo guarda qué clave usa cada host. Aquí puedes crear claves, traer las que tengas y subir la parte pública a un servidor.",
   "kindDynamic": "Dinámico (-D)",
@@ -2413,7 +2413,7 @@
   "kindRemoteShort": "Remoto",
   "knownHosts": "Hosts conocidos",
   "knownHostsFileChanged": "El fichero ha cambiado desde que se mostró. Vuelve a mirarlo antes de quitar nada.",
-  "knownHostsIntro": "Las claves de servidor en las que confías. Al conectar se miran las de OpenWard y las de {file}; las nuevas se guardan en OpenWard.",
+  "knownHostsIntro": "Las claves de servidor en las que confías. Al conectar se miran las de Vaelik y las de {file}; las nuevas se guardan en Vaelik.",
   "@knownHostsIntro": {
     "placeholders": {
       "file": {
@@ -2557,7 +2557,7 @@
     }
   },
   "keepLocalTerminals": "Conservar terminales locales al salir",
-  "keepLocalTerminalsHelp": "Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión. Van en GNU Screen, que ocupa todo el terminal: lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.",
+  "keepLocalTerminalsHelp": "Los terminales locales nuevos siguen en ejecución al salir de Vaelik y se recuperan al volver. Cerrar su pestaña o panel termina la sesión. Van en GNU Screen, que ocupa todo el terminal: lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.",
   "keepLocalTerminalsMissing": "Instala GNU Screen en este equipo para conservar los terminales locales.",
   "localShell": "Local",
   "localTerminal": "Terminal local",
@@ -2595,7 +2595,7 @@
       }
     }
   },
-  "logIncomplete": "Se corta antes del final: OpenWard se cerró de golpe.",
+  "logIncomplete": "Se corta antes del final: Vaelik se cerró de golpe.",
   "logMarkBack": "Volvió la conexión",
   "logMarkFull": "Registro lleno",
   "logMarkLost": "Se cortó la conexión",
@@ -2704,7 +2704,7 @@
   "logsAll": "Todas",
   "logsAlsoHere": "También en este equipo",
   "logsAppQuit": "Se cerró la app",
-  "logsAppQuitAt": "OpenWard se cerró a las {time} sin acabar la sesión. Esto es lo último que se guardó.",
+  "logsAppQuitAt": "Vaelik se cerró a las {time} sin acabar la sesión. Esto es lo último que se guardó.",
   "@logsAppQuitAt": {
     "placeholders": {
       "time": {
@@ -3100,7 +3100,7 @@
   "netRefused": "conexión rechazada.",
   "netTimeout": "tiempo de espera agotado.",
   "netUnreachable": "no se llega al host.",
-  "netUnreachableMac": "no se llega al host. Si está en tu red local, mira que OpenWard tenga permiso en Ajustes del Sistema › Privacidad y seguridad › Red local.",
+  "netUnreachableMac": "no se llega al host. Si está en tu red local, mira que Vaelik tenga permiso en Ajustes del Sistema › Privacidad y seguridad › Red local.",
   "newEllipsis": "Nuevo…",
   "newFolder": "Nueva carpeta",
   "newGroup": "Nuevo grupo",
@@ -3153,7 +3153,7 @@
   "newsIdentitiesTitle": "Identidades",
   "newsImportBody": "Hosts, grupos, identidades y túneles de Termius, PuTTY, KiTTY, MobaXterm, Tabby o SecureCRT, y hosts de un CSV, desde «…» › Importar… en la barra lateral. Las contraseñas no se traen.",
   "newsImportTitle": "Importar desde tu cliente anterior",
-  "newsKeysBody": "Crea claves Ed25519, ECDSA o RSA, importa las tuyas, mira sus huellas y súbelas a un servidor sin salir de OpenWard, como ssh-copy-id.",
+  "newsKeysBody": "Crea claves Ed25519, ECDSA o RSA, importa las tuyas, mira sus huellas y súbelas a un servidor sin salir de Vaelik, como ssh-copy-id.",
   "newsKeysTitle": "Claves",
   "newsLatencyBody": "La barra de estado dice cuánto tarda el servidor en responder, con una gráfica de las últimas comprobaciones; en ámbar si sube mucho sobre lo habitual. Al pasar el ratón, la ruta y el cifrado.",
   "newsLatencyTitle": "La latencia, siempre a la vista",
@@ -3420,7 +3420,7 @@
   "openRemoteWith": "Abrir con…",
   "openSection": "Abiertas",
   "openSftp": "Abrir SFTP",
-  "openSshStillWarns": "OpenWard no modifica ~/.ssh/known_hosts: ssh seguirá avisando hasta que quites la clave vieja de allí ({command}).",
+  "openSshStillWarns": "Vaelik no modifica ~/.ssh/known_hosts: ssh seguirá avisando hasta que quites la clave vieja de allí ({command}).",
   "@openSshStillWarns": {
     "placeholders": {
       "command": {
@@ -3511,7 +3511,7 @@
   "passphraseTitle": "Frase de la clave",
   "passphrasesDiffer": "Las dos frases de paso no coinciden.",
   "passwordTitle": "Contraseña",
-  "passwordsNever": "Las contraseñas no se traen nunca: OpenWard las pide al conectar.",
+  "passwordsNever": "Las contraseñas no se traen nunca: Vaelik las pide al conectar.",
   "paste": "Pegar",
   "pasteHasHidden": "Lleva caracteres que no se ven, en ámbar: un terminal los obedece aunque no los enseñe.",
   "pasteHiddenTitle": "¿Pegar con caracteres que no se ven?",
@@ -3596,7 +3596,7 @@
   },
   "persistentNote": "tmux ocupa todo el terminal. Lo que escribes ahí no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.",
   "persistentOff": "No",
-  "persistentOn": "Sí, recuperar con tmux al volver a abrir Openward",
+  "persistentOn": "Sí, recuperar con tmux al volver a abrir Vaelik",
   "persistentSession": "Sesión persistente",
   "pickIdentity": "Elige una identidad o «Ninguna».",
   "pinField": "PIN",
@@ -3736,7 +3736,7 @@
     }
   },
   "previewLive": "Los cambios se ven al momento en toda la ventana.",
-  "previewNoPasswords": "{count, plural, =1{No se trae la contraseña o frase de paso guardada: OpenWard la pide al conectar.} other{No se traen las {count} contraseñas y frases de paso guardadas: OpenWard las pide al conectar.}}",
+  "previewNoPasswords": "{count, plural, =1{No se trae la contraseña o frase de paso guardada: Vaelik la pide al conectar.} other{No se traen las {count} contraseñas y frases de paso guardadas: Vaelik las pide al conectar.}}",
   "@previewNoPasswords": {
     "placeholders": {
       "count": {
@@ -3909,7 +3909,7 @@
       }
     }
   },
-  "quitTitle": "¿Salir de OpenWard?",
+  "quitTitle": "¿Salir de Vaelik?",
   "quitTransfers": "{count, plural, =1{1 transferencia en curso} other{{count} transferencias en curso}}",
   "@quitTransfers": {
     "placeholders": {
@@ -3949,7 +3949,7 @@
   "readTermiusNoKey": "La clave de Termius no está en el llavero. Abre Termius una vez en este equipo y vuelve a intentarlo.",
   "readTermiusNoSecretTool": "Falta el programa secret-tool, con el que se lee la clave de Termius del llavero. Instala libsecret-tools (Debian, Ubuntu) o libsecret (Fedora, Arch) y vuelve a intentarlo.",
   "readTermiusNotFound": "No hay datos de Termius en este equipo.",
-  "readTermiusTooBig": "Los datos de Termius superan lo que OpenWard puede leer de una vez. No se ha importado nada.",
+  "readTermiusTooBig": "Los datos de Termius superan lo que Vaelik puede leer de una vez. No se ha importado nada.",
   "readTermiusWrongKey": "La clave del llavero no abre los datos de Termius; puede que Termius haya cambiado su formato. No se ha importado nada.",
   "readUnreadable": "No se ha podido leer el archivo (más en «Detalles»).",
   "readingFile": "Leyendo el archivo…",
@@ -4584,7 +4584,7 @@
     }
   },
   "showSidebar": "Abrir la barra lateral",
-  "sidebarHelp": "Se recuerda al cerrar OpenWard. Oculta, se asoma al dejar el ratón en el borde izquierdo de la ventana.",
+  "sidebarHelp": "Se recuerda al cerrar Vaelik. Oculta, se asoma al dejar el ratón en el borde izquierdo de la ventana.",
   "sidebarHidden": "Oculta",
   "sidebarOnSession": "Con un terminal delante",
   "sidebarOnSessionHelp": "Con un terminal o un SFTP delante, la barra puede plegarse sola. En el inicio y en las páginas vuelve a como esté arriba.",
@@ -4596,8 +4596,8 @@
   "sidebarWidthHelp": "Arrastra el borde de la barra para cambiarlo, entre 220 y 420 px. Un doble clic en el borde lo restablece.",
   "skCannotVerify": "la llave no sabe hacer claves que pidan siempre su PIN (le falta credProtect)",
   "skLocked": "la llave está bloqueada por demasiados PIN incorrectos: desconéctala y vuelve a conectarla",
-  "skNoAccess": "Windows no deja a OpenWard hablar con la llave: usa el agente de OpenSSH de Windows (ssh-add) para las llaves de seguridad",
-  "skNoAccessLinux": "Linux no deja a OpenWard abrir la llave: falta la regla de udev que da acceso a /dev/hidraw* (la instalan los paquetes libfido2 o u2f-udev)",
+  "skNoAccess": "Windows no deja a Vaelik hablar con la llave: usa el agente de OpenSSH de Windows (ssh-add) para las llaves de seguridad",
+  "skNoAccessLinux": "Linux no deja a Vaelik abrir la llave: falta la regla de udev que da acceso a /dev/hidraw* (la instalan los paquetes libfido2 o u2f-udev)",
   "skNoKey": "no hay ninguna llave de seguridad conectada",
   "skNotThisKey": "la llave conectada no es la de esta clave",
   "skNotTouched": "no se tocó la llave a tiempo",
@@ -4728,7 +4728,7 @@
   "startShortcutSearch": "buscar",
   "startTitle": "Inicio",
   "starting": "Arrancando…",
-  "startupElsewhereBody": "Otro OpenWard tiene abiertos estos datos (otra copia de la app, o una compilación de desarrollo). Ciérralo y vuelve a abrir este; no se ha cambiado nada en {folder}.",
+  "startupElsewhereBody": "Otro Vaelik tiene abiertos estos datos (otra copia de la app, o una compilación de desarrollo). Ciérralo y vuelve a abrir este; no se ha cambiado nada en {folder}.",
   "@startupElsewhereBody": {
     "placeholders": {
       "folder": {
@@ -4736,7 +4736,7 @@
       }
     }
   },
-  "startupErrorBody": "Puede que los escribiera una versión más nueva de OpenWard, que la carpeta no tenga permisos o que el archivo esté dañado. No se ha borrado ni cambiado nada en {folder}.",
+  "startupErrorBody": "Puede que los escribiera una versión más nueva de Vaelik, que la carpeta no tenga permisos o que el archivo esté dañado. No se ha borrado ni cambiado nada en {folder}.",
   "@startupErrorBody": {
     "placeholders": {
       "folder": {
@@ -4745,8 +4745,8 @@
     }
   },
   "startupErrorDetails": "Detalles",
-  "startupErrorTitle": "OpenWard no ha podido abrir sus datos",
-  "startupNewerBody": "Tus datos los guardó una versión más nueva de OpenWard. Vuelve a abrirlos con esa versión: no se ha borrado ni cambiado nada en {folder}.",
+  "startupErrorTitle": "Vaelik no ha podido abrir sus datos",
+  "startupNewerBody": "Tus datos los guardó una versión más nueva de Vaelik. Vuelve a abrirlos con esa versión: no se ha borrado ni cambiado nada en {folder}.",
   "@startupNewerBody": {
     "placeholders": {
       "folder": {
@@ -4754,7 +4754,7 @@
       }
     }
   },
-  "startupNoFolderBody": "OpenWard no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.",
+  "startupNoFolderBody": "Vaelik no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.",
   "startupQuit": "Salir",
   "startupShowFolder": "Mostrar la carpeta de datos",
   "startupSnippet": "Snippet al conectar",
@@ -4879,8 +4879,8 @@
   "termiusBringsSnippets": "Snippets, etiquetas y hosts conocidos",
   "termiusBringsTunnels": "Túneles y proxy",
   "termiusIntro": "Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero. Para leerlos, el sistema te va a pedir permiso: con «Permitir» basta para esta vez.",
-  "termiusIntroLinux": "Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero del sistema. Si el llavero está cerrado, te pedirá su contraseña; si está abierto, la entrega sin preguntar. OpenWard solo la lee si pulsas «Continuar».",
-  "termiusIntroWindows": "Termius guarda tus hosts cifrados en este equipo, con la clave en el Administrador de credenciales de Windows. Windows la entrega sin preguntar: OpenWard solo la lee si pulsas «Continuar».",
+  "termiusIntroLinux": "Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero del sistema. Si el llavero está cerrado, te pedirá su contraseña; si está abierto, la entrega sin preguntar. Vaelik solo la lee si pulsas «Continuar».",
+  "termiusIntroWindows": "Termius guarda tus hosts cifrados en este equipo, con la clave en el Administrador de credenciales de Windows. Windows la entrega sin preguntar: Vaelik solo la lee si pulsas «Continuar».",
   "termiusLeaves": "No se trae",
   "termiusLeavesChains": "Cadenas de saltos (host chaining): añádelas a mano",
   "termiusLeavesKeys": "Claves privadas: se busca la misma en ~/.ssh, o se guarda allí si lo pides",
@@ -4888,7 +4888,7 @@
   "termiusLeavesSerial": "Hosts de puerto serie; los de Mosh entran como SSH",
   "termiusReadOnly": "Es una lectura sin cambios: Termius no se modifica y puede seguir abierto.",
   "termiusTitle": "Leer los datos de Termius",
-  "termiusUnofficial": "No es una función de Termius: OpenWard entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, te decimos qué hosts llegan incompletos y podrás completarlos al volver a importar.",
+  "termiusUnofficial": "No es una función de Termius: Vaelik entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, te decimos qué hosts llegan incompletos y podrás completarlos al volver a importar.",
   "textSize": "Tamaño del texto",
   "textSizeHelp": "De la interfaz, sobre el del sistema. El terminal tiene el suyo.",
   "theHost": "el host",
@@ -5013,7 +5013,7 @@
     }
   },
   "tunnelOpening": "Abriendo…",
-  "tunnelOutOfFiles": "OpenWard no puede tener abiertos más archivos ni conexiones: las que lleguen ahora esperan o se cortan. Cierra algo de lo que tienes abierto.",
+  "tunnelOutOfFiles": "Vaelik no puede tener abiertos más archivos ni conexiones: las que lleguen ahora esperan o se cortan. Cierra algo de lo que tienes abierto.",
   "tunnelPortBusy": "el puerto {port} de este equipo está ocupado.",
   "@tunnelPortBusy": {
     "placeholders": {
@@ -5132,7 +5132,7 @@
     }
   },
   "tunnelsIntro": "Reenvíos de puertos guardados, cada uno con un host. Se abren a mano o al conectar al host, por la misma conexión que el terminal.",
-  "tunnelsKeepConnection": "Un túnel abierto mantiene la conexión con su host aunque cierres la pestaña. Se cierra al cerrarlo aquí o al salir de OpenWard.",
+  "tunnelsKeepConnection": "Un túnel abierto mantiene la conexión con su host aunque cierres la pestaña. Se cierra al cerrarlo aquí o al salir de Vaelik.",
   "tunnelsOf": "Túneles de {host}",
   "@tunnelsOf": {
     "placeholders": {
@@ -5185,7 +5185,7 @@
   },
   "undo": "Deshacer",
   "unknownKeyType": "Tipo desconocido",
-  "unreadableItems": "{count, plural, =1{Un elemento lo guardó una versión más nueva de OpenWard: no se ve aquí, pero sigue en tus datos tal cual.} other{{count} elementos los guardó una versión más nueva de OpenWard: no se ven aquí, pero siguen en tus datos tal cual.}}",
+  "unreadableItems": "{count, plural, =1{Un elemento lo guardó una versión más nueva de Vaelik: no se ve aquí, pero sigue en tus datos tal cual.} other{{count} elementos los guardó una versión más nueva de Vaelik: no se ven aquí, pero siguen en tus datos tal cual.}}",
   "@unreadableItems": {
     "placeholders": {
       "count": {
@@ -5278,7 +5278,7 @@
   "variantLightOnly": "Claro",
   "verificationTitle": "Verificación",
   "verifyRequired": "Pedir el PIN cada vez que se use",
-  "verifyRequiredNote": "Lo exigirá la propia llave. Las claves que hiciste así con OpenWard 0.4.0-beta.7 o anterior solo lo llevan escrito en su archivo: hazlas de nuevo.",
+  "verifyRequiredNote": "Lo exigirá la propia llave. Las claves que hiciste así con la versión 0.4.0-beta.7 o una anterior solo lo llevan escrito en su archivo: hazlas de nuevo.",
   "via": "vía {hops}",
   "@via": {
     "placeholders": {
@@ -5390,7 +5390,7 @@
       }
     }
   },
-  "warnMatch": "Bloque Match{at}: OpenWard no lo evalúa y sus líneas se han saltado.",
+  "warnMatch": "Bloque Match{at}: Vaelik no lo evalúa y sus líneas se han saltado.",
   "@warnMatch": {
     "placeholders": {
       "at": {
@@ -5444,7 +5444,7 @@
       }
     }
   },
-  "warnStartupCommand": "{host} ejecutaba un comando al conectar; OpenWard aún no lo hace solo.",
+  "warnStartupCommand": "{host} ejecutaba un comando al conectar; Vaelik aún no lo hace solo.",
   "@warnStartupCommand": {
     "placeholders": {
       "host": {
@@ -5518,7 +5518,7 @@
   "valueSpeed": "la velocidad",
   "valueStopBits": "el número de bits de parada",
   "welcomeNoConfig": "No hemos encontrado hosts en ~/.ssh/config. Podrás añadirlos a mano en un momento.",
-  "welcomeTitle": "Te damos la bienvenida a OpenWard",
+  "welcomeTitle": "Te damos la bienvenida a Vaelik",
   "whatsNew": "Qué hay de nuevo",
   "whatsNewIntro": "Todo lo que hacías con tu cliente anterior, ya aquí. Lo verás una vez; está también en Ajustes › General.",
   "whatsNewReport": "¿Algo no va? Ajustes › General › Informar de un problema copia lo que hace falta para contarlo.",
@@ -5607,7 +5607,7 @@
   "vaultLegacy": "Este vault está sin cifrar. Puedes protegerlo con una contraseña maestra y un kit de recuperación.",
   "vaultRecovery": "Usar kit de recuperación",
   "vaultKit": "Kit de recuperación",
-  "vaultKitWarning": "Guarda este kit fuera de OpenWard. Quien lo tenga puede abrir esta copia del vault. Si pierdes la contraseña, el kit y todos tus dispositivos, no podremos recuperar tus datos.",
+  "vaultKitWarning": "Guarda este kit fuera de Vaelik. Quien lo tenga puede abrir esta copia del vault. Si pierdes la contraseña, el kit y todos tus dispositivos, no podremos recuperar tus datos.",
   "vaultSaved": "He guardado el kit en un lugar seguro",
   "vaultGroup3": "Grupo 3 del kit",
   "vaultGroup12": "Grupo 12 del kit",
@@ -5630,7 +5630,7 @@
   "vaultStrength": "Robustez de la contraseña",
   "vaultCancel": "Cancelar",
   "vaultKitContinue": "Ya lo he guardado",
-  "vaultScope": "El vault cifrado protege los ítems, los secretos guardados y el historial, los recientes y los registros de OpenWard. Los archivos SSH externos solo se copian al vault cuando lo solicitas.",
+  "vaultScope": "El vault cifrado protege los ítems, los secretos guardados y el historial, los recientes y los registros de Vaelik. Los archivos SSH externos solo se copian al vault cuando lo solicitas.",
   "vaultCloseSessions": "Antes de activar el cifrado, cierra las sesiones abiertas.",
   "vaultCompatibility": "Después de cifrar, las versiones antiguas no podrán abrir este vault. Conserva el kit; no se crea una copia nueva en claro.",
   "vaultChangePassword": "Cambiar la contraseña",
@@ -5686,7 +5686,7 @@
   "vaultImportPassphrase": "Frase de paso del archivo, si hace falta para importarlo",
   "vaultMoveKeyExplain": "Se guardará una copia cifrada y se actualizarán las referencias directas de hosts, grupos e identidades. El archivo original se conserva salvo que elijas eliminarlo.",
   "vaultRemoveSource": "Eliminar el archivo privado original después de verificar la copia",
-  "vaultExportKeyWarning": "Se creará un archivo de clave privada fuera del vault. Protégelo; ya no dependerá del bloqueo de OpenWard.",
+  "vaultExportKeyWarning": "Se creará un archivo de clave privada fuera del vault. Protégelo; ya no dependerá del bloqueo de Vaelik.",
   "vaultSavedCredentials": "Credenciales guardadas",
   "vaultCredentialExplain": "Solo se guardan cuando lo solicitas y la autenticación las verifica. Las contraseñas se vinculan al servidor, puerto, usuario y clave de host. PIN, 2FA y contraseñas de proxy no se guardan.",
   "vaultCredentialPassword": "Contraseña SSH",
@@ -5737,24 +5737,24 @@
   },
   "backupStrength": "Esta copia lleva lo necesario para probar contraseñas sin conexión: es tan fuerte como tu contraseña maestra. Si vas a subirla a la nube o a enviarla, haz que solo se abra con el kit.",
   "backupKitOnly": "Que solo se abra con el kit de recuperación",
-  "backupKitOnlyExplain": "Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y OpenWard 0.4.0-beta.5 y anteriores no la abren.",
+  "backupKitOnlyExplain": "Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y la versión 0.4.0-beta.5 y las anteriores no la abren.",
   "backupExportedKitOnly": "Copia guardada. Solo se abre con el kit de recuperación: consérvalo aparte.",
   "backupOnlyKitOpens": "Esta copia solo se abre con el kit de recuperación que tenía su vault.",
   "backupJsonOpens": "Es una copia en claro: no necesita contraseña ni kit.",
   "backupExists": "Ya hay un archivo con ese nombre y no se ha reemplazado. Elige otro nombre.",
-  "restoreCopy": "Restaurar una copia de OpenWard…",
+  "restoreCopy": "Restaurar una copia de Vaelik…",
   "restoreCopySetup": "Primero pondrás una contraseña a este vault y guardarás su kit. Después elegirás la copia.",
   "vaultKeysStay": "Esto no cambia las claves del vault: una copia antigua se sigue abriendo con la contraseña o el kit de entonces. Si crees que alguien los conoce, empieza con un vault nuevo en Ajustes → Seguridad.",
   "startOver": "Empezar con un vault nuevo…",
   "startOverTitle": "Empezar con un vault nuevo",
   "startOverWhy": "Una copia solo se restaura en un vault vacío, y este tiene datos. Un vault nuevo tiene también claves nuevas: es lo que hace falta si crees que alguien ha podido leer este.",
-  "startOverBody": "Cuando vuelvas a abrir OpenWard, este vault se apartará entero en una carpeta, con su historial, sus recientes y sus registros. No se borra nada. Después crearás uno vacío, con su contraseña y su kit, y podrás restaurar en él una copia.",
+  "startOverBody": "Cuando vuelvas a abrir Vaelik, este vault se apartará entero en una carpeta, con su historial, sus recientes y sus registros. No se borra nada. Después crearás uno vacío, con su contraseña y su kit, y podrás restaurar en él una copia.",
   "startOverExposed": "Las copias antiguas se siguen abriendo con la contraseña y el kit que tenían. Si alguien ha podido leer el vault, cambia también las claves SSH y las contraseñas que guardaba.",
   "startOverSaveCopy": "Guardar una copia…",
   "startOverReady": "Tengo una copia reciente y sé con qué se abre.",
   "startOverGo": "Preparar el vault nuevo",
-  "startOverPending": "La próxima vez que abras OpenWard empezarás con un vault nuevo. Cierra la app del todo y vuelve a abrirla.",
-  "startOverQuit": "Cerrar OpenWard",
+  "startOverPending": "La próxima vez que abras Vaelik empezarás con un vault nuevo. Cierra la app del todo y vuelve a abrirla.",
+  "startOverQuit": "Cerrar Vaelik",
   "startOverCancel": "Seguir con este vault",
   "startOverFailed": "No se ha podido completar: {why}.",
   "@startOverFailed": {
@@ -5822,7 +5822,7 @@
     }
   },
   "newsReturnTitle": "Tras un corte vuelve todo, también los túneles",
-  "newsReturnBody": "OpenWard lo intenta durante horas mientras no haya red, y enseguida cuando vuelve. Un host que pregunta algo al entrar lo pregunta una sola vez para todos sus paneles; si solo tenías un túnel, espera a que conectes con él.",
+  "newsReturnBody": "Vaelik lo intenta durante horas mientras no haya red, y enseguida cuando vuelve. Un host que pregunta algo al entrar lo pregunta una sola vez para todos sus paneles; si solo tenías un túnel, espera a que conectes con él.",
   "newsRsaTitle": "Claves RSA, sin SHA-1",
   "newsRsaBody": "Si un servidor antiguo deja de aceptar tu clave RSA, activa «{setting}» en ese host.",
   "@newsRsaBody": {
@@ -5863,7 +5863,7 @@
   "newsLockTitle": "Bloquear no cierra lo que estabas editando",
   "newsLockBody": "Un editor a medias vuelve con lo escrito al desbloquear. Solo se cierra lo que enseña o pide un secreto. El bloqueo automático cuenta también el tiempo suspendido.",
   "newsPasswordTitle": "Tu contraseña, desde cualquier teclado",
-  "newsPasswordBody": "Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con OpenWard 0.4.0-beta.5 ni con versiones anteriores.",
+  "newsPasswordBody": "Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con la versión 0.4.0-beta.5 ni con las anteriores.",
   "newsKitCopyTitle": "Copias que solo abre el kit",
   "newsKitCopyBody": "Para subir una copia a la nube o enviarla: solo la abre el kit, y no lleva nada con lo que probar contraseñas. Y si tu vault con contraseña y kit ya tiene datos, Ajustes › Seguridad te lleva a uno nuevo donde restaurar una copia, sin borrar el de ahora.",
   "newsKitTitle": "Saber qué hoja del kit vale",
@@ -5873,9 +5873,9 @@
   "newsTunnelScopeTitle": "Mira en qué red escuchan tus túneles",
   "newsTunnelScopeBody": "Editar un túnel ya no cambia la dirección en la que escucha. Antes, uno importado solo para este equipo podía quedar abierto a la red al editarlo. Si en Túneles alguno dice «Toda la red local» y no lo querías así, edítalo y elige «Solo este equipo».",
   "newsDamagedTitle": "Un registro dañado ya no cierra el vault",
-  "newsDamagedBody": "OpenWard aparta lo que está dañado, dice qué es y abre lo demás. Lo encontrarás en Ajustes › Seguridad.",
+  "newsDamagedBody": "Vaelik aparta lo que está dañado, dice qué es y abre lo demás. Lo encontrarás en Ajustes › Seguridad.",
   "newsCopiesTitle": "Copias y ediciones por SFTP",
-  "newsCopiesBody": "Una carpeta con un enlace roto se copia y dice qué ha quedado fuera. Si cierras con cambios sin subir en un archivo remoto, OpenWard pregunta antes de descartarlos.",
+  "newsCopiesBody": "Una carpeta con un enlace roto se copia y dice qué ha quedado fuera. Si cierras con cambios sin subir en un archivo remoto, Vaelik pregunta antes de descartarlos.",
   "newsAwaitTitle": "Reconexión y terminal local",
   "newsAwaitBody": "Una conexión que se corta con el vault bloqueado espera a que lo abras y sigue sola. Pegar un texto largo en un terminal local ya no congela la ventana.",
   "newsScreenTitle": "Reconexión con GNU Screen",
@@ -5945,7 +5945,7 @@
   "welcomeNoConfigMobile": "Añade tus hosts a mano en un momento, o impórtalos de un archivo exportado de otro programa.",
   "vaultDeviceUnlockMobile": "Desbloquear con este teléfono",
   "importFromFile": "Importar desde un archivo exportado (PuTTY, MobaXterm, SecureCRT, CSV…)",
-  "errDamaged": "está dañado y OpenWard lo ha apartado",
+  "errDamaged": "está dañado y Vaelik lo ha apartado",
   "errCredential": "la contraseña o el kit no son correctos",
   "vaultWrongPassword": "La contraseña no es correcta.",
   "vaultWrongPasswordTryKit": "Si no la recuerdas, usa el kit de recuperación.",
@@ -5966,8 +5966,8 @@
       }
     }
   },
-  "quarantineBody": "OpenWard no puede abrirlos con las claves de este vault. Siguen en el disco tal como estaban: no se usan, no se borran y no se cambian. Si tienes una copia sana de los archivos, ponla en su sitio y reintenta.",
-  "quarantineHostKeys": "Un registro dañado podría ser la clave de un host, o su revocación. Mientras haya alguno, OpenWard pregunta antes de confiar en una clave que no hayas aceptado aquí.",
+  "quarantineBody": "Vaelik no puede abrirlos con las claves de este vault. Siguen en el disco tal como estaban: no se usan, no se borran y no se cambian. Si tienes una copia sana de los archivos, ponla en su sitio y reintenta.",
+  "quarantineHostKeys": "Un registro dañado podría ser la clave de un host, o su revocación. Mientras haya alguno, Vaelik pregunta antes de confiar en una clave que no hayas aceptado aquí.",
   "quarantineRecord": "Registro del vault",
   "quarantineHistory": "Historial de comandos",
   "quarantineRecent": "Conexiones recientes",
@@ -6002,7 +6002,7 @@
     }
   },
   "quarantineDiscardBody": "Se borra del disco y no se puede recuperar.",
-  "quarantineDiscardRecords": "No se sabe qué guardaba un registro dañado. Si era la clave conocida o revocada de un host, OpenWard tratará ese host como nuevo: comprueba su huella la próxima vez que te conectes.",
+  "quarantineDiscardRecords": "No se sabe qué guardaba un registro dañado. Si era la clave conocida o revocada de un host, Vaelik tratará ese host como nuevo: comprueba su huella la próxima vez que te conectes.",
   "quarantineNone": "No hay elementos dañados",
   "quarantineNoneBody": "Todo lo de este vault se abre.",
   "backupWithoutDamaged": "{n, plural, =1{Un registro está dañado: no irá en la copia.} other{{n} registros están dañados: no irán en la copia.}}",
@@ -6054,7 +6054,7 @@
       }
     }
   },
-  "hostKeyInDoubtBody": "El vault tiene registros dañados, y uno de ellos podría ser la clave de {where} o su revocación. OpenWard no puede saber si esta clave es la de siempre: compara la huella con la que te dé quien administra el servidor.",
+  "hostKeyInDoubtBody": "El vault tiene registros dañados, y uno de ellos podría ser la clave de {where} o su revocación. Vaelik no puede saber si esta clave es la de siempre: compara la huella con la que te dé quien administra el servidor.",
   "@hostKeyInDoubtBody": {
     "placeholders": {
       "where": {
@@ -6070,7 +6070,7 @@
   "errSessionsOpen": "hay sesiones abiertas que se están registrando; ciérralas antes",
   "errBusy": "hay otro cambio del vault en marcha",
   "errSystemKey": "el sistema no ha entregado la clave que guarda",
-  "errNotABackup": "el archivo no es una copia de OpenWard, o está dañado",
+  "errNotABackup": "el archivo no es una copia de Vaelik, o está dañado",
   "errBackupChanged": "la copia ya no es la que comprobaste",
   "errNotEmpty": "este vault ya tiene datos",
   "vaultFailed": "No se ha podido completar: {why}.",
@@ -6107,7 +6107,7 @@
   "vaultChangeAction": "Cambiar…",
   "vaultRegenerateAction": "Regenerar…",
   "vaultPasswordHelp": "El kit sigue valiendo cuando la cambias.",
-  "vaultKitHelp": "Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de OpenWard 0.4.0-beta.5 y anteriores no la llevan).",
+  "vaultKitHelp": "Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de la versión 0.4.0-beta.5 y anteriores no la llevan).",
   "@vaultKitHelp": {
     "placeholders": {
       "fingerprint": {
@@ -6129,7 +6129,7 @@
   "vaultOptionDeviceBody": "Se abre con tu sesión del sistema, sin contraseña. Si pierdes su llavero, pierdes el vault. Podrás crear la contraseña y el kit después.",
   "vaultOptionDeviceBodyMobile": "Se abre al desbloquear el teléfono. Si borras la app o cambias de teléfono, pierdes el vault. Podrás crear la contraseña y el kit después.",
   "vaultOptionPlainBody": "Quien pueda leer los archivos de tu usuario leerá también tus datos. Podrás cifrarlo después en Ajustes → Seguridad.",
-  "hostKeyInDoubtNewerBody": "El vault tiene registros de una versión más nueva de OpenWard que esta no sabe leer, y uno de ellos podría ser la clave de {where} o su revocación. Actualiza OpenWard, o compara la huella con la que te dé quien administra el servidor.",
+  "hostKeyInDoubtNewerBody": "El vault tiene registros de una versión más nueva de Vaelik que esta no sabe leer, y uno de ellos podría ser la clave de {where} o su revocación. Actualiza Vaelik, o compara la huella con la que te dé quien administra el servidor.",
   "@hostKeyInDoubtNewerBody": {
     "placeholders": {
       "where": {
@@ -6140,7 +6140,7 @@
   "keysIntroVault": "Las claves de ~/.ssh, que se quedan ahí, y las que guardas cifradas en el vault. Aquí puedes crear claves, traer las que tengas y subir la parte pública a un servidor.",
   "logsGoToSecurity": "Ir a Seguridad",
   "vaultSection": "Vault",
-  "vaultNativeUnsupported": "Este equipo no ofrece una protección que OpenWard pueda usar.",
+  "vaultNativeUnsupported": "Este equipo no ofrece una protección que Vaelik pueda usar.",
   "togetherAnswer": "Hay {count} conexiones esperando a este servidor: lo que escribas sirve para todas. Si cancelas, solo se cierra esta.",
   "@togetherAnswer": {
     "placeholders": {

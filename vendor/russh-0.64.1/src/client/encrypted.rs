@@ -483,7 +483,7 @@ impl Session {
                 };
 
                 if let Some(channel) = self.channels.get(&local_id) {
-                    // OpenWard: here and not in the task that opened it, which
+                    // Vaelik: here and not in the task that opened it, which
                     // could do so after an adjustment that comes next.
                     channel
                         .window_size()
@@ -497,7 +497,7 @@ impl Session {
                         })
                         .await
                         .is_ok();
-                    // OpenWard: whoever opened it gave up meanwhile. Left
+                    // Vaelik: whoever opened it gave up meanwhile. Left
                     // open, it would take the place of another for as long
                     // as the connection lasts (`MaxSessions`).
                     if !waited_for {
@@ -528,7 +528,7 @@ impl Session {
                     return Ok(());
                 }
                 if let Some(ref mut enc) = self.common.encrypted {
-                    // OpenWard: what was still to be sent has nobody to read
+                    // Vaelik: what was still to be sent has nobody to read
                     // it, and no window will come for it.
                     if let Some(channel) = enc.channels.get_mut(&channel_num) {
                         channel.pending_data.clear();
@@ -755,7 +755,7 @@ impl Session {
                     )? as u32;
                 }
                 if let Some(chan) = self.channels.get(&channel_num) {
-                    // OpenWard: added to what the writers have left, that
+                    // Vaelik: added to what the writers have left, that
                     // is less than `new_size` by what they have queued. Put
                     // in its place, they could send more than the server
                     // takes: the rest stops everything else that goes out.

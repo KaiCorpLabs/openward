@@ -6,16 +6,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/import/import_dialog.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/programs.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/import/import_dialog.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
 /// Looks for as long as the test says.
-class _Core extends FakeOpenWard {
+class _Core extends FakeVaelik {
   final programs = Completer<List<FoundProgram>>();
   final sshConfig = Completer<List<ImportPreview>>();
   int reads = 0;

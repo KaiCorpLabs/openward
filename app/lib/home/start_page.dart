@@ -831,7 +831,7 @@ class _Favorites extends ConsumerWidget {
       final library = ref.read(libraryProvider.notifier);
       await runAction(
         context,
-        () => ref.read(openWardProvider).orderFavorites(ids: ids),
+        () => ref.read(vaelikProvider).orderFavorites(ids: ids),
       );
       library.refresh();
     }

@@ -1,4 +1,4 @@
-// What the system hears of what is going on (`openward/sessions`): Android
+// What the system hears of what is going on (`vaelik/sessions`): Android
 // keeps it alive with a service, iOS asks for time. In every layout, and
 // through a turn of the phone. It counts work, not tabs (MV-106), and Back
 // does not end it (MV-107).
@@ -6,15 +6,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/connection.dart' show Phase;
-import 'package:openward/core/platform.dart';
-import 'package:openward/sftp/transfers.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/tunnels/tunnels.dart';
+import 'package:vaelik/core/connection.dart' show Phase;
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/sftp/transfers.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/tunnels/tunnels.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
@@ -33,7 +33,7 @@ void main() {
     text = '';
     sentBehind = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('openward/sessions'), (
+        .setMockMethodCallHandler(const MethodChannel('vaelik/sessions'), (
           call,
         ) async {
           if (call.method == 'background') {
@@ -52,10 +52,7 @@ void main() {
   tearDown(() {
     Device.debugMobile = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('openward/sessions'),
-          null,
-        );
+        .setMockMethodCallHandler(const MethodChannel('vaelik/sessions'), null);
   });
 
   /// A session more, with the start page in front of it.

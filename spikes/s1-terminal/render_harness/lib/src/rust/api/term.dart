@@ -77,7 +77,7 @@ abstract class TermSession implements RustOpaqueInterface {
 
 /// One pull of damage from the engine.
 class FrameBatch {
-  /// Damage frame v1 (`openward-term` frame.rs).
+  /// Damage frame v1 (`vaelik-term` frame.rs).
   final Uint8List frame;
 
   /// When the oldest input reflected in this frame was fed (`now_micros`

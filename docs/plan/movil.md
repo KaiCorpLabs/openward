@@ -102,7 +102,7 @@ fvm flutter build apk --release --target-platform android-arm64
 fvm flutter build ios --simulator --debug
 
 # Con los servidores S2 (spikes/s2-ssh/servers/up.sh)
-S2=$HOME/Library/Caches/openward/s2-fixtures
+S2=$HOME/Library/Caches/vaelik/s2-fixtures
 fvm flutter test integration_test/mobile_test.dart -d <simulador iOS> \
   --dart-define=S2_FIXTURES=$S2
 fvm flutter test integration_test/mobile_test.dart -d emulator-5554 \

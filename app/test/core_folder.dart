@@ -2,8 +2,8 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/local_data.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/local_data.dart';
 
 /// Deletes `dir`, where `core` keeps its data, once what `core` was still
 /// writing is on disk. Without `core`, or with one already disposed, there is
@@ -20,7 +20,7 @@ import 'package:openward/src/rust/api/local_data.dart';
 /// cannot be deleted fails its test.
 Future<void> deleteCoreFolder(
   Directory dir, {
-  OpenWard? core,
+  Vaelik? core,
   Duration patience = const Duration(seconds: 5),
 }) async {
   // As `TabsNotifier.leaveApp` when the app quits.

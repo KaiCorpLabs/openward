@@ -15,10 +15,10 @@ import '../terminal/controller.dart';
 /// Every workspace, by name.
 class WorkspacesNotifier extends Notifier<List<WorkspaceView>> {
   @override
-  List<WorkspaceView> build() => ref.read(openWardProvider).workspaces();
+  List<WorkspaceView> build() => ref.read(vaelikProvider).workspaces();
 
   void refresh() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     if (vaultOpen(app)) state = app.workspaces();
   }
 }

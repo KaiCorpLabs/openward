@@ -3,17 +3,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/hosts/serial_dialog.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/security/settings.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/hosts/serial_dialog.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/security/settings.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
-class _Failing extends FakeOpenWard {
+class _Failing extends FakeVaelik {
   _Failing() {
     security = SecurityView(
       onboardingRequired: false,
@@ -37,7 +37,7 @@ Future<AppLocalizations> _show(WidgetTester tester, Widget child) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [openWardProvider.overrideWithValue(_Failing())],
+      overrides: [vaelikProvider.overrideWithValue(_Failing())],
       child: MaterialApp(
         theme: materialTheme(OwThemes.grafito),
         localizationsDelegates: AppLocalizations.localizationsDelegates,

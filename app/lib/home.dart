@@ -115,7 +115,7 @@ class _HomeState extends ConsumerState<Home> {
         return AppExitResponse.exit;
       },
     );
-    _vault = ref.read(openWardProvider).watchVault().listen((_) {
+    _vault = ref.read(vaelikProvider).watchVault().listen((_) {
       ref.read(libraryProvider.notifier).changed();
       // A burst of writes (an import, a drag of favorites) is read once.
       _vaultRead ??= Timer(const Duration(milliseconds: 30), _vaultChanged);
@@ -123,15 +123,14 @@ class _HomeState extends ConsumerState<Home> {
     // This device's choice reaches the core now and on every change.
     ref.listenManual(
       settingsProvider.select((s) => s.readOsRelease),
-      (_, enabled) => ref
-          .read(openWardProvider)
-          .setReadOsReleaseEverywhere(enabled: enabled),
+      (_, enabled) =>
+          ref.read(vaelikProvider).setReadOsReleaseEverywhere(enabled: enabled),
       fireImmediately: true,
     );
     ref.listenManual(
       settingsProvider.select((s) => s.sessionLog),
       (_, enabled) =>
-          ref.read(openWardProvider).setSessionLogEverywhere(enabled: enabled),
+          ref.read(vaelikProvider).setSessionLogEverywhere(enabled: enabled),
       fireImmediately: true,
     );
     systemsNotTold.addListener(_offerOsRelease);

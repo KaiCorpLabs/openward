@@ -71,7 +71,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
   final _pin = TextEditingController();
   late final _name = TextEditingController(text: _freeName());
   late final _comment = TextEditingController(
-    text: ref.read(openWardProvider).keyComment(),
+    text: ref.read(vaelikProvider).keyComment(),
   );
   final _passphrase = TextEditingController();
   final _again = TextEditingController();
@@ -125,7 +125,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
       _cause = null;
     });
     final r = await ref
-        .read(openWardProvider)
+        .read(vaelikProvider)
         .generateSecurityKey(
           name: name,
           kind: _type == SshKeyType.ecdsa
@@ -158,7 +158,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
     });
     try {
       final result = await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .generateEnclaveKey(
             name: _name.text.trim(),
             comment: _comment.text.trim(),
@@ -201,7 +201,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
       _error = null;
       _cause = null;
     });
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final make = _inVault ? app.generateVaultKey : app.generateKey;
     final r = await make(
       name: name,
@@ -589,7 +589,7 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
       _error = null;
       _cause = null;
     });
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final phrase = _unlockPhrase.text.isEmpty ? null : _unlockPhrase.text;
     final r = _inVault
         ? _file != null
@@ -814,7 +814,7 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
 
   void _start({HostView? host, QuickTarget? target}) {
     final install = startKeyInstall(
-      ref.read(openWardProvider),
+      ref.read(vaelikProvider),
       widget.line,
       hostId: host?.id,
       target: target,

@@ -2,8 +2,8 @@
 //
 //   fvm flutter test integration_test/ui_test.dart -d macos
 //
-// Screenshots (rendered by the app itself) go to $TMPDIR/openward-shots, or
-// where --dart-define=OPENWARD_SHOTS says.
+// Screenshots (rendered by the app itself) go to $TMPDIR/vaelik-shots, or
+// where --dart-define=VAELIK_SHOTS says.
 // The SSH part needs the S2 test servers (spikes/s2-ssh/servers/up.sh).
 
 @Timeout(Duration(minutes: 3))
@@ -27,60 +27,60 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:openward/app.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/rust_init.dart';
-import 'package:openward/core/errors.dart' show appNavigator;
-import 'package:openward/core/settings.dart';
-import 'package:openward/history/history.dart';
-import 'package:openward/identities/identities.dart';
-import 'package:openward/keys/keys.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/identities.dart';
-import 'package:openward/src/rust/api/local_data.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart'
+import 'package:vaelik/app.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/rust_init.dart';
+import 'package:vaelik/core/errors.dart' show appNavigator;
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/history/history.dart';
+import 'package:vaelik/identities/identities.dart';
+import 'package:vaelik/keys/keys.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
+import 'package:vaelik/src/rust/api/local_data.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart'
     show ConflictChoice, TransferDirection, TransferSource;
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/hosts/editors.dart' show EditorFrame;
-import 'package:openward/hosts/hosts_page.dart';
-import 'package:openward/hosts/sidebar.dart';
-import 'package:openward/logs/log_viewer.dart';
-import 'package:openward/logs/logs.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/snippets.dart';
-import 'package:openward/tabs/close_guard.dart' show confirmQuit;
-import 'package:openward/tabs/connection_motion.dart' show StalledBar;
-import 'package:openward/tabs/session_view.dart';
-import 'package:openward/tabs/tab_strip.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/terminal_pane.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/terminal/renderer.dart';
-import 'package:openward/settings/settings_page.dart';
-import 'package:openward/snippets/run_on_hosts.dart';
-import 'package:openward/snippets/snippets.dart';
-import 'package:openward/sftp/sftp_controller.dart';
-import 'package:openward/sftp/transfers.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/tunnels/tunnels.dart';
-import 'package:openward/ui/environment.dart';
-import 'package:openward/ui/tokens.dart';
-import 'package:openward/welcome/whats_new.dart';
-import 'package:openward/window/sidebar_state.dart';
-import 'package:openward/workspaces/workspaces.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/hosts/editors.dart' show EditorFrame;
+import 'package:vaelik/hosts/hosts_page.dart';
+import 'package:vaelik/hosts/sidebar.dart';
+import 'package:vaelik/logs/log_viewer.dart';
+import 'package:vaelik/logs/logs.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/snippets.dart';
+import 'package:vaelik/tabs/close_guard.dart' show confirmQuit;
+import 'package:vaelik/tabs/connection_motion.dart' show StalledBar;
+import 'package:vaelik/tabs/session_view.dart';
+import 'package:vaelik/tabs/tab_strip.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/renderer.dart';
+import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/snippets/run_on_hosts.dart';
+import 'package:vaelik/snippets/snippets.dart';
+import 'package:vaelik/sftp/sftp_controller.dart';
+import 'package:vaelik/sftp/transfers.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/tunnels/tunnels.dart';
+import 'package:vaelik/ui/environment.dart';
+import 'package:vaelik/ui/tokens.dart';
+import 'package:vaelik/welcome/whats_new.dart';
+import 'package:vaelik/window/sidebar_state.dart';
+import 'package:vaelik/workspaces/workspaces.dart';
 
 import '../test/core_folder.dart';
 
-/// Where screenshots go: `--dart-define=OPENWARD_SHOTS=…` (the CI), or the
+/// Where screenshots go: `--dart-define=VAELIK_SHOTS=…` (the CI), or the
 /// temporary folder. A define, because the test app does not see the
 /// environment of `flutter test`.
 String get _shotsPath {
-  const defined = String.fromEnvironment('OPENWARD_SHOTS');
+  const defined = String.fromEnvironment('VAELIK_SHOTS');
   return defined.isNotEmpty
       ? defined
-      : '${Directory.systemTemp.path}/openward-shots';
+      : '${Directory.systemTemp.path}/vaelik-shots';
 }
 
 final _shots = Directory(_shotsPath);
@@ -135,18 +135,18 @@ Future<void> _until(
 /// not see the environment or the working directory of `flutter test`).
 String get _repo {
   var dir = File(Platform.resolvedExecutable).parent;
-  while (!Directory('${dir.path}/core/crates/openward-import').existsSync()) {
+  while (!Directory('${dir.path}/core/crates/vaelik-import').existsSync()) {
     if (dir.parent.path == dir.path) fail('repository not found');
     dir = dir.parent;
   }
   return dir.path;
 }
 
-/// Copies the made-up Termius data (core/crates/openward-import/tests/
+/// Copies the made-up Termius data (core/crates/vaelik-import/tests/
 /// fixtures/termius) to where Termius keeps it under `home`.
 void _termiusIn(String home) {
   final from = Directory(
-    '$_repo/core/crates/openward-import/tests/fixtures/termius/Termius/IndexedDB/file__0.indexeddb.leveldb',
+    '$_repo/core/crates/vaelik-import/tests/fixtures/termius/Termius/IndexedDB/file__0.indexeddb.leveldb',
   );
   final data = Platform.isMacOS
       ? '$home/Library/Application Support/Termius'
@@ -196,14 +196,14 @@ Finder _tab(String title) => find.descendant(
 );
 
 /// `make ci` passes it: there a skipped SSH case would pass untested.
-const _requireServers = bool.fromEnvironment('OPENWARD_REQUIRE_SERVERS');
+const _requireServers = bool.fromEnvironment('VAELIK_REQUIRE_SERVERS');
 
 /// The S2 fixtures directory if the test servers are up, else null.
 Future<String?> _servers() async {
   final cache = Platform.isMacOS ? 'Library/Caches' : '.cache';
   final fixtures =
       Platform.environment['S2_FIXTURES'] ??
-      '${Platform.environment['HOME']}/$cache/openward/s2-fixtures';
+      '${Platform.environment['HOME']}/$cache/vaelik/s2-fixtures';
   final up = await Socket.connect(
     '127.0.0.1',
     22100,
@@ -268,7 +268,7 @@ Future<void> _reopen(WidgetTester tester) async {
 /// closed after (⌘W), so the tabs are the ones the test opened.
 Future<void> _connect(WidgetTester tester, String label) async {
   final container = ProviderScope.containerOf(
-    tester.element(find.byType(OpenWardApp)),
+    tester.element(find.byType(VaelikApp)),
   );
   final row = find.byKey(ValueKey('hosts.row.$label'));
   if (row.evaluate().isEmpty) {
@@ -297,11 +297,11 @@ void main() {
   setUpAll(initRustLib);
 
   late Directory dir;
-  late OpenWard app;
+  late Vaelik app;
 
   setUp(() async {
-    dir = await Directory.systemTemp.createTemp('openward-ui-');
-    app = await OpenWard.open(
+    dir = await Directory.systemTemp.createTemp('vaelik-ui-');
+    app = await Vaelik.open(
       dataDir: '${dir.path}/data',
       requireOnboarding: false,
     );
@@ -336,19 +336,19 @@ void main() {
         key: _frame,
         child: ProviderScope(
           overrides: [
-            openWardProvider.overrideWithValue(app),
+            vaelikProvider.overrideWithValue(app),
             settingsFileProvider.overrideWithValue(settings),
             sshConfigFileProvider.overrideWithValue(
               sshConfig ?? '${dir.path}/no-ssh-config',
             ),
             ...overrides,
           ],
-          child: const OpenWardApp(),
+          child: const VaelikApp(),
         ),
       ),
     );
     if (settle) await _settle(tester);
-    return ProviderScope.containerOf(tester.element(find.byType(OpenWardApp)));
+    return ProviderScope.containerOf(tester.element(find.byType(VaelikApp)));
   }
 
   testWidgets('hosts in the sidebar, search, and a local terminal', (
@@ -1244,7 +1244,7 @@ done
     _termiusIn(home.path);
     // The one setUp opened lets go of the vault first: one at a time.
     app.dispose();
-    app = await OpenWard.openWithHome(
+    app = await Vaelik.openWithHome(
       dataDir: '${dir.path}/data',
       home: home.path,
     );
@@ -1687,9 +1687,7 @@ done
     await _settle(tester);
 
     // A port by hand that is not there: said in words, in its tab.
-    final missing = Platform.isWindows
-        ? 'COM250'
-        : '/dev/openward-no-such-port';
+    final missing = Platform.isWindows ? 'COM250' : '/dev/vaelik-no-such-port';
     await tester.tap(field('start.serial'));
     await _settle(tester);
     expect(find.text('Abrir un puerto serie'), findsOneWidget);
@@ -1742,7 +1740,7 @@ done
       find.text('SHA256:OcXwgqVGP3Hoo1XR2bnfs1DJan7drTyBcfSdQo6EdIE'),
       findsWidgets,
     );
-    expect(find.text('guardada en OpenWard'), findsOneWidget);
+    expect(find.text('guardada en Vaelik'), findsOneWidget);
     await _shot(tester, '6-host-key-changed');
 
     // Not without saying the fingerprint was checked.
@@ -2296,7 +2294,7 @@ done
     await _settle(tester);
   });
 
-  testWidgets('ssh: reopen Openward and resume distinct remote processes', (
+  testWidgets('ssh: reopen Vaelik and resume distinct remote processes', (
     tester,
   ) async {
     final fixtures = await _servers();
@@ -2347,7 +2345,7 @@ done
     }
 
     Future<void> reopen({bool settle = true}) async {
-      app = await OpenWard.open(
+      app = await Vaelik.open(
         dataDir: '${dir.path}/data',
         requireOnboarding: false,
       );
@@ -2375,7 +2373,7 @@ done
     final closedName = restored.first.savedTmux!;
     container.read(tabsProvider.notifier).closeSession(restored.first);
     await tester.pump();
-    // The host is temporarily unreachable the next time Openward opens.
+    // The host is temporarily unreachable the next time Vaelik opens.
     await app.updateHost(
       id: id,
       rev: app.host(id: id).rev,
@@ -2405,7 +2403,7 @@ done
     expect(remaining.savedTmux, restored.last.savedTmux);
     final survivor = remaining.savedTmux!;
     await quit();
-    // The remote session ends while Openward is closed (e.g. server reboot).
+    // The remote session ends while Vaelik is closed (e.g. server reboot).
     final runtime = Platform.environment['S2_RUNTIME'] ?? 'podman';
     Future<int> tmux(String cmd, String name) async => (await Process.run(
       runtime,
@@ -2490,7 +2488,7 @@ Host db
       () => find.text('Importar 3 hosts').evaluate().isNotEmpty,
       'the preview',
     );
-    expect(find.text('Te damos la bienvenida a OpenWard'), findsOneWidget);
+    expect(find.text('Te damos la bienvenida a Vaelik'), findsOneWidget);
     await _shot(tester, '12-first-run');
 
     // Leaving out the bastion leaves out what jumps through it ...
@@ -2976,7 +2974,7 @@ Host db
     // Printed so that the command line itself holds none of it.
     c.session.text(
       text:
-          r"printf 'uno\nlinea FIND-%s\n\033]8;;https://openward.dev\033\\docs\033]8;;\033\\ http://x.%s/a\n\a' ME test"
+          r"printf 'uno\nlinea FIND-%s\n\033]8;;https://vaelik.dev\033\\docs\033]8;;\033\\ http://x.%s/a\n\a' ME test"
           '\n',
     );
     await _until(
@@ -3010,10 +3008,7 @@ Host db
         .indexWhere((l) => l.startsWith('docs '));
     expect(row, isNonNegative);
     double y = (row + 0.5) * m.height;
-    expect(
-      c.session.linkAt(x: 1.5 * m.width, y: y)?.url,
-      'https://openward.dev',
-    );
+    expect(c.session.linkAt(x: 1.5 * m.width, y: y)?.url, 'https://vaelik.dev');
     expect(c.session.linkAt(x: 8.5 * m.width, y: y)?.url, 'http://x.test/a');
 
     final size = c.currentRenderer!.metrics.fontSize;
@@ -3694,7 +3689,7 @@ Host db
       );
       final quitting = confirmQuit(tester.element(find.byType(Sidebar)));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('¿Salir de OpenWard?'), findsOneWidget);
+      expect(find.text('¿Salir de Vaelik?'), findsOneWidget);
       expect(find.textContaining('1 transferencia en curso'), findsOneWidget);
       expect(find.textContaining('1 sesión abierta'), findsOneWidget);
       await _shot(tester, '21b-quit');
@@ -4230,7 +4225,7 @@ Host db
       ..writeAsStringSync(
         '$hashed $other\n10.0.4.21 $key db\n@revoked old.example.com $other\n',
       );
-    app = await OpenWard.openWithSshDir(
+    app = await Vaelik.openWithSshDir(
       dataDir: '${dir.path}/own',
       sshDir: ssh.path,
     );
@@ -4275,7 +4270,7 @@ Host db
       () => find.text('1 coincide').evaluate().isNotEmpty,
       'the list without it',
     );
-    ProviderScope.containerOf(tester.element(find.byType(OpenWardApp)))
+    ProviderScope.containerOf(tester.element(find.byType(VaelikApp)))
         .read(tabsProvider.notifier)
         .close(0);
     await _settle(tester);
@@ -4304,7 +4299,7 @@ Host db
     // A home of its own: the tester's ~/.ssh stays out.
     final home = Directory('${dir.path}/home')..createSync();
     app.dispose();
-    app = await OpenWard.openWithHome(
+    app = await Vaelik.openWithHome(
       dataDir: '${dir.path}/data',
       home: home.path,
     );
@@ -4983,7 +4978,7 @@ Host db
     // Running only means the PTY is open: the login shell can still be
     // printing its prompt. Give this fixture a known prompt and wait for
     // it before typing, so the tracker starts at the actual command line.
-    const prompt = 'openward-logs> ';
+    const prompt = 'vaelik-logs> ';
     a.session.text(text: "PS1='$prompt'\n");
 
     Future<void> run(String command, String shows) async {

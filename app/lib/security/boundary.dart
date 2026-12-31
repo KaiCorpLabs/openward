@@ -84,7 +84,7 @@ class VaultBoundary extends ConsumerStatefulWidget {
 }
 
 class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
-  static const channel = MethodChannel('openward/security');
+  static const channel = MethodChannel('vaelik/security');
   bool nativeCovered = false;
   DateTime lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -110,7 +110,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     _leaveFocus();
     setState(() => nativeCovered = true);
     try {
-      final app = ref.read(openWardProvider);
+      final app = ref.read(vaelikProvider);
       if (app.securityState().phase != VaultPhase.legacy) {
         ref.read(historyProvider.notifier).flush();
         await app.lockVault();
@@ -141,7 +141,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
       _leaveFocus();
       setState(() => nativeCovered = true);
       try {
-        await ref.read(openWardProvider).lockIfIdle();
+        await ref.read(vaelikProvider).lockIfIdle();
       } finally {
         if (mounted) _uncover();
       }
@@ -202,14 +202,14 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     final now = DateTime.now();
     if (now.difference(lastActivity) < const Duration(seconds: 1)) return;
     lastActivity = now;
-    ref.read(openWardProvider).securityActivity();
+    ref.read(vaelikProvider).securityActivity();
   }
 
   Future<void> lock() async {
     final phase = ref.read(securityProvider).phase;
     if (phase != VaultPhase.unlocked && phase != VaultPhase.changing) return;
     ref.read(historyProvider.notifier).flush();
-    await ref.read(openWardProvider).lockVault();
+    await ref.read(vaelikProvider).lockVault();
   }
 
   /// Remembers where the keyboard is, once: covered, it is elsewhere.
@@ -267,7 +267,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     restoreLogViews(ref);
     ref.read(transferQueueProvider).poke();
     final settings = ref.read(settingsProvider);
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     app.setReadOsReleaseEverywhere(enabled: settings.readOsRelease);
     app.setSessionLogEverywhere(enabled: settings.sessionLog);
     for (final session in ref.read(tabsProvider).sessions) {

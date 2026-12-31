@@ -47,7 +47,7 @@ pub fn decode_secret_key(secret: &str, password: Option<&str>) -> Result<Private
         return Ok(PrivateKey::from_ppk(secret, password.map(Into::into))?);
     }
     let mut format = None;
-    // OpenWard: both copies of the key are wiped; growing would leave more.
+    // Vaelik: both copies of the key are wiped; growing would leave more.
     let secret = {
         let mut started = false;
         let mut sec = Zeroizing::new(String::with_capacity(secret.len()));

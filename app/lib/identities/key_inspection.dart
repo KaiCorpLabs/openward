@@ -7,7 +7,7 @@ import '../src/rust/api/identities.dart';
 typedef KeyInfoReader = Future<KeyView> Function(String, List<String>);
 
 final keyInfoReaderProvider = Provider<KeyInfoReader>((ref) {
-  final app = ref.watch(openWardProvider);
+  final app = ref.watch(vaelikProvider);
   return (path, certificates) =>
       app.keyInfo(path: path, certificateFiles: certificates);
 });

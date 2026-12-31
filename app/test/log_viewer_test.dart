@@ -8,15 +8,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/logs/log_viewer.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/ui/tokens.dart';
-import 'package:openward/welcome/whats_new.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/logs/log_viewer.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/ui/tokens.dart';
+import 'package:vaelik/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
 import 'measure.dart';
@@ -329,7 +329,7 @@ void main() {
 
       final (_, player) = await watch(tester, commands: 3);
       expect(player.marks, hasLength(3));
-      final core = container.read(openWardProvider) as LockCore;
+      final core = container.read(vaelikProvider) as LockCore;
       await tap('log.export');
       await tap('log.copy.text');
       expect(copied, ['uptime']);

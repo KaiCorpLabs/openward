@@ -21,7 +21,7 @@ import '../snippets/snippets.dart'
         snippetsProvider,
         prepareStartupSnippet,
         reviewSnippetCommands;
-import '../src/rust/api/app.dart' show OpenWard;
+import '../src/rust/api/app.dart' show Vaelik;
 import '../src/rust/api/vault.dart';
 import '../terminal/controller.dart';
 import 'panes.dart';
@@ -251,7 +251,7 @@ class TabsNotifier extends Notifier<TabsState> {
     String? savedTmux,
   }) {
     final c = TerminalController(
-      app: ref.read(openWardProvider),
+      app: ref.read(vaelikProvider),
       label: label,
       hostId: hostId,
       target: target,
@@ -390,7 +390,7 @@ class TabsNotifier extends Notifier<TabsState> {
 
   /// Whether `hostId`'s sessions stay in tmux; null when that cannot be
   /// told because it, its group or its identity is damaged.
-  bool? _persists(OpenWard app, String hostId) {
+  bool? _persists(Vaelik app, String hostId) {
     try {
       return app.host(id: hostId).effective.persistentSession == true;
     } on VaultError catch (e) {
@@ -400,7 +400,7 @@ class TabsNotifier extends Notifier<TabsState> {
 
   /// Whether `hostId` says that its sessions do not stay in tmux: not when
   /// what it says cannot be read.
-  bool _turnedOff(OpenWard app, String hostId) {
+  bool _turnedOff(Vaelik app, String hostId) {
     try {
       return app.host(id: hostId).effective.persistentSession != true;
     } on VaultError {
@@ -434,7 +434,7 @@ class TabsNotifier extends Notifier<TabsState> {
         p != null &&
         p.inTmux &&
         c.connected?.mosh == false) {
-      final app = ref.read(openWardProvider);
+      final app = ref.read(vaelikProvider);
       if (!vaultVisible(app.securityState()) ||
           ref.read(libraryProvider).host(c.hostId!) == null ||
           _persists(app, c.hostId!) != true) {
@@ -447,7 +447,7 @@ class TabsNotifier extends Notifier<TabsState> {
       // and authentication failures keep the bookmark for the next attempt.
       // So does the setting turned off meanwhile: the server is not asked
       // then, and what runs there may go on.
-      if (!_turnedOff(ref.read(openWardProvider), c.hostId!)) {
+      if (!_turnedOff(ref.read(vaelikProvider), c.hostId!)) {
         _saveTmux(c.savedTmux!, null);
       }
       c.savedTmux = null;
@@ -491,7 +491,7 @@ class TabsNotifier extends Notifier<TabsState> {
       ];
       if (names.isEmpty) return;
       final ended = await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .endSshSessions(hostId: hostId, names: names);
       if (!ref.mounted || ended.isEmpty) return;
       for (final name in ended) {
@@ -507,7 +507,7 @@ class TabsNotifier extends Notifier<TabsState> {
   }
 
   void restoreSshSessions() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     if (!vaultVisible(app.securityState()) || app.vaultOnboardingRequired()) {
       return;
     }
@@ -563,7 +563,7 @@ class TabsNotifier extends Notifier<TabsState> {
 
   Future<void> restoreLocalSessions() async {
     if (!Device.persistentLocal || _restoredLocals) return;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     if (!vaultVisible(app.securityState()) || app.vaultOnboardingRequired()) {
       return;
     }
@@ -625,7 +625,7 @@ class TabsNotifier extends Notifier<TabsState> {
 
   /// Until the recordings of what was closed are whole.
   Future<void> _settleLogs() async {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     try {
       // That frame may not come any more.
       for (final c in _unmounting) {
@@ -864,7 +864,7 @@ class TabsNotifier extends Notifier<TabsState> {
     required String label,
   }) {
     final c = SftpController(
-      app: ref.read(openWardProvider),
+      app: ref.read(vaelikProvider),
       label: label,
       hostId: hostId,
       target: target,

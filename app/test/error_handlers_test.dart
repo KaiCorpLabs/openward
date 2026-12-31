@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/error_handlers.dart';
-import 'package:openward/core/errors.dart';
-import 'package:openward/core/recent_errors.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/error_handlers.dart';
+import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/core/recent_errors.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/ui/themes.dart';
 
 class _Broken extends StatelessWidget {
   const _Broken();
@@ -181,16 +181,16 @@ void main() {
       errors.add(
         StateError('user@db.example.org'),
         StackTrace.fromString(
-          '#0  f (file:///Users/someone/openward/lib/a.dart:1:2)\n'
+          '#0  f (file:///Users/someone/vaelik/lib/a.dart:1:2)\n'
           '#1  g (package:flutter/src/b.dart:3:4)\n'
-          '#2  h (package:openward/home.dart:$i:6)\n',
+          '#2  h (package:vaelik/home.dart:$i:6)\n',
         ),
       );
     }
     errors.add(StateError('x'), StackTrace.fromString(''));
     expect(errors.all, hasLength(10));
     final text = errors.all.join('\n');
-    expect(text, contains('StateError · package:openward/home.dart:11:6'));
+    expect(text, contains('StateError · package:vaelik/home.dart:11:6'));
     expect(text, isNot(contains('example')));
     expect(text, isNot(contains('someone')));
   });

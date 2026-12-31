@@ -9,20 +9,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/import/program_preview.dart';
-import 'package:openward/import/program_report.dart';
-import 'package:openward/keys/key_dialogs.dart';
-import 'package:openward/keys/keys_page.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/security/credentials.dart';
-import 'package:openward/src/rust/api/credentials.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/programs.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/import/program_preview.dart';
+import 'package:vaelik/import/program_report.dart';
+import 'package:vaelik/keys/key_dialogs.dart';
+import 'package:vaelik/keys/keys_page.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/security/credentials.dart';
+import 'package:vaelik/src/rust/api/credentials.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -80,7 +80,7 @@ class SlowServer extends Fake implements SftpBrowser {
   void dispose() {}
 }
 
-class Core extends FakeOpenWard {
+class Core extends FakeVaelik {
   Core() {
     security = SecurityView(
       onboardingRequired: false,
@@ -186,7 +186,7 @@ Future<void> pump(
   addTearDown(t.view.reset);
   await t.pumpWidget(
     ProviderScope(
-      overrides: [openWardProvider.overrideWithValue(core)],
+      overrides: [vaelikProvider.overrideWithValue(core)],
       child: MaterialApp(
         theme: materialTheme(OwThemes.grafito).copyWith(platform: platform),
         locale: const Locale('en'),
@@ -230,7 +230,7 @@ bool enabled(WidgetTester t, String key) =>
 void main() {
   late Directory dir;
   setUp(() {
-    dir = Directory.systemTemp.createTempSync('openward-keys-');
+    dir = Directory.systemTemp.createTempSync('vaelik-keys-');
     FileSelectorPlatform.instance = files = Files();
   });
   tearDown(() => dir.deleteSync(recursive: true));

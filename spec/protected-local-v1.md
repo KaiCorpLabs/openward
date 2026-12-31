@@ -1,6 +1,6 @@
 # D6: vault secrets and protected local data v1
 
-Implemented 2026-11-12. Tracking: [D6 / #35](https://github.com/KaiCorpLabs/openward/issues/35).
+Implemented 2026-11-12. Tracking: [D6 / #35](https://github.com/hesperialabs/vaelik/issues/35).
 This extends [vault format2](vault-sqlite-v2.md), [keys-v1](keys-v1.md) and
 [the session boundary](vault-session-v1.md); it does not implement D7 archives.
 
@@ -164,7 +164,7 @@ frame is `01` with no payload. Filename, stream identity and ordering prevent
 cross-stream/frame substitution. Reader allocation is bounded per frame, not by
 the full recording size. Closed recordings require a terminal frame and reject
 trailing data. Only recordings whose authenticated entry says that they are
-open, that OpenWard stopped with them or that they could not be written any more
+open, that Vaelik stopped with them or that they could not be written any more
 (`stopped`) tolerate an incomplete final frame or none; a complete frame with a
 bad MAC is always rejected. A frame is written in one call, and none follows one
 that could not be written whole.
@@ -190,7 +190,7 @@ recorders can write ciphertext and finish without repopulating that index;
 new recording, reading/search/export and deletion are gated while locked.
 Metadata of a recording that stops by itself is rewritten at once with that
 key, locked or not. If it cannot be written as the session ends (a full disk),
-its ciphertext waits in memory for the next change of the store; if OpenWard
+its ciphertext waits in memory for the next change of the store; if Vaelik
 stops before that, the file stays as it was.
 A recording being watched keeps its key and its open file; lock drops both, and
 so does closing it.
@@ -214,7 +214,7 @@ secret redaction/persistence/deletion and format3 reopening. Real SSH fixtures
 exercise consent, failed answers, password/PAM reuse, forgetting and vault-key
 passphrase reuse. A data folder written by the code of the 0.4.0-beta.5 tag, with
 its history and a recording, is kept in
-`openward-app/tests/fixtures` and opened as it is by `released_files.rs`; `make.sh`
+`vaelik-app/tests/fixtures` and opened as it is by `released_files.rs`; `make.sh`
 there says how it was made. The generated FFI integration exercises key creation/import/
 copy/move/export, ciphertext files, blocked handles, recovery/password change
 preserving local data, and deletion. Flutter tests cover opt-in prompts,

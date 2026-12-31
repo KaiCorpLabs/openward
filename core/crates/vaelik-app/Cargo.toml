@@ -1,0 +1,90 @@
+[package]
+name = "vaelik-app"
+description = "Use cases behind the UI: the vault, connection plans, authentication that asks the user, and terminal sessions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+vaelik-ghostty = { path = "../vaelik-ghostty" }
+# HID security keys only on desktop: phones reach them over NFC or USB,
+# which nothing here speaks yet (docs/plan/movil.md).
+vaelik-fido = { path = "../vaelik-fido", default-features = false }
+vaelik-import = { path = "../vaelik-import" }
+vaelik-limits = { path = "../vaelik-limits" }
+vaelik-pty = { path = "../vaelik-pty" }
+vaelik-serial = { path = "../vaelik-serial" }
+vaelik-sftp = { path = "../vaelik-sftp" }
+vaelik-ssh = { path = "../vaelik-ssh" }
+vaelik-telnet = { path = "../vaelik-telnet" }
+vaelik-term = { path = "../vaelik-term" }
+vaelik-crypto = { path = "../vaelik-crypto" }
+vaelik-vault = { path = "../vaelik-vault" }
+anyhow = "1"
+# A host's character set when it is not UTF-8 (Latin-1, Shift-JIS…).
+encoding_rs = "0.8"
+# Session logs: gzip for the recordings, JSON for asciicast and their notes.
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Makes keys (the keychain); the same versions russh uses, with RSA.
+rand = { version = "0.10", features = ["thread_rng"] }
+ssh-key = { version = "=0.7.0-rc.11", features = ["rsa", "rand_core", "encryption"] }
+p256 = { version = "0.14", features = ["ecdsa"] }
+signature = "3"
+# Writes known_hosts next to itself and then over it.
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "io-util", "macros"] }
+zeroize = "1"
+getrandom = "0.4"
+sha2 = { version = "0.11", features = ["zeroize"] }
+zxcvbn = "=3.1.2"
+# The user's highlighting rules, with a limit to what one may cost. The one
+# zxcvbn brings.
+fancy-regex = "0.20.2"
+qrcodegen = "=1.8.0"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+vaelik-fido = { path = "../vaelik-fido", features = ["hid"] }
+
+# The Keystore, through the app's VaultKeystore.kt (security/android.rs).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "=0.22.5"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+security-framework = { version = "=3.7.0", features = ["OSX_10_15", "sync-keychain"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams", "Foundation"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "=6.0.0", default-features = false, features = ["rt-default", "crypto-rust"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["process", "fs", "system"] }
+
+[dev-dependencies]
+rusqlite = "0.44"
+rand = { version = "0.10", features = ["thread_rng"] }
+# Hashed known_hosts names in tests.
+data-encoding = "2"
+hmac = "0.13"
+sha1 = "0.11"
+# Integration tests answer 2FA prompts with codes.
+vaelik-ssh = { path = "../vaelik-ssh", features = ["test-auth"] }
+# Paused time for the connection watcher's tests; agents of the tests' own.
+tokio = { version = "1", features = ["test-util", "net"] }
+futures = "0.3"
+# What a piece of code allocates (tests/log_memory.rs).
+vaelik-measure = { path = "../vaelik-measure" }
+# A security key in software, for logging in with an sk key.
+vaelik-fido = { path = "../vaelik-fido", features = ["soft"] }
+# A pseudo-terminal pair plays a serial cable.
+serialport = { version = "=4.10.1", default-features = false }
+
+[lints]
+workspace = true

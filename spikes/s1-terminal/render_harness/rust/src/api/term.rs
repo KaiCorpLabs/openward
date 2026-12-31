@@ -11,10 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
-use openward_ghostty::GhosttyEngine;
-use openward_term::alacritty::AlacrittyEngine;
-use openward_term::{FrameEncoder, Size, TermEngine};
 use s1_corpus::Workload;
+use vaelik_ghostty::GhosttyEngine;
+use vaelik_term::alacritty::AlacrittyEngine;
+use vaelik_term::{FrameEncoder, Size, TermEngine};
 
 #[frb(init)]
 pub fn init_app() {
@@ -49,7 +49,7 @@ pub fn engine_names() -> Vec<String> {
 
 /// One pull of damage from the engine.
 pub struct FrameBatch {
-    /// Damage frame v1 (`openward-term` frame.rs).
+    /// Damage frame v1 (`vaelik-term` frame.rs).
     pub frame: Vec<u8>,
     /// When the oldest input reflected in this frame was fed (`now_micros`
     /// clock); 0 when the frame carries no new input.

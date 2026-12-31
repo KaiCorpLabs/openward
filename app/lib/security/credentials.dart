@@ -17,7 +17,7 @@ final savedCredentialsProvider = FutureProvider<List<SavedCredential>>((
 ) async {
   if (ref.watch(securityProvider).phase != VaultPhase.unlocked) return [];
   ref.watch(libraryProvider);
-  return ref.read(openWardProvider).savedCredentials();
+  return ref.read(vaelikProvider).savedCredentials();
 });
 
 class StoredCredentials extends ConsumerWidget {
@@ -89,7 +89,7 @@ class StoredCredentials extends ConsumerWidget {
                           listen: false,
                         );
                         final messenger = ScaffoldMessenger.of(context);
-                        final app = ref.read(openWardProvider);
+                        final app = ref.read(vaelikProvider);
                         final sure = await confirmDestructive(
                           context,
                           title: l.forgetCredentialTitle(entry.label),

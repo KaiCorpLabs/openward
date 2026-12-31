@@ -1,5 +1,5 @@
-name: openward
-description: "OpenWard, cliente SSH"
+name: vaelik
+description: "Vaelik, cliente SSH"
 publish_to: 'none'
 version: 0.4.0-beta.10+40
 
@@ -13,11 +13,11 @@ dependencies:
     sdk: flutter
   # Whatever flutter_localizations pins.
   intl: any
-  # Same version as the flutter_rust_bridge crate in core/crates/openward-ffi.
+  # Same version as the flutter_rust_bridge crate in core/crates/vaelik-ffi.
   flutter_riverpod: ^3.5.0
   flutter_rust_bridge: 2.13.0
-  # Builds core/crates/openward-ffi with cargokit and bundles it.
-  openward_ffi:
+  # Builds core/crates/vaelik-ffi with cargokit and bundles it.
+  vaelik_ffi:
     path: rust_builder
   path_provider: ^2.1.7
   url_launcher: ^6.3.3

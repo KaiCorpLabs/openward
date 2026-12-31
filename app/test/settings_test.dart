@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/welcome/whats_new.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/terminal/highlight.dart';
-import 'package:openward/terminal/schemes.dart';
+import 'package:vaelik/welcome/whats_new.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/terminal/highlight.dart';
+import 'package:vaelik/terminal/schemes.dart';
 
 void main() {
   test('settings go to JSON and back', () {

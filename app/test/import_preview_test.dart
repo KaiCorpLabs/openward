@@ -7,12 +7,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/hosts/editors.dart' show EditorFrame;
-import 'package:openward/import/program_preview.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/programs.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/ui/widgets.dart' show SectionLabel;
+import 'package:vaelik/hosts/editors.dart' show EditorFrame;
+import 'package:vaelik/import/program_preview.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/widgets.dart' show SectionLabel;
 
 ProgramItem _group(String label, {String? parent}) => ProgramItem(
   id: 'g-$label',

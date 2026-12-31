@@ -15,7 +15,7 @@ mod rss;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use openward_term::{Size, TermEngine};
+use vaelik_term::{Size, TermEngine};
 
 const USAGE: &str = "\
 termbench — compare terminal engines (spike S1)
@@ -114,11 +114,11 @@ pub fn make_engine(
     scrollback: usize,
 ) -> Result<Box<dyn TermEngine>, String> {
     match name {
-        "alacritty" => Ok(Box::new(openward_term::alacritty::AlacrittyEngine::new(
+        "alacritty" => Ok(Box::new(vaelik_term::alacritty::AlacrittyEngine::new(
             size, scrollback,
         ))),
         #[cfg(feature = "ghostty")]
-        "ghostty" => Ok(Box::new(openward_ghostty::GhosttyEngine::new(
+        "ghostty" => Ok(Box::new(vaelik_ghostty::GhosttyEngine::new(
             size, scrollback,
         ))),
         #[cfg(not(feature = "ghostty"))]

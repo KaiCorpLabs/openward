@@ -86,12 +86,12 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1957238260;
+  int get rustContentHash => 1286319333;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
-        stem: 'openward_ffi',
-        ioDirectory: '../core/crates/openward-ffi/target/release/',
+        stem: 'vaelik_ffi',
+        ioDirectory: '../core/crates/vaelik-ffi/target/release/',
         webPrefix: 'pkg/',
         wasmBindgenName: 'wasm_bindgen',
       );
@@ -131,816 +131,6 @@ abstract class RustLibApi extends BaseApi {
   });
 
   TerminalSession crateApiLogsLogPlayerSession({required LogPlayer that});
-
-  bool crateApiAppOpenWardAnswer({
-    required OpenWard that,
-    required BigInt promptId,
-    required PromptAnswer answer,
-  });
-
-  bool crateApiAppOpenWardAnswerRemember({
-    required OpenWard that,
-    required BigInt promptId,
-    required PromptAnswer answer,
-  });
-
-  Future<void> crateApiAppOpenWardApplyLogsConfig({required OpenWard that});
-
-  int crateApiAppOpenWardBeginLogSearch({required OpenWard that});
-
-  Future<void> crateApiAppOpenWardCancelStartOver({required OpenWard that});
-
-  void crateApiAppOpenWardCancelTransfer({
-    required OpenWard that,
-    required BigInt id,
-  });
-
-  Future<void> crateApiAppOpenWardCancelVaultSetup({required OpenWard that});
-
-  Future<SshKeyFailure?> crateApiAppOpenWardChangeKeyPassphrase({
-    required OpenWard that,
-    required String path,
-    String? old,
-    String? new_,
-  });
-
-  Future<void> crateApiAppOpenWardChangeVaultPassword({
-    required OpenWard that,
-    required String authorization,
-    required bool useKit,
-    required String password,
-  });
-
-  List<String> crateApiAppOpenWardCharsets({required OpenWard that});
-
-  void crateApiAppOpenWardClearFailedTransfers({required OpenWard that});
-
-  void crateApiAppOpenWardClearFinishedTransfers({required OpenWard that});
-
-  void crateApiAppOpenWardCloseTunnel({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<void> crateApiAppOpenWardCompleteVaultSetup({
-    required OpenWard that,
-    required String group3,
-    required String group12,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardConnect({
-    required OpenWard that,
-    required TerminalSession session,
-    required String hostId,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardConnectAddress({
-    required OpenWard that,
-    required TerminalSession session,
-    required String address,
-    String? user,
-    int? port,
-    required ProtocolKind protocol,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardConnectReusing({
-    required OpenWard that,
-    required TerminalSession session,
-    required String hostId,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftp({
-    required OpenWard that,
-    required SftpBrowser browser,
-    required String hostId,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftpAddress({
-    required OpenWard that,
-    required SftpBrowser browser,
-    required String address,
-    String? user,
-    int? port,
-  });
-
-  Future<void> crateApiAppOpenWardContinueWithoutEncryption({
-    required OpenWard that,
-  });
-
-  Future<String> crateApiAppOpenWardCreateGroup({
-    required OpenWard that,
-    required GroupSpec spec,
-  });
-
-  Future<String> crateApiAppOpenWardCreateHost({
-    required OpenWard that,
-    required HostSpec spec,
-  });
-
-  Future<String> crateApiAppOpenWardCreateIdentity({
-    required OpenWard that,
-    required IdentitySpec spec,
-  });
-
-  Future<String> crateApiAppOpenWardCreateSnippet({
-    required OpenWard that,
-    required SnippetSpec spec,
-  });
-
-  Future<String> crateApiAppOpenWardCreateTunnel({
-    required OpenWard that,
-    required TunnelSpec spec,
-  });
-
-  Future<String> crateApiAppOpenWardCreateWorkspace({
-    required OpenWard that,
-    required WorkspaceSpec spec,
-  });
-
-  Future<void> crateApiAppOpenWardDeferVaultSetup({
-    required OpenWard that,
-    required bool linuxAck,
-  });
-
-  Future<void> crateApiAppOpenWardDelete({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<int> crateApiAppOpenWardDeleteAllLogs({required OpenWard that});
-
-  Future<SshKeyFailure?> crateApiAppOpenWardDeleteKey({
-    required OpenWard that,
-    required String path,
-  });
-
-  Future<bool> crateApiAppOpenWardDeleteLog({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<void> crateApiAppOpenWardDeletePreviousVault({
-    required OpenWard that,
-    required String name,
-  });
-
-  Future<List<String>> crateApiAppOpenWardDetachedLocalSessions({
-    required OpenWard that,
-  });
-
-  Future<void> crateApiAppOpenWardDisableNative({required OpenWard that});
-
-  Future<List<QuarantineView>> crateApiAppOpenWardDiscardQuarantine({
-    required OpenWard that,
-    required List<String> keys,
-  });
-
-  Future<void> crateApiAppOpenWardEnableNative({
-    required OpenWard that,
-    required bool linuxAck,
-  });
-
-  Future<List<String>> crateApiAppOpenWardEndSshSessions({
-    required OpenWard that,
-    required String hostId,
-    required List<String> names,
-  });
-
-  void crateApiAppOpenWardEraseLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-  });
-
-  Future<bool> crateApiAppOpenWardExportKey({
-    required OpenWard that,
-    required String path,
-    required String to,
-    required bool replace,
-  });
-
-  Future<void> crateApiAppOpenWardExportLog({
-    required OpenWard that,
-    required String id,
-    required String path,
-    required LogFormat format,
-  });
-
-  Future<void> crateApiAppOpenWardExportLogCommand({
-    required OpenWard that,
-    required String id,
-    required int index,
-    required String path,
-  });
-
-  Future<void> crateApiAppOpenWardExportPreparedRecovery({
-    required OpenWard that,
-    required String path,
-    required bool spanish,
-    required String date,
-  });
-
-  Future<int> crateApiAppOpenWardExportVaultBackup({
-    required OpenWard that,
-    required String path,
-    required BackupFormat format,
-    required String password,
-    required bool acknowledgePlaintext,
-  });
-
-  Future<void> crateApiAppOpenWardFlushLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-  });
-
-  Future<void> crateApiAppOpenWardForgetCredential({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<void> crateApiAppOpenWardForgetKnownHost({
-    required OpenWard that,
-    required KnownHostRow row,
-  });
-
-  int? crateApiAppOpenWardFreePortNear({
-    required OpenWard that,
-    String? listenAddress,
-    required int port,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardGenerateEnclaveKey({
-    required OpenWard that,
-    required String name,
-    required String comment,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardGenerateKey({
-    required OpenWard that,
-    required String name,
-    required SshKeyType kind,
-    required String comment,
-    String? passphrase,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardGenerateSecurityKey({
-    required OpenWard that,
-    required String name,
-    required SecurityKeyType kind,
-    required String comment,
-    String? pin,
-    required bool verify,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardGenerateVaultKey({
-    required OpenWard that,
-    required String name,
-    required SshKeyType kind,
-    required String comment,
-    String? passphrase,
-  });
-
-  GroupDetail crateApiAppOpenWardGroup({
-    required OpenWard that,
-    required String id,
-  });
-
-  List<GroupView> crateApiAppOpenWardGroups({required OpenWard that});
-
-  HostDetail crateApiAppOpenWardHost({
-    required OpenWard that,
-    required String id,
-  });
-
-  List<HostView> crateApiAppOpenWardHosts({required OpenWard that});
-
-  Future<List<IdentityView>> crateApiAppOpenWardIdentities({
-    required OpenWard that,
-  });
-
-  Future<IdentityView> crateApiAppOpenWardIdentity({
-    required OpenWard that,
-    required String id,
-  });
-
-  List<IdentityUseRow> crateApiAppOpenWardIdentityUse({
-    required OpenWard that,
-    required String identityId,
-    required List<String> choosers,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardImportKey({
-    required OpenWard that,
-    required String name,
-    required String text,
-  });
-
-  Future<ProgramReport> crateApiAppOpenWardImportProgramSelection({
-    required OpenWard that,
-    required ProgramData data,
-    required ProgramChoice choice,
-  });
-
-  Future<ImportReport> crateApiAppOpenWardImportSshConfig({
-    required OpenWard that,
-    String? file,
-    List<String>? only,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKey({
-    required OpenWard that,
-    required String name,
-    required String text,
-    String? passphrase,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKeyFile({
-    required OpenWard that,
-    required String name,
-    required String path,
-    String? passphrase,
-  });
-
-  InheritedView crateApiAppOpenWardInherited({
-    required OpenWard that,
-    String? groupId,
-    IdentityChoice? identity,
-    required String identityId,
-  });
-
-  Future<List<FoundProgram>> crateApiAppOpenWardInstalledPrograms({
-    required OpenWard that,
-  });
-
-  String crateApiAppOpenWardKeyComment({required OpenWard that});
-
-  String crateApiAppOpenWardKeyFilePath({
-    required OpenWard that,
-    required String path,
-  });
-
-  Future<KeyView> crateApiAppOpenWardKeyInfo({
-    required OpenWard that,
-    required String path,
-    required List<String> certificateFiles,
-  });
-
-  Future<List<SshKey>> crateApiAppOpenWardKeys({required OpenWard that});
-
-  Future<int> crateApiAppOpenWardKnownHostCount({required OpenWard that});
-
-  Future<List<KnownHostRow>> crateApiAppOpenWardKnownHostRows({
-    required OpenWard that,
-    required String query,
-  });
-
-  String crateApiAppOpenWardKnownHostsFile({required OpenWard that});
-
-  Future<TunnelErrorView?> crateApiAppOpenWardListenProblem({
-    required OpenWard that,
-    String? listenAddress,
-    required int port,
-  });
-
-  LiveWork crateApiAppOpenWardLiveWork({required OpenWard that});
-
-  bool crateApiAppOpenWardLocalPersistenceAvailable({required OpenWard that});
-
-  Future<bool> crateApiAppOpenWardLockIfIdle({required OpenWard that});
-
-  Future<void> crateApiAppOpenWardLockVault({required OpenWard that});
-
-  LogEntry? crateApiAppOpenWardLog({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<String?> crateApiAppOpenWardLogCommandText({
-    required OpenWard that,
-    required String id,
-    required int index,
-  });
-
-  Future<List<LogLine>> crateApiAppOpenWardLogLinesAround({
-    required OpenWard that,
-    required String id,
-    required double at,
-    required int before,
-    required int after,
-  });
-
-  Future<LogPreview> crateApiAppOpenWardLogPreview({
-    required OpenWard that,
-    required String id,
-    required int lines,
-  });
-
-  Future<String?> crateApiAppOpenWardLogText({
-    required OpenWard that,
-    required String id,
-  });
-
-  List<LogEntry> crateApiAppOpenWardLogs({required OpenWard that});
-
-  LogsConfig crateApiAppOpenWardLogsConfig({required OpenWard that});
-
-  String crateApiAppOpenWardLogsDir({required OpenWard that});
-
-  List<LogSetIn> crateApiAppOpenWardLogsSetIn({required OpenWard that});
-
-  LogsUsage crateApiAppOpenWardLogsUsage({required OpenWard that});
-
-  LogsDoomed crateApiAppOpenWardLogsWouldDelete({
-    required OpenWard that,
-    required LogsConfig config,
-  });
-
-  NativeProtection crateApiAppOpenWardNativeProtection({
-    required OpenWard that,
-  });
-
-  Future<OpenWard> crateApiAppOpenWardOpen({
-    required String dataDir,
-    bool? requireOnboarding,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardOpenLocal({
-    required OpenWard that,
-    required TerminalSession session,
-  });
-
-  Future<LogPlayer> crateApiAppOpenWardOpenLog({
-    required OpenWard that,
-    required String id,
-    required int scrollback,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardOpenPersistentLocal({
-    required OpenWard that,
-    required TerminalSession session,
-    String? resume,
-    required int scrollback,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardOpenSerial({
-    required OpenWard that,
-    required TerminalSession session,
-    required String path,
-    required SerialLineSpec line,
-  });
-
-  Stream<SessionEvent> crateApiAppOpenWardOpenTunnel({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<OpenWard> crateApiAppOpenWardOpenWithHome({
-    required String dataDir,
-    required String home,
-    bool? requireOnboarding,
-  });
-
-  Future<OpenWard> crateApiAppOpenWardOpenWithSshDir({
-    required String dataDir,
-    required String sshDir,
-  });
-
-  Future<void> crateApiAppOpenWardOrderFavorites({
-    required OpenWard that,
-    required List<String> ids,
-  });
-
-  Future<PasswordStrength> crateApiAppOpenWardPasswordStrength({
-    required OpenWard that,
-    required String password,
-  });
-
-  void crateApiAppOpenWardPauseTransfer({
-    required OpenWard that,
-    required BigInt id,
-  });
-
-  void crateApiAppOpenWardPauseTransfers({required OpenWard that});
-
-  Future<String> crateApiAppOpenWardPrepareRecoveryKit({
-    required OpenWard that,
-    required String password,
-  });
-
-  Future<String> crateApiAppOpenWardPrepareVault({
-    required OpenWard that,
-    required String password,
-  });
-
-  Future<Uint8List> crateApiAppOpenWardPreparedRecoveryQr({
-    required OpenWard that,
-  });
-
-  Future<ProgramPreview> crateApiAppOpenWardPreviewProgram({
-    required OpenWard that,
-    required ProgramData data,
-  });
-
-  Future<List<ImportPreview>> crateApiAppOpenWardPreviewSshConfig({
-    required OpenWard that,
-    String? file,
-  });
-
-  Future<BackupPreview> crateApiAppOpenWardPreviewVaultBackup({
-    required OpenWard that,
-    required String path,
-    required String credential,
-    required bool useKit,
-  });
-
-  List<PreviousVaultView> crateApiAppOpenWardPreviousVaults({
-    required OpenWard that,
-  });
-
-  Future<String?> crateApiAppOpenWardPublicKeyLine({
-    required OpenWard that,
-    required String path,
-  });
-
-  Future<List<QuarantineView>> crateApiAppOpenWardQuarantine({
-    required OpenWard that,
-  });
-
-  String? crateApiAppOpenWardReadLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-  });
-
-  Future<bool> crateApiAppOpenWardReadOsRelease({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<ProgramRead> crateApiAppOpenWardReadProgram({
-    required OpenWard that,
-    required String path,
-    required bool termiusConfirmed,
-  });
-
-  Future<ProgramRead> crateApiAppOpenWardReadProgramWithKey({
-    required OpenWard that,
-    required String path,
-    required List<int> termiusKey,
-    required bool termiusConfirmed,
-  });
-
-  Future<void> crateApiAppOpenWardRecoverVault({
-    required OpenWard that,
-    required String kit,
-  });
-
-  String? crateApiAppOpenWardRecoveryFingerprint({required OpenWard that});
-
-  void crateApiAppOpenWardRemoveTransfer({
-    required OpenWard that,
-    required BigInt id,
-  });
-
-  Future<SshKeyResult> crateApiAppOpenWardRenameKey({
-    required OpenWard that,
-    required String path,
-    required String name,
-  });
-
-  Future<BigInt> crateApiAppOpenWardRenameWorkspace({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required String name,
-  });
-
-  Future<void> crateApiAppOpenWardRestoreVaultBackup({
-    required OpenWard that,
-    required String path,
-    required String credential,
-    required bool useKit,
-    required String expectedDigest,
-    required bool confirmed,
-  });
-
-  Future<void> crateApiAppOpenWardResumeLegacyVault({required OpenWard that});
-
-  Stream<SessionEvent> crateApiAppOpenWardResumeSsh({
-    required OpenWard that,
-    required TerminalSession session,
-    required String hostId,
-    required String tmux,
-  });
-
-  void crateApiAppOpenWardResumeTransfer({
-    required OpenWard that,
-    required BigInt id,
-  });
-
-  Future<List<QuarantineView>> crateApiAppOpenWardRetryQuarantine({
-    required OpenWard that,
-  });
-
-  Future<void> crateApiAppOpenWardSaveLog({
-    required OpenWard that,
-    required String id,
-    required String note,
-  });
-
-  Future<List<SavedCredential>> crateApiAppOpenWardSavedCredentials({
-    required OpenWard that,
-  });
-
-  List<String> crateApiAppOpenWardSearch({
-    required OpenWard that,
-    required String query,
-  });
-
-  Stream<LogFound> crateApiAppOpenWardSearchLogs({
-    required OpenWard that,
-    required int number,
-    required String query,
-  });
-
-  void crateApiAppOpenWardSecurityActivity({required OpenWard that});
-
-  SecurityView crateApiAppOpenWardSecurityState({required OpenWard that});
-
-  Future<List<SerialPortView>> crateApiAppOpenWardSerialPorts({
-    required OpenWard that,
-  });
-
-  Future<void> crateApiAppOpenWardSetAutoLock({
-    required OpenWard that,
-    required BigInt seconds,
-  });
-
-  Future<void> crateApiAppOpenWardSetFavorite({
-    required OpenWard that,
-    required String id,
-    required bool favorite,
-  });
-
-  void crateApiAppOpenWardSetLogsConfig({
-    required OpenWard that,
-    required LogsConfig config,
-  });
-
-  void crateApiAppOpenWardSetReadOsReleaseEverywhere({
-    required OpenWard that,
-    required bool enabled,
-  });
-
-  void crateApiAppOpenWardSetSessionLogEverywhere({
-    required OpenWard that,
-    required bool enabled,
-  });
-
-  Future<void> crateApiAppOpenWardSettleLogs({required OpenWard that});
-
-  SftpBrowser crateApiAppOpenWardSftp({required OpenWard that});
-
-  List<SnippetView> crateApiAppOpenWardSnippetsForExecution({
-    required OpenWard that,
-  });
-
-  Future<void> crateApiAppOpenWardStartOver({required OpenWard that});
-
-  bool crateApiAppOpenWardStartsOver({required OpenWard that});
-
-  Future<SshKeyResult> crateApiAppOpenWardStoreKeyFile({
-    required OpenWard that,
-    required String path,
-    required bool removeSource,
-    String? passphrase,
-  });
-
-  List<TagCount> crateApiAppOpenWardTags({required OpenWard that});
-
-  TerminalSession crateApiAppOpenWardTerminal({
-    required OpenWard that,
-    required int cols,
-    required int rows,
-    required int scrollback,
-  });
-
-  BigInt crateApiAppOpenWardTransfer({
-    required OpenWard that,
-    required SftpBrowser browser,
-    required String server,
-    required TransferDirection direction,
-    required List<TransferSource> sources,
-    required String destDir,
-    required bool interactive,
-  });
-
-  TransferChanges? crateApiAppOpenWardTransfersSince({
-    required OpenWard that,
-    required BigInt revision,
-  });
-
-  Future<void> crateApiAppOpenWardTrustHostKey({
-    required OpenWard that,
-    required String host,
-    required int port,
-    required String key,
-    List<String>? previousKeys,
-  });
-
-  List<TunnelView> crateApiAppOpenWardTunnels({required OpenWard that});
-
-  Future<void> crateApiAppOpenWardUnlockDeviceVault({required OpenWard that});
-
-  Future<void> crateApiAppOpenWardUnlockNative({required OpenWard that});
-
-  Future<void> crateApiAppOpenWardUnlockVault({
-    required OpenWard that,
-    required String password,
-  });
-
-  int crateApiAppOpenWardUnreadableItems({required OpenWard that});
-
-  Future<void> crateApiAppOpenWardUnsaveLog({
-    required OpenWard that,
-    required String id,
-  });
-
-  Future<BigInt> crateApiAppOpenWardUpdateGroup({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required GroupSpec spec,
-  });
-
-  Future<BigInt> crateApiAppOpenWardUpdateHost({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required HostSpec spec,
-    HostSpec? base,
-  });
-
-  Future<BigInt> crateApiAppOpenWardUpdateIdentity({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required IdentitySpec spec,
-  });
-
-  Future<BigInt> crateApiAppOpenWardUpdateSnippet({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required SnippetSpec spec,
-  });
-
-  Future<BigInt> crateApiAppOpenWardUpdateTunnel({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required TunnelSpec spec,
-  });
-
-  Future<BigInt> crateApiAppOpenWardUpdateWorkspace({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required WorkspaceSpec spec,
-  });
-
-  Future<int> crateApiAppOpenWardUseIdentity({
-    required OpenWard that,
-    required String identityId,
-    required List<String> choosers,
-  });
-
-  Future<BackupFormat> crateApiAppOpenWardVaultBackupFormat({
-    required OpenWard that,
-    required String path,
-  });
-
-  bool crateApiAppOpenWardVaultNeedsPassword({required OpenWard that});
-
-  bool crateApiAppOpenWardVaultOnboardingRequired({required OpenWard that});
-
-  bool crateApiAppOpenWardVaultTakesARestore({required OpenWard that});
-
-  Stream<String?> crateApiAppOpenWardWatchLogs({required OpenWard that});
-
-  Stream<SecurityView> crateApiAppOpenWardWatchSecurity({
-    required OpenWard that,
-  });
-
-  Stream<bool> crateApiAppOpenWardWatchTunnels({required OpenWard that});
-
-  Stream<bool> crateApiAppOpenWardWatchVault({required OpenWard that});
-
-  List<WorkspaceView> crateApiAppOpenWardWorkspaces({required OpenWard that});
-
-  void crateApiAppOpenWardWriteLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-    required String json,
-  });
 
   ProgramKind crateApiProgramsProgramDataProgram({required ProgramData that});
 
@@ -1234,6 +424,801 @@ abstract class RustLibApi extends BaseApi {
     required int mods,
   });
 
+  bool crateApiAppVaelikAnswer({
+    required Vaelik that,
+    required BigInt promptId,
+    required PromptAnswer answer,
+  });
+
+  bool crateApiAppVaelikAnswerRemember({
+    required Vaelik that,
+    required BigInt promptId,
+    required PromptAnswer answer,
+  });
+
+  Future<void> crateApiAppVaelikApplyLogsConfig({required Vaelik that});
+
+  int crateApiAppVaelikBeginLogSearch({required Vaelik that});
+
+  Future<void> crateApiAppVaelikCancelStartOver({required Vaelik that});
+
+  void crateApiAppVaelikCancelTransfer({
+    required Vaelik that,
+    required BigInt id,
+  });
+
+  Future<void> crateApiAppVaelikCancelVaultSetup({required Vaelik that});
+
+  Future<SshKeyFailure?> crateApiAppVaelikChangeKeyPassphrase({
+    required Vaelik that,
+    required String path,
+    String? old,
+    String? new_,
+  });
+
+  Future<void> crateApiAppVaelikChangeVaultPassword({
+    required Vaelik that,
+    required String authorization,
+    required bool useKit,
+    required String password,
+  });
+
+  List<String> crateApiAppVaelikCharsets({required Vaelik that});
+
+  void crateApiAppVaelikClearFailedTransfers({required Vaelik that});
+
+  void crateApiAppVaelikClearFinishedTransfers({required Vaelik that});
+
+  void crateApiAppVaelikCloseTunnel({required Vaelik that, required String id});
+
+  Future<void> crateApiAppVaelikCompleteVaultSetup({
+    required Vaelik that,
+    required String group3,
+    required String group12,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikConnect({
+    required Vaelik that,
+    required TerminalSession session,
+    required String hostId,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikConnectAddress({
+    required Vaelik that,
+    required TerminalSession session,
+    required String address,
+    String? user,
+    int? port,
+    required ProtocolKind protocol,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikConnectReusing({
+    required Vaelik that,
+    required TerminalSession session,
+    required String hostId,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikConnectSftp({
+    required Vaelik that,
+    required SftpBrowser browser,
+    required String hostId,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikConnectSftpAddress({
+    required Vaelik that,
+    required SftpBrowser browser,
+    required String address,
+    String? user,
+    int? port,
+  });
+
+  Future<void> crateApiAppVaelikContinueWithoutEncryption({
+    required Vaelik that,
+  });
+
+  Future<String> crateApiAppVaelikCreateGroup({
+    required Vaelik that,
+    required GroupSpec spec,
+  });
+
+  Future<String> crateApiAppVaelikCreateHost({
+    required Vaelik that,
+    required HostSpec spec,
+  });
+
+  Future<String> crateApiAppVaelikCreateIdentity({
+    required Vaelik that,
+    required IdentitySpec spec,
+  });
+
+  Future<String> crateApiAppVaelikCreateSnippet({
+    required Vaelik that,
+    required SnippetSpec spec,
+  });
+
+  Future<String> crateApiAppVaelikCreateTunnel({
+    required Vaelik that,
+    required TunnelSpec spec,
+  });
+
+  Future<String> crateApiAppVaelikCreateWorkspace({
+    required Vaelik that,
+    required WorkspaceSpec spec,
+  });
+
+  Future<void> crateApiAppVaelikDeferVaultSetup({
+    required Vaelik that,
+    required bool linuxAck,
+  });
+
+  Future<void> crateApiAppVaelikDelete({
+    required Vaelik that,
+    required String id,
+  });
+
+  Future<int> crateApiAppVaelikDeleteAllLogs({required Vaelik that});
+
+  Future<SshKeyFailure?> crateApiAppVaelikDeleteKey({
+    required Vaelik that,
+    required String path,
+  });
+
+  Future<bool> crateApiAppVaelikDeleteLog({
+    required Vaelik that,
+    required String id,
+  });
+
+  Future<void> crateApiAppVaelikDeletePreviousVault({
+    required Vaelik that,
+    required String name,
+  });
+
+  Future<List<String>> crateApiAppVaelikDetachedLocalSessions({
+    required Vaelik that,
+  });
+
+  Future<void> crateApiAppVaelikDisableNative({required Vaelik that});
+
+  Future<List<QuarantineView>> crateApiAppVaelikDiscardQuarantine({
+    required Vaelik that,
+    required List<String> keys,
+  });
+
+  Future<void> crateApiAppVaelikEnableNative({
+    required Vaelik that,
+    required bool linuxAck,
+  });
+
+  Future<List<String>> crateApiAppVaelikEndSshSessions({
+    required Vaelik that,
+    required String hostId,
+    required List<String> names,
+  });
+
+  void crateApiAppVaelikEraseLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+  });
+
+  Future<bool> crateApiAppVaelikExportKey({
+    required Vaelik that,
+    required String path,
+    required String to,
+    required bool replace,
+  });
+
+  Future<void> crateApiAppVaelikExportLog({
+    required Vaelik that,
+    required String id,
+    required String path,
+    required LogFormat format,
+  });
+
+  Future<void> crateApiAppVaelikExportLogCommand({
+    required Vaelik that,
+    required String id,
+    required int index,
+    required String path,
+  });
+
+  Future<void> crateApiAppVaelikExportPreparedRecovery({
+    required Vaelik that,
+    required String path,
+    required bool spanish,
+    required String date,
+  });
+
+  Future<int> crateApiAppVaelikExportVaultBackup({
+    required Vaelik that,
+    required String path,
+    required BackupFormat format,
+    required String password,
+    required bool acknowledgePlaintext,
+  });
+
+  Future<void> crateApiAppVaelikFlushLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+  });
+
+  Future<void> crateApiAppVaelikForgetCredential({
+    required Vaelik that,
+    required String id,
+  });
+
+  Future<void> crateApiAppVaelikForgetKnownHost({
+    required Vaelik that,
+    required KnownHostRow row,
+  });
+
+  int? crateApiAppVaelikFreePortNear({
+    required Vaelik that,
+    String? listenAddress,
+    required int port,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikGenerateEnclaveKey({
+    required Vaelik that,
+    required String name,
+    required String comment,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikGenerateKey({
+    required Vaelik that,
+    required String name,
+    required SshKeyType kind,
+    required String comment,
+    String? passphrase,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikGenerateSecurityKey({
+    required Vaelik that,
+    required String name,
+    required SecurityKeyType kind,
+    required String comment,
+    String? pin,
+    required bool verify,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikGenerateVaultKey({
+    required Vaelik that,
+    required String name,
+    required SshKeyType kind,
+    required String comment,
+    String? passphrase,
+  });
+
+  GroupDetail crateApiAppVaelikGroup({
+    required Vaelik that,
+    required String id,
+  });
+
+  List<GroupView> crateApiAppVaelikGroups({required Vaelik that});
+
+  HostDetail crateApiAppVaelikHost({required Vaelik that, required String id});
+
+  List<HostView> crateApiAppVaelikHosts({required Vaelik that});
+
+  Future<List<IdentityView>> crateApiAppVaelikIdentities({
+    required Vaelik that,
+  });
+
+  Future<IdentityView> crateApiAppVaelikIdentity({
+    required Vaelik that,
+    required String id,
+  });
+
+  List<IdentityUseRow> crateApiAppVaelikIdentityUse({
+    required Vaelik that,
+    required String identityId,
+    required List<String> choosers,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikImportKey({
+    required Vaelik that,
+    required String name,
+    required String text,
+  });
+
+  Future<ProgramReport> crateApiAppVaelikImportProgramSelection({
+    required Vaelik that,
+    required ProgramData data,
+    required ProgramChoice choice,
+  });
+
+  Future<ImportReport> crateApiAppVaelikImportSshConfig({
+    required Vaelik that,
+    String? file,
+    List<String>? only,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKey({
+    required Vaelik that,
+    required String name,
+    required String text,
+    String? passphrase,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKeyFile({
+    required Vaelik that,
+    required String name,
+    required String path,
+    String? passphrase,
+  });
+
+  InheritedView crateApiAppVaelikInherited({
+    required Vaelik that,
+    String? groupId,
+    IdentityChoice? identity,
+    required String identityId,
+  });
+
+  Future<List<FoundProgram>> crateApiAppVaelikInstalledPrograms({
+    required Vaelik that,
+  });
+
+  String crateApiAppVaelikKeyComment({required Vaelik that});
+
+  String crateApiAppVaelikKeyFilePath({
+    required Vaelik that,
+    required String path,
+  });
+
+  Future<KeyView> crateApiAppVaelikKeyInfo({
+    required Vaelik that,
+    required String path,
+    required List<String> certificateFiles,
+  });
+
+  Future<List<SshKey>> crateApiAppVaelikKeys({required Vaelik that});
+
+  Future<int> crateApiAppVaelikKnownHostCount({required Vaelik that});
+
+  Future<List<KnownHostRow>> crateApiAppVaelikKnownHostRows({
+    required Vaelik that,
+    required String query,
+  });
+
+  String crateApiAppVaelikKnownHostsFile({required Vaelik that});
+
+  Future<TunnelErrorView?> crateApiAppVaelikListenProblem({
+    required Vaelik that,
+    String? listenAddress,
+    required int port,
+  });
+
+  LiveWork crateApiAppVaelikLiveWork({required Vaelik that});
+
+  bool crateApiAppVaelikLocalPersistenceAvailable({required Vaelik that});
+
+  Future<bool> crateApiAppVaelikLockIfIdle({required Vaelik that});
+
+  Future<void> crateApiAppVaelikLockVault({required Vaelik that});
+
+  LogEntry? crateApiAppVaelikLog({required Vaelik that, required String id});
+
+  Future<String?> crateApiAppVaelikLogCommandText({
+    required Vaelik that,
+    required String id,
+    required int index,
+  });
+
+  Future<List<LogLine>> crateApiAppVaelikLogLinesAround({
+    required Vaelik that,
+    required String id,
+    required double at,
+    required int before,
+    required int after,
+  });
+
+  Future<LogPreview> crateApiAppVaelikLogPreview({
+    required Vaelik that,
+    required String id,
+    required int lines,
+  });
+
+  Future<String?> crateApiAppVaelikLogText({
+    required Vaelik that,
+    required String id,
+  });
+
+  List<LogEntry> crateApiAppVaelikLogs({required Vaelik that});
+
+  LogsConfig crateApiAppVaelikLogsConfig({required Vaelik that});
+
+  String crateApiAppVaelikLogsDir({required Vaelik that});
+
+  List<LogSetIn> crateApiAppVaelikLogsSetIn({required Vaelik that});
+
+  LogsUsage crateApiAppVaelikLogsUsage({required Vaelik that});
+
+  LogsDoomed crateApiAppVaelikLogsWouldDelete({
+    required Vaelik that,
+    required LogsConfig config,
+  });
+
+  NativeProtection crateApiAppVaelikNativeProtection({required Vaelik that});
+
+  Future<Vaelik> crateApiAppVaelikOpen({
+    required String dataDir,
+    bool? requireOnboarding,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikOpenLocal({
+    required Vaelik that,
+    required TerminalSession session,
+  });
+
+  Future<LogPlayer> crateApiAppVaelikOpenLog({
+    required Vaelik that,
+    required String id,
+    required int scrollback,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikOpenPersistentLocal({
+    required Vaelik that,
+    required TerminalSession session,
+    String? resume,
+    required int scrollback,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikOpenSerial({
+    required Vaelik that,
+    required TerminalSession session,
+    required String path,
+    required SerialLineSpec line,
+  });
+
+  Stream<SessionEvent> crateApiAppVaelikOpenTunnel({
+    required Vaelik that,
+    required String id,
+  });
+
+  Future<Vaelik> crateApiAppVaelikOpenWithHome({
+    required String dataDir,
+    required String home,
+    bool? requireOnboarding,
+  });
+
+  Future<Vaelik> crateApiAppVaelikOpenWithSshDir({
+    required String dataDir,
+    required String sshDir,
+  });
+
+  Future<void> crateApiAppVaelikOrderFavorites({
+    required Vaelik that,
+    required List<String> ids,
+  });
+
+  Future<PasswordStrength> crateApiAppVaelikPasswordStrength({
+    required Vaelik that,
+    required String password,
+  });
+
+  void crateApiAppVaelikPauseTransfer({
+    required Vaelik that,
+    required BigInt id,
+  });
+
+  void crateApiAppVaelikPauseTransfers({required Vaelik that});
+
+  Future<String> crateApiAppVaelikPrepareRecoveryKit({
+    required Vaelik that,
+    required String password,
+  });
+
+  Future<String> crateApiAppVaelikPrepareVault({
+    required Vaelik that,
+    required String password,
+  });
+
+  Future<Uint8List> crateApiAppVaelikPreparedRecoveryQr({required Vaelik that});
+
+  Future<ProgramPreview> crateApiAppVaelikPreviewProgram({
+    required Vaelik that,
+    required ProgramData data,
+  });
+
+  Future<List<ImportPreview>> crateApiAppVaelikPreviewSshConfig({
+    required Vaelik that,
+    String? file,
+  });
+
+  Future<BackupPreview> crateApiAppVaelikPreviewVaultBackup({
+    required Vaelik that,
+    required String path,
+    required String credential,
+    required bool useKit,
+  });
+
+  List<PreviousVaultView> crateApiAppVaelikPreviousVaults({
+    required Vaelik that,
+  });
+
+  Future<String?> crateApiAppVaelikPublicKeyLine({
+    required Vaelik that,
+    required String path,
+  });
+
+  Future<List<QuarantineView>> crateApiAppVaelikQuarantine({
+    required Vaelik that,
+  });
+
+  String? crateApiAppVaelikReadLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+  });
+
+  Future<bool> crateApiAppVaelikReadOsRelease({
+    required Vaelik that,
+    required String id,
+  });
+
+  Future<ProgramRead> crateApiAppVaelikReadProgram({
+    required Vaelik that,
+    required String path,
+    required bool termiusConfirmed,
+  });
+
+  Future<ProgramRead> crateApiAppVaelikReadProgramWithKey({
+    required Vaelik that,
+    required String path,
+    required List<int> termiusKey,
+    required bool termiusConfirmed,
+  });
+
+  Future<void> crateApiAppVaelikRecoverVault({
+    required Vaelik that,
+    required String kit,
+  });
+
+  String? crateApiAppVaelikRecoveryFingerprint({required Vaelik that});
+
+  void crateApiAppVaelikRemoveTransfer({
+    required Vaelik that,
+    required BigInt id,
+  });
+
+  Future<SshKeyResult> crateApiAppVaelikRenameKey({
+    required Vaelik that,
+    required String path,
+    required String name,
+  });
+
+  Future<BigInt> crateApiAppVaelikRenameWorkspace({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required String name,
+  });
+
+  Future<void> crateApiAppVaelikRestoreVaultBackup({
+    required Vaelik that,
+    required String path,
+    required String credential,
+    required bool useKit,
+    required String expectedDigest,
+    required bool confirmed,
+  });
+
+  Future<void> crateApiAppVaelikResumeLegacyVault({required Vaelik that});
+
+  Stream<SessionEvent> crateApiAppVaelikResumeSsh({
+    required Vaelik that,
+    required TerminalSession session,
+    required String hostId,
+    required String tmux,
+  });
+
+  void crateApiAppVaelikResumeTransfer({
+    required Vaelik that,
+    required BigInt id,
+  });
+
+  Future<List<QuarantineView>> crateApiAppVaelikRetryQuarantine({
+    required Vaelik that,
+  });
+
+  Future<void> crateApiAppVaelikSaveLog({
+    required Vaelik that,
+    required String id,
+    required String note,
+  });
+
+  Future<List<SavedCredential>> crateApiAppVaelikSavedCredentials({
+    required Vaelik that,
+  });
+
+  List<String> crateApiAppVaelikSearch({
+    required Vaelik that,
+    required String query,
+  });
+
+  Stream<LogFound> crateApiAppVaelikSearchLogs({
+    required Vaelik that,
+    required int number,
+    required String query,
+  });
+
+  void crateApiAppVaelikSecurityActivity({required Vaelik that});
+
+  SecurityView crateApiAppVaelikSecurityState({required Vaelik that});
+
+  Future<List<SerialPortView>> crateApiAppVaelikSerialPorts({
+    required Vaelik that,
+  });
+
+  Future<void> crateApiAppVaelikSetAutoLock({
+    required Vaelik that,
+    required BigInt seconds,
+  });
+
+  Future<void> crateApiAppVaelikSetFavorite({
+    required Vaelik that,
+    required String id,
+    required bool favorite,
+  });
+
+  void crateApiAppVaelikSetLogsConfig({
+    required Vaelik that,
+    required LogsConfig config,
+  });
+
+  void crateApiAppVaelikSetReadOsReleaseEverywhere({
+    required Vaelik that,
+    required bool enabled,
+  });
+
+  void crateApiAppVaelikSetSessionLogEverywhere({
+    required Vaelik that,
+    required bool enabled,
+  });
+
+  Future<void> crateApiAppVaelikSettleLogs({required Vaelik that});
+
+  SftpBrowser crateApiAppVaelikSftp({required Vaelik that});
+
+  List<SnippetView> crateApiAppVaelikSnippetsForExecution({
+    required Vaelik that,
+  });
+
+  Future<void> crateApiAppVaelikStartOver({required Vaelik that});
+
+  bool crateApiAppVaelikStartsOver({required Vaelik that});
+
+  Future<SshKeyResult> crateApiAppVaelikStoreKeyFile({
+    required Vaelik that,
+    required String path,
+    required bool removeSource,
+    String? passphrase,
+  });
+
+  List<TagCount> crateApiAppVaelikTags({required Vaelik that});
+
+  TerminalSession crateApiAppVaelikTerminal({
+    required Vaelik that,
+    required int cols,
+    required int rows,
+    required int scrollback,
+  });
+
+  BigInt crateApiAppVaelikTransfer({
+    required Vaelik that,
+    required SftpBrowser browser,
+    required String server,
+    required TransferDirection direction,
+    required List<TransferSource> sources,
+    required String destDir,
+    required bool interactive,
+  });
+
+  TransferChanges? crateApiAppVaelikTransfersSince({
+    required Vaelik that,
+    required BigInt revision,
+  });
+
+  Future<void> crateApiAppVaelikTrustHostKey({
+    required Vaelik that,
+    required String host,
+    required int port,
+    required String key,
+    List<String>? previousKeys,
+  });
+
+  List<TunnelView> crateApiAppVaelikTunnels({required Vaelik that});
+
+  Future<void> crateApiAppVaelikUnlockDeviceVault({required Vaelik that});
+
+  Future<void> crateApiAppVaelikUnlockNative({required Vaelik that});
+
+  Future<void> crateApiAppVaelikUnlockVault({
+    required Vaelik that,
+    required String password,
+  });
+
+  int crateApiAppVaelikUnreadableItems({required Vaelik that});
+
+  Future<void> crateApiAppVaelikUnsaveLog({
+    required Vaelik that,
+    required String id,
+  });
+
+  Future<BigInt> crateApiAppVaelikUpdateGroup({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required GroupSpec spec,
+  });
+
+  Future<BigInt> crateApiAppVaelikUpdateHost({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required HostSpec spec,
+    HostSpec? base,
+  });
+
+  Future<BigInt> crateApiAppVaelikUpdateIdentity({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required IdentitySpec spec,
+  });
+
+  Future<BigInt> crateApiAppVaelikUpdateSnippet({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required SnippetSpec spec,
+  });
+
+  Future<BigInt> crateApiAppVaelikUpdateTunnel({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required TunnelSpec spec,
+  });
+
+  Future<BigInt> crateApiAppVaelikUpdateWorkspace({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required WorkspaceSpec spec,
+  });
+
+  Future<int> crateApiAppVaelikUseIdentity({
+    required Vaelik that,
+    required String identityId,
+    required List<String> choosers,
+  });
+
+  Future<BackupFormat> crateApiAppVaelikVaultBackupFormat({
+    required Vaelik that,
+    required String path,
+  });
+
+  bool crateApiAppVaelikVaultNeedsPassword({required Vaelik that});
+
+  bool crateApiAppVaelikVaultOnboardingRequired({required Vaelik that});
+
+  bool crateApiAppVaelikVaultTakesARestore({required Vaelik that});
+
+  Stream<String?> crateApiAppVaelikWatchLogs({required Vaelik that});
+
+  Stream<SecurityView> crateApiAppVaelikWatchSecurity({required Vaelik that});
+
+  Stream<bool> crateApiAppVaelikWatchTunnels({required Vaelik that});
+
+  Stream<bool> crateApiAppVaelikWatchVault({required Vaelik that});
+
+  List<WorkspaceView> crateApiAppVaelikWorkspaces({required Vaelik that});
+
+  void crateApiAppVaelikWriteLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+    required String json,
+  });
+
   String crateApiAppCoreVersion();
 
   Future<FailureView> crateApiSessionFailureViewDefault();
@@ -1305,14 +1290,6 @@ abstract class RustLibApi extends BaseApi {
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_LogPlayerPtr;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_OpenWard;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_OpenWard;
-
-  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_OpenWardPtr;
-
-  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ProgramData;
 
   RustArcDecrementStrongCountFnType
@@ -1342,6 +1319,12 @@ abstract class RustLibApi extends BaseApi {
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_TerminalSessionPtr;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_Vaelik;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_Vaelik;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_VaelikPtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -1738,6401 +1721,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "LogPlayer_session", argNames: ["that"]);
 
   @override
-  bool crateApiAppOpenWardAnswer({
-    required OpenWard that,
-    required BigInt promptId,
-    required PromptAnswer answer,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(promptId, serializer);
-          sse_encode_box_autoadd_prompt_answer(answer, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardAnswerConstMeta,
-        argValues: [that, promptId, answer],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardAnswerConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_answer",
-    argNames: ["that", "promptId", "answer"],
-  );
-
-  @override
-  bool crateApiAppOpenWardAnswerRemember({
-    required OpenWard that,
-    required BigInt promptId,
-    required PromptAnswer answer,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(promptId, serializer);
-          sse_encode_box_autoadd_prompt_answer(answer, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardAnswerRememberConstMeta,
-        argValues: [that, promptId, answer],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardAnswerRememberConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_answer_remember",
-        argNames: ["that", "promptId", "answer"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardApplyLogsConfig({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 17,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardApplyLogsConfigConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardApplyLogsConfigConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_apply_logs_config",
-        argNames: ["that"],
-      );
-
-  @override
-  int crateApiAppOpenWardBeginLogSearch({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardBeginLogSearchConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardBeginLogSearchConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_begin_log_search",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardCancelStartOver({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 19,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCancelStartOverConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCancelStartOverConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_cancel_start_over",
-        argNames: ["that"],
-      );
-
-  @override
-  void crateApiAppOpenWardCancelTransfer({
-    required OpenWard that,
-    required BigInt id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardCancelTransferConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCancelTransferConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_cancel_transfer",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardCancelVaultSetup({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 21,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardCancelVaultSetupConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCancelVaultSetupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_cancel_vault_setup",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<SshKeyFailure?> crateApiAppOpenWardChangeKeyPassphrase({
-    required OpenWard that,
-    required String path,
-    String? old,
-    String? new_,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_opt_String(old, serializer);
-          sse_encode_opt_String(new_, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 22,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_ssh_key_failure,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardChangeKeyPassphraseConstMeta,
-        argValues: [that, path, old, new_],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardChangeKeyPassphraseConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_change_key_passphrase",
-        argNames: ["that", "path", "old", "new_"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardChangeVaultPassword({
-    required OpenWard that,
-    required String authorization,
-    required bool useKit,
-    required String password,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(authorization, serializer);
-          sse_encode_bool(useKit, serializer);
-          sse_encode_String(password, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 23,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardChangeVaultPasswordConstMeta,
-        argValues: [that, authorization, useKit, password],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardChangeVaultPasswordConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_change_vault_password",
-        argNames: ["that", "authorization", "useKit", "password"],
-      );
-
-  @override
-  List<String> crateApiAppOpenWardCharsets({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardCharsetsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCharsetsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_charsets", argNames: ["that"]);
-
-  @override
-  void crateApiAppOpenWardClearFailedTransfers({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardClearFailedTransfersConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardClearFailedTransfersConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_clear_failed_transfers",
-        argNames: ["that"],
-      );
-
-  @override
-  void crateApiAppOpenWardClearFinishedTransfers({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardClearFinishedTransfersConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardClearFinishedTransfersConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_clear_finished_transfers",
-        argNames: ["that"],
-      );
-
-  @override
-  void crateApiAppOpenWardCloseTunnel({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCloseTunnelConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCloseTunnelConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_close_tunnel",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardCompleteVaultSetup({
-    required OpenWard that,
-    required String group3,
-    required String group12,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(group3, serializer);
-          sse_encode_String(group12, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 28,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCompleteVaultSetupConstMeta,
-        argValues: [that, group3, group12],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCompleteVaultSetupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_complete_vault_setup",
-        argNames: ["that", "group3", "group12"],
-      );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardConnect({
-    required OpenWard that,
-    required TerminalSession session,
-    required String hostId,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
-              session,
-              serializer,
-            );
-            sse_encode_String(hostId, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 29,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardConnectConstMeta,
-          argValues: [that, session, hostId, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardConnectConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_connect",
-    argNames: ["that", "session", "hostId", "events"],
-  );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectAddress({
-    required OpenWard that,
-    required TerminalSession session,
-    required String address,
-    String? user,
-    int? port,
-    required ProtocolKind protocol,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
-              session,
-              serializer,
-            );
-            sse_encode_String(address, serializer);
-            sse_encode_opt_String(user, serializer);
-            sse_encode_opt_box_autoadd_u_16(port, serializer);
-            sse_encode_protocol_kind(protocol, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 30,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardConnectAddressConstMeta,
-          argValues: [that, session, address, user, port, protocol, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardConnectAddressConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_connect_address",
-        argNames: [
-          "that",
-          "session",
-          "address",
-          "user",
-          "port",
-          "protocol",
-          "events",
-        ],
-      );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectReusing({
-    required OpenWard that,
-    required TerminalSession session,
-    required String hostId,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
-              session,
-              serializer,
-            );
-            sse_encode_String(hostId, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 31,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardConnectReusingConstMeta,
-          argValues: [that, session, hostId, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardConnectReusingConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_connect_reusing",
-        argNames: ["that", "session", "hostId", "events"],
-      );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftp({
-    required OpenWard that,
-    required SftpBrowser browser,
-    required String hostId,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
-              browser,
-              serializer,
-            );
-            sse_encode_String(hostId, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 32,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardConnectSftpConstMeta,
-          argValues: [that, browser, hostId, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardConnectSftpConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_connect_sftp",
-        argNames: ["that", "browser", "hostId", "events"],
-      );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftpAddress({
-    required OpenWard that,
-    required SftpBrowser browser,
-    required String address,
-    String? user,
-    int? port,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
-              browser,
-              serializer,
-            );
-            sse_encode_String(address, serializer);
-            sse_encode_opt_String(user, serializer);
-            sse_encode_opt_box_autoadd_u_16(port, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 33,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardConnectSftpAddressConstMeta,
-          argValues: [that, browser, address, user, port, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardConnectSftpAddressConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_connect_sftp_address",
-        argNames: ["that", "browser", "address", "user", "port", "events"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardContinueWithoutEncryption({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 34,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardContinueWithoutEncryptionConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardContinueWithoutEncryptionConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_continue_without_encryption",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardCreateGroup({
-    required OpenWard that,
-    required GroupSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_group_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 35,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCreateGroupConstMeta,
-        argValues: [that, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCreateGroupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_create_group",
-        argNames: ["that", "spec"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardCreateHost({
-    required OpenWard that,
-    required HostSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_host_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 36,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCreateHostConstMeta,
-        argValues: [that, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCreateHostConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_create_host",
-        argNames: ["that", "spec"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardCreateIdentity({
-    required OpenWard that,
-    required IdentitySpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_identity_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 37,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCreateIdentityConstMeta,
-        argValues: [that, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCreateIdentityConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_create_identity",
-        argNames: ["that", "spec"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardCreateSnippet({
-    required OpenWard that,
-    required SnippetSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_snippet_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 38,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCreateSnippetConstMeta,
-        argValues: [that, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCreateSnippetConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_create_snippet",
-        argNames: ["that", "spec"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardCreateTunnel({
-    required OpenWard that,
-    required TunnelSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_tunnel_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 39,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCreateTunnelConstMeta,
-        argValues: [that, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCreateTunnelConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_create_tunnel",
-        argNames: ["that", "spec"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardCreateWorkspace({
-    required OpenWard that,
-    required WorkspaceSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_workspace_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 40,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardCreateWorkspaceConstMeta,
-        argValues: [that, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardCreateWorkspaceConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_create_workspace",
-        argNames: ["that", "spec"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardDeferVaultSetup({
-    required OpenWard that,
-    required bool linuxAck,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_bool(linuxAck, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 41,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDeferVaultSetupConstMeta,
-        argValues: [that, linuxAck],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDeferVaultSetupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_defer_vault_setup",
-        argNames: ["that", "linuxAck"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardDelete({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 42,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDeleteConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDeleteConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_delete",
-    argNames: ["that", "id"],
-  );
-
-  @override
-  Future<int> crateApiAppOpenWardDeleteAllLogs({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 43,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDeleteAllLogsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDeleteAllLogsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_delete_all_logs",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<SshKeyFailure?> crateApiAppOpenWardDeleteKey({
-    required OpenWard that,
-    required String path,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 44,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_ssh_key_failure,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDeleteKeyConstMeta,
-        argValues: [that, path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDeleteKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_delete_key",
-        argNames: ["that", "path"],
-      );
-
-  @override
-  Future<bool> crateApiAppOpenWardDeleteLog({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 45,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDeleteLogConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDeleteLogConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_delete_log",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardDeletePreviousVault({
-    required OpenWard that,
-    required String name,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 46,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDeletePreviousVaultConstMeta,
-        argValues: [that, name],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDeletePreviousVaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_delete_previous_vault",
-        argNames: ["that", "name"],
-      );
-
-  @override
-  Future<List<String>> crateApiAppOpenWardDetachedLocalSessions({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 47,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDetachedLocalSessionsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDetachedLocalSessionsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_detached_local_sessions",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardDisableNative({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 48,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDisableNativeConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDisableNativeConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_disable_native",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<List<QuarantineView>> crateApiAppOpenWardDiscardQuarantine({
-    required OpenWard that,
-    required List<String> keys,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_list_String(keys, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 49,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_quarantine_view,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardDiscardQuarantineConstMeta,
-        argValues: [that, keys],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardDiscardQuarantineConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_discard_quarantine",
-        argNames: ["that", "keys"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardEnableNative({
-    required OpenWard that,
-    required bool linuxAck,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_bool(linuxAck, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 50,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardEnableNativeConstMeta,
-        argValues: [that, linuxAck],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardEnableNativeConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_enable_native",
-        argNames: ["that", "linuxAck"],
-      );
-
-  @override
-  Future<List<String>> crateApiAppOpenWardEndSshSessions({
-    required OpenWard that,
-    required String hostId,
-    required List<String> names,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(hostId, serializer);
-          sse_encode_list_String(names, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 51,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardEndSshSessionsConstMeta,
-        argValues: [that, hostId, names],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardEndSshSessionsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_end_ssh_sessions",
-        argNames: ["that", "hostId", "names"],
-      );
-
-  @override
-  void crateApiAppOpenWardEraseLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_local_document(kind, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardEraseLocalDocumentConstMeta,
-        argValues: [that, kind],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardEraseLocalDocumentConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_erase_local_document",
-        argNames: ["that", "kind"],
-      );
-
-  @override
-  Future<bool> crateApiAppOpenWardExportKey({
-    required OpenWard that,
-    required String path,
-    required String to,
-    required bool replace,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_String(to, serializer);
-          sse_encode_bool(replace, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 53,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardExportKeyConstMeta,
-        argValues: [that, path, to, replace],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardExportKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_export_key",
-        argNames: ["that", "path", "to", "replace"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardExportLog({
-    required OpenWard that,
-    required String id,
-    required String path,
-    required LogFormat format,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_String(path, serializer);
-          sse_encode_log_format(format, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 54,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardExportLogConstMeta,
-        argValues: [that, id, path, format],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardExportLogConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_export_log",
-        argNames: ["that", "id", "path", "format"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardExportLogCommand({
-    required OpenWard that,
-    required String id,
-    required int index,
-    required String path,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_32(index, serializer);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 55,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardExportLogCommandConstMeta,
-        argValues: [that, id, index, path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardExportLogCommandConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_export_log_command",
-        argNames: ["that", "id", "index", "path"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardExportPreparedRecovery({
-    required OpenWard that,
-    required String path,
-    required bool spanish,
-    required String date,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_bool(spanish, serializer);
-          sse_encode_String(date, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 56,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardExportPreparedRecoveryConstMeta,
-        argValues: [that, path, spanish, date],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardExportPreparedRecoveryConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_export_prepared_recovery",
-        argNames: ["that", "path", "spanish", "date"],
-      );
-
-  @override
-  Future<int> crateApiAppOpenWardExportVaultBackup({
-    required OpenWard that,
-    required String path,
-    required BackupFormat format,
-    required String password,
-    required bool acknowledgePlaintext,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_backup_format(format, serializer);
-          sse_encode_String(password, serializer);
-          sse_encode_bool(acknowledgePlaintext, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 57,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardExportVaultBackupConstMeta,
-        argValues: [that, path, format, password, acknowledgePlaintext],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardExportVaultBackupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_export_vault_backup",
-        argNames: [
-          "that",
-          "path",
-          "format",
-          "password",
-          "acknowledgePlaintext",
-        ],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardFlushLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_local_document(kind, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 58,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardFlushLocalDocumentConstMeta,
-        argValues: [that, kind],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardFlushLocalDocumentConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_flush_local_document",
-        argNames: ["that", "kind"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardForgetCredential({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 59,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardForgetCredentialConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardForgetCredentialConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_forget_credential",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardForgetKnownHost({
-    required OpenWard that,
-    required KnownHostRow row,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_known_host_row(row, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 60,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardForgetKnownHostConstMeta,
-        argValues: [that, row],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardForgetKnownHostConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_forget_known_host",
-        argNames: ["that", "row"],
-      );
-
-  @override
-  int? crateApiAppOpenWardFreePortNear({
-    required OpenWard that,
-    String? listenAddress,
-    required int port,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_opt_String(listenAddress, serializer);
-          sse_encode_u_16(port, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_u_16,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardFreePortNearConstMeta,
-        argValues: [that, listenAddress, port],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardFreePortNearConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_free_port_near",
-        argNames: ["that", "listenAddress", "port"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateEnclaveKey({
-    required OpenWard that,
-    required String name,
-    required String comment,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          sse_encode_String(comment, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 62,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardGenerateEnclaveKeyConstMeta,
-        argValues: [that, name, comment],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardGenerateEnclaveKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_generate_enclave_key",
-        argNames: ["that", "name", "comment"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateKey({
-    required OpenWard that,
-    required String name,
-    required SshKeyType kind,
-    required String comment,
-    String? passphrase,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          sse_encode_ssh_key_type(kind, serializer);
-          sse_encode_String(comment, serializer);
-          sse_encode_opt_String(passphrase, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 63,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardGenerateKeyConstMeta,
-        argValues: [that, name, kind, comment, passphrase],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardGenerateKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_generate_key",
-        argNames: ["that", "name", "kind", "comment", "passphrase"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateSecurityKey({
-    required OpenWard that,
-    required String name,
-    required SecurityKeyType kind,
-    required String comment,
-    String? pin,
-    required bool verify,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          sse_encode_security_key_type(kind, serializer);
-          sse_encode_String(comment, serializer);
-          sse_encode_opt_String(pin, serializer);
-          sse_encode_bool(verify, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 64,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardGenerateSecurityKeyConstMeta,
-        argValues: [that, name, kind, comment, pin, verify],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardGenerateSecurityKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_generate_security_key",
-        argNames: ["that", "name", "kind", "comment", "pin", "verify"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateVaultKey({
-    required OpenWard that,
-    required String name,
-    required SshKeyType kind,
-    required String comment,
-    String? passphrase,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          sse_encode_ssh_key_type(kind, serializer);
-          sse_encode_String(comment, serializer);
-          sse_encode_opt_String(passphrase, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 65,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardGenerateVaultKeyConstMeta,
-        argValues: [that, name, kind, comment, passphrase],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardGenerateVaultKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_generate_vault_key",
-        argNames: ["that", "name", "kind", "comment", "passphrase"],
-      );
-
-  @override
-  GroupDetail crateApiAppOpenWardGroup({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_group_detail,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardGroupConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardGroupConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_group",
-    argNames: ["that", "id"],
-  );
-
-  @override
-  List<GroupView> crateApiAppOpenWardGroups({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_group_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardGroupsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardGroupsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_groups", argNames: ["that"]);
-
-  @override
-  HostDetail crateApiAppOpenWardHost({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_host_detail,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardHostConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardHostConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_host", argNames: ["that", "id"]);
-
-  @override
-  List<HostView> crateApiAppOpenWardHosts({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_host_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardHostsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardHostsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_hosts", argNames: ["that"]);
-
-  @override
-  Future<List<IdentityView>> crateApiAppOpenWardIdentities({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 70,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_identity_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardIdentitiesConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardIdentitiesConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_identities", argNames: ["that"]);
-
-  @override
-  Future<IdentityView> crateApiAppOpenWardIdentity({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 71,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_identity_view,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardIdentityConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardIdentityConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_identity",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  List<IdentityUseRow> crateApiAppOpenWardIdentityUse({
-    required OpenWard that,
-    required String identityId,
-    required List<String> choosers,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(identityId, serializer);
-          sse_encode_list_String(choosers, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_identity_use_row,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardIdentityUseConstMeta,
-        argValues: [that, identityId, choosers],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardIdentityUseConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_identity_use",
-        argNames: ["that", "identityId", "choosers"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardImportKey({
-    required OpenWard that,
-    required String name,
-    required String text,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          sse_encode_String(text, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 73,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardImportKeyConstMeta,
-        argValues: [that, name, text],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardImportKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_import_key",
-        argNames: ["that", "name", "text"],
-      );
-
-  @override
-  Future<ProgramReport> crateApiAppOpenWardImportProgramSelection({
-    required OpenWard that,
-    required ProgramData data,
-    required ProgramChoice choice,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
-            data,
-            serializer,
-          );
-          sse_encode_box_autoadd_program_choice(choice, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 74,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_program_report,
-          decodeErrorData: sse_decode_program_import_error,
-        ),
-        constMeta: kCrateApiAppOpenWardImportProgramSelectionConstMeta,
-        argValues: [that, data, choice],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardImportProgramSelectionConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_import_program_selection",
-        argNames: ["that", "data", "choice"],
-      );
-
-  @override
-  Future<ImportReport> crateApiAppOpenWardImportSshConfig({
-    required OpenWard that,
-    String? file,
-    List<String>? only,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_opt_String(file, serializer);
-          sse_encode_opt_list_String(only, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 75,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_import_report,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardImportSshConfigConstMeta,
-        argValues: [that, file, only],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardImportSshConfigConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_import_ssh_config",
-        argNames: ["that", "file", "only"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKey({
-    required OpenWard that,
-    required String name,
-    required String text,
-    String? passphrase,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          sse_encode_String(text, serializer);
-          sse_encode_opt_String(passphrase, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 76,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardImportVaultKeyConstMeta,
-        argValues: [that, name, text, passphrase],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardImportVaultKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_import_vault_key",
-        argNames: ["that", "name", "text", "passphrase"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKeyFile({
-    required OpenWard that,
-    required String name,
-    required String path,
-    String? passphrase,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(name, serializer);
-          sse_encode_String(path, serializer);
-          sse_encode_opt_String(passphrase, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 77,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardImportVaultKeyFileConstMeta,
-        argValues: [that, name, path, passphrase],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardImportVaultKeyFileConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_import_vault_key_file",
-        argNames: ["that", "name", "path", "passphrase"],
-      );
-
-  @override
-  InheritedView crateApiAppOpenWardInherited({
-    required OpenWard that,
-    String? groupId,
-    IdentityChoice? identity,
-    required String identityId,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_opt_String(groupId, serializer);
-          sse_encode_opt_box_autoadd_identity_choice(identity, serializer);
-          sse_encode_String(identityId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_inherited_view,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardInheritedConstMeta,
-        argValues: [that, groupId, identity, identityId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardInheritedConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_inherited",
-        argNames: ["that", "groupId", "identity", "identityId"],
-      );
-
-  @override
-  Future<List<FoundProgram>> crateApiAppOpenWardInstalledPrograms({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 79,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_found_program,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardInstalledProgramsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardInstalledProgramsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_installed_programs",
-        argNames: ["that"],
-      );
-
-  @override
-  String crateApiAppOpenWardKeyComment({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardKeyCommentConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardKeyCommentConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_key_comment",
-        argNames: ["that"],
-      );
-
-  @override
-  String crateApiAppOpenWardKeyFilePath({
-    required OpenWard that,
-    required String path,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardKeyFilePathConstMeta,
-        argValues: [that, path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardKeyFilePathConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_key_file_path",
-        argNames: ["that", "path"],
-      );
-
-  @override
-  Future<KeyView> crateApiAppOpenWardKeyInfo({
-    required OpenWard that,
-    required String path,
-    required List<String> certificateFiles,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_list_String(certificateFiles, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 82,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_key_view,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardKeyInfoConstMeta,
-        argValues: [that, path, certificateFiles],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardKeyInfoConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_key_info",
-    argNames: ["that", "path", "certificateFiles"],
-  );
-
-  @override
-  Future<List<SshKey>> crateApiAppOpenWardKeys({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 83,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_ssh_key,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardKeysConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardKeysConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_keys", argNames: ["that"]);
-
-  @override
-  Future<int> crateApiAppOpenWardKnownHostCount({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 84,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardKnownHostCountConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardKnownHostCountConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_known_host_count",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<List<KnownHostRow>> crateApiAppOpenWardKnownHostRows({
-    required OpenWard that,
-    required String query,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(query, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 85,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_known_host_row,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardKnownHostRowsConstMeta,
-        argValues: [that, query],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardKnownHostRowsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_known_host_rows",
-        argNames: ["that", "query"],
-      );
-
-  @override
-  String crateApiAppOpenWardKnownHostsFile({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardKnownHostsFileConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardKnownHostsFileConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_known_hosts_file",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<TunnelErrorView?> crateApiAppOpenWardListenProblem({
-    required OpenWard that,
-    String? listenAddress,
-    required int port,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_opt_String(listenAddress, serializer);
-          sse_encode_u_16(port, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 87,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_tunnel_error_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardListenProblemConstMeta,
-        argValues: [that, listenAddress, port],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardListenProblemConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_listen_problem",
-        argNames: ["that", "listenAddress", "port"],
-      );
-
-  @override
-  LiveWork crateApiAppOpenWardLiveWork({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_live_work,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLiveWorkConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLiveWorkConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_live_work", argNames: ["that"]);
-
-  @override
-  bool crateApiAppOpenWardLocalPersistenceAvailable({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLocalPersistenceAvailableConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLocalPersistenceAvailableConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_local_persistence_available",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<bool> crateApiAppOpenWardLockIfIdle({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 90,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardLockIfIdleConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLockIfIdleConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_lock_if_idle",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardLockVault({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 91,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardLockVaultConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLockVaultConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_lock_vault", argNames: ["that"]);
-
-  @override
-  LogEntry? crateApiAppOpenWardLog({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_log_entry,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLogConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_log", argNames: ["that", "id"]);
-
-  @override
-  Future<String?> crateApiAppOpenWardLogCommandText({
-    required OpenWard that,
-    required String id,
-    required int index,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_32(index, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 93,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardLogCommandTextConstMeta,
-        argValues: [that, id, index],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogCommandTextConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_log_command_text",
-        argNames: ["that", "id", "index"],
-      );
-
-  @override
-  Future<List<LogLine>> crateApiAppOpenWardLogLinesAround({
-    required OpenWard that,
-    required String id,
-    required double at,
-    required int before,
-    required int after,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_f_64(at, serializer);
-          sse_encode_u_32(before, serializer);
-          sse_encode_u_32(after, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 94,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_log_line,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardLogLinesAroundConstMeta,
-        argValues: [that, id, at, before, after],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogLinesAroundConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_log_lines_around",
-        argNames: ["that", "id", "at", "before", "after"],
-      );
-
-  @override
-  Future<LogPreview> crateApiAppOpenWardLogPreview({
-    required OpenWard that,
-    required String id,
-    required int lines,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_32(lines, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 95,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_log_preview,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardLogPreviewConstMeta,
-        argValues: [that, id, lines],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogPreviewConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_log_preview",
-        argNames: ["that", "id", "lines"],
-      );
-
-  @override
-  Future<String?> crateApiAppOpenWardLogText({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 96,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardLogTextConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogTextConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_log_text",
-    argNames: ["that", "id"],
-  );
-
-  @override
-  List<LogEntry> crateApiAppOpenWardLogs({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_log_entry,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLogsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_logs", argNames: ["that"]);
-
-  @override
-  LogsConfig crateApiAppOpenWardLogsConfig({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_logs_config,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLogsConfigConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogsConfigConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_logs_config",
-        argNames: ["that"],
-      );
-
-  @override
-  String crateApiAppOpenWardLogsDir({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLogsDirConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogsDirConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_logs_dir", argNames: ["that"]);
-
-  @override
-  List<LogSetIn> crateApiAppOpenWardLogsSetIn({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 100,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_log_set_in,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLogsSetInConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogsSetInConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_logs_set_in",
-        argNames: ["that"],
-      );
-
-  @override
-  LogsUsage crateApiAppOpenWardLogsUsage({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 101,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_logs_usage,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLogsUsageConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogsUsageConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_logs_usage", argNames: ["that"]);
-
-  @override
-  LogsDoomed crateApiAppOpenWardLogsWouldDelete({
-    required OpenWard that,
-    required LogsConfig config,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_logs_config(config, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 102,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_logs_doomed,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardLogsWouldDeleteConstMeta,
-        argValues: [that, config],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardLogsWouldDeleteConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_logs_would_delete",
-        argNames: ["that", "config"],
-      );
-
-  @override
-  NativeProtection crateApiAppOpenWardNativeProtection({
-    required OpenWard that,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 103,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_native_protection,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardNativeProtectionConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardNativeProtectionConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_native_protection",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<OpenWard> crateApiAppOpenWardOpen({
-    required String dataDir,
-    bool? requireOnboarding,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(dataDir, serializer);
-          sse_encode_opt_box_autoadd_bool(requireOnboarding, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 104,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardOpenConstMeta,
-        argValues: [dataDir, requireOnboarding],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_open",
-    argNames: ["dataDir", "requireOnboarding"],
-  );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenLocal({
-    required OpenWard that,
-    required TerminalSession session,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
-              session,
-              serializer,
-            );
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 105,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardOpenLocalConstMeta,
-          argValues: [that, session, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenLocalConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_open_local",
-        argNames: ["that", "session", "events"],
-      );
-
-  @override
-  Future<LogPlayer> crateApiAppOpenWardOpenLog({
-    required OpenWard that,
-    required String id,
-    required int scrollback,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_32(scrollback, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 106,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardOpenLogConstMeta,
-        argValues: [that, id, scrollback],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenLogConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_open_log",
-    argNames: ["that", "id", "scrollback"],
-  );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenPersistentLocal({
-    required OpenWard that,
-    required TerminalSession session,
-    String? resume,
-    required int scrollback,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
-              session,
-              serializer,
-            );
-            sse_encode_opt_String(resume, serializer);
-            sse_encode_u_32(scrollback, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 107,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardOpenPersistentLocalConstMeta,
-          argValues: [that, session, resume, scrollback, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenPersistentLocalConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_open_persistent_local",
-        argNames: ["that", "session", "resume", "scrollback", "events"],
-      );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenSerial({
-    required OpenWard that,
-    required TerminalSession session,
-    required String path,
-    required SerialLineSpec line,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
-              session,
-              serializer,
-            );
-            sse_encode_String(path, serializer);
-            sse_encode_box_autoadd_serial_line_spec(line, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 108,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardOpenSerialConstMeta,
-          argValues: [that, session, path, line, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenSerialConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_open_serial",
-        argNames: ["that", "session", "path", "line", "events"],
-      );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenTunnel({
-    required OpenWard that,
-    required String id,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_String(id, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 109,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardOpenTunnelConstMeta,
-          argValues: [that, id, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenTunnelConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_open_tunnel",
-        argNames: ["that", "id", "events"],
-      );
-
-  @override
-  Future<OpenWard> crateApiAppOpenWardOpenWithHome({
-    required String dataDir,
-    required String home,
-    bool? requireOnboarding,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(dataDir, serializer);
-          sse_encode_String(home, serializer);
-          sse_encode_opt_box_autoadd_bool(requireOnboarding, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 110,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardOpenWithHomeConstMeta,
-        argValues: [dataDir, home, requireOnboarding],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenWithHomeConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_open_with_home",
-        argNames: ["dataDir", "home", "requireOnboarding"],
-      );
-
-  @override
-  Future<OpenWard> crateApiAppOpenWardOpenWithSshDir({
-    required String dataDir,
-    required String sshDir,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(dataDir, serializer);
-          sse_encode_String(sshDir, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 111,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardOpenWithSshDirConstMeta,
-        argValues: [dataDir, sshDir],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOpenWithSshDirConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_open_with_ssh_dir",
-        argNames: ["dataDir", "sshDir"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardOrderFavorites({
-    required OpenWard that,
-    required List<String> ids,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_list_String(ids, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 112,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardOrderFavoritesConstMeta,
-        argValues: [that, ids],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardOrderFavoritesConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_order_favorites",
-        argNames: ["that", "ids"],
-      );
-
-  @override
-  Future<PasswordStrength> crateApiAppOpenWardPasswordStrength({
-    required OpenWard that,
-    required String password,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(password, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 113,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_password_strength,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardPasswordStrengthConstMeta,
-        argValues: [that, password],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPasswordStrengthConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_password_strength",
-        argNames: ["that", "password"],
-      );
-
-  @override
-  void crateApiAppOpenWardPauseTransfer({
-    required OpenWard that,
-    required BigInt id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(id, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 114,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardPauseTransferConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPauseTransferConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_pause_transfer",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  void crateApiAppOpenWardPauseTransfers({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 115,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardPauseTransfersConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPauseTransfersConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_pause_transfers",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardPrepareRecoveryKit({
-    required OpenWard that,
-    required String password,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(password, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 116,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardPrepareRecoveryKitConstMeta,
-        argValues: [that, password],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPrepareRecoveryKitConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_prepare_recovery_kit",
-        argNames: ["that", "password"],
-      );
-
-  @override
-  Future<String> crateApiAppOpenWardPrepareVault({
-    required OpenWard that,
-    required String password,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(password, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 117,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardPrepareVaultConstMeta,
-        argValues: [that, password],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPrepareVaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_prepare_vault",
-        argNames: ["that", "password"],
-      );
-
-  @override
-  Future<Uint8List> crateApiAppOpenWardPreparedRecoveryQr({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 118,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardPreparedRecoveryQrConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPreparedRecoveryQrConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_prepared_recovery_qr",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<ProgramPreview> crateApiAppOpenWardPreviewProgram({
-    required OpenWard that,
-    required ProgramData data,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
-            data,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 119,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_program_preview,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardPreviewProgramConstMeta,
-        argValues: [that, data],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPreviewProgramConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_preview_program",
-        argNames: ["that", "data"],
-      );
-
-  @override
-  Future<List<ImportPreview>> crateApiAppOpenWardPreviewSshConfig({
-    required OpenWard that,
-    String? file,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_opt_String(file, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 120,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_import_preview,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardPreviewSshConfigConstMeta,
-        argValues: [that, file],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPreviewSshConfigConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_preview_ssh_config",
-        argNames: ["that", "file"],
-      );
-
-  @override
-  Future<BackupPreview> crateApiAppOpenWardPreviewVaultBackup({
-    required OpenWard that,
-    required String path,
-    required String credential,
-    required bool useKit,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_String(credential, serializer);
-          sse_encode_bool(useKit, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 121,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_backup_preview,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardPreviewVaultBackupConstMeta,
-        argValues: [that, path, credential, useKit],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPreviewVaultBackupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_preview_vault_backup",
-        argNames: ["that", "path", "credential", "useKit"],
-      );
-
-  @override
-  List<PreviousVaultView> crateApiAppOpenWardPreviousVaults({
-    required OpenWard that,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 122,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_previous_vault_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardPreviousVaultsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPreviousVaultsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_previous_vaults",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<String?> crateApiAppOpenWardPublicKeyLine({
-    required OpenWard that,
-    required String path,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 123,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardPublicKeyLineConstMeta,
-        argValues: [that, path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardPublicKeyLineConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_public_key_line",
-        argNames: ["that", "path"],
-      );
-
-  @override
-  Future<List<QuarantineView>> crateApiAppOpenWardQuarantine({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 124,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_quarantine_view,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardQuarantineConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardQuarantineConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_quarantine", argNames: ["that"]);
-
-  @override
-  String? crateApiAppOpenWardReadLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_local_document(kind, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 125,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardReadLocalDocumentConstMeta,
-        argValues: [that, kind],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardReadLocalDocumentConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_read_local_document",
-        argNames: ["that", "kind"],
-      );
-
-  @override
-  Future<bool> crateApiAppOpenWardReadOsRelease({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 126,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardReadOsReleaseConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardReadOsReleaseConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_read_os_release",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<ProgramRead> crateApiAppOpenWardReadProgram({
-    required OpenWard that,
-    required String path,
-    required bool termiusConfirmed,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_bool(termiusConfirmed, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 127,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_program_read,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardReadProgramConstMeta,
-        argValues: [that, path, termiusConfirmed],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardReadProgramConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_read_program",
-        argNames: ["that", "path", "termiusConfirmed"],
-      );
-
-  @override
-  Future<ProgramRead> crateApiAppOpenWardReadProgramWithKey({
-    required OpenWard that,
-    required String path,
-    required List<int> termiusKey,
-    required bool termiusConfirmed,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_list_prim_u_8_loose(termiusKey, serializer);
-          sse_encode_bool(termiusConfirmed, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 128,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_program_read,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardReadProgramWithKeyConstMeta,
-        argValues: [that, path, termiusKey, termiusConfirmed],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardReadProgramWithKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_read_program_with_key",
-        argNames: ["that", "path", "termiusKey", "termiusConfirmed"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardRecoverVault({
-    required OpenWard that,
-    required String kit,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(kit, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 129,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardRecoverVaultConstMeta,
-        argValues: [that, kit],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardRecoverVaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_recover_vault",
-        argNames: ["that", "kit"],
-      );
-
-  @override
-  String? crateApiAppOpenWardRecoveryFingerprint({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 130,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardRecoveryFingerprintConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardRecoveryFingerprintConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_recovery_fingerprint",
-        argNames: ["that"],
-      );
-
-  @override
-  void crateApiAppOpenWardRemoveTransfer({
-    required OpenWard that,
-    required BigInt id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(id, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 131,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardRemoveTransferConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardRemoveTransferConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_remove_transfer",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardRenameKey({
-    required OpenWard that,
-    required String path,
-    required String name,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_String(name, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 132,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardRenameKeyConstMeta,
-        argValues: [that, path, name],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardRenameKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_rename_key",
-        argNames: ["that", "path", "name"],
-      );
-
-  @override
-  Future<BigInt> crateApiAppOpenWardRenameWorkspace({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required String name,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_64(rev, serializer);
-          sse_encode_String(name, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 133,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardRenameWorkspaceConstMeta,
-        argValues: [that, id, rev, name],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardRenameWorkspaceConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_rename_workspace",
-        argNames: ["that", "id", "rev", "name"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardRestoreVaultBackup({
-    required OpenWard that,
-    required String path,
-    required String credential,
-    required bool useKit,
-    required String expectedDigest,
-    required bool confirmed,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_String(credential, serializer);
-          sse_encode_bool(useKit, serializer);
-          sse_encode_String(expectedDigest, serializer);
-          sse_encode_bool(confirmed, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 134,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardRestoreVaultBackupConstMeta,
-        argValues: [that, path, credential, useKit, expectedDigest, confirmed],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardRestoreVaultBackupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_restore_vault_backup",
-        argNames: [
-          "that",
-          "path",
-          "credential",
-          "useKit",
-          "expectedDigest",
-          "confirmed",
-        ],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardResumeLegacyVault({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 135,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardResumeLegacyVaultConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardResumeLegacyVaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_resume_legacy_vault",
-        argNames: ["that"],
-      );
-
-  @override
-  Stream<SessionEvent> crateApiAppOpenWardResumeSsh({
-    required OpenWard that,
-    required TerminalSession session,
-    required String hostId,
-    required String tmux,
-  }) {
-    final events = RustStreamSink<SessionEvent>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
-              session,
-              serializer,
-            );
-            sse_encode_String(hostId, serializer);
-            sse_encode_String(tmux, serializer);
-            sse_encode_StreamSink_session_event_Sse(events, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 136,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardResumeSshConstMeta,
-          argValues: [that, session, hostId, tmux, events],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return events.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardResumeSshConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_resume_ssh",
-        argNames: ["that", "session", "hostId", "tmux", "events"],
-      );
-
-  @override
-  void crateApiAppOpenWardResumeTransfer({
-    required OpenWard that,
-    required BigInt id,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(id, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 137,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardResumeTransferConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardResumeTransferConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_resume_transfer",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<List<QuarantineView>> crateApiAppOpenWardRetryQuarantine({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 138,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_quarantine_view,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardRetryQuarantineConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardRetryQuarantineConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_retry_quarantine",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardSaveLog({
-    required OpenWard that,
-    required String id,
-    required String note,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_String(note, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 139,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardSaveLogConstMeta,
-        argValues: [that, id, note],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSaveLogConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_save_log",
-    argNames: ["that", "id", "note"],
-  );
-
-  @override
-  Future<List<SavedCredential>> crateApiAppOpenWardSavedCredentials({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 140,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_saved_credential,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSavedCredentialsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSavedCredentialsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_saved_credentials",
-        argNames: ["that"],
-      );
-
-  @override
-  List<String> crateApiAppOpenWardSearch({
-    required OpenWard that,
-    required String query,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(query, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 141,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSearchConstMeta,
-        argValues: [that, query],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSearchConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_search",
-    argNames: ["that", "query"],
-  );
-
-  @override
-  Stream<LogFound> crateApiAppOpenWardSearchLogs({
-    required OpenWard that,
-    required int number,
-    required String query,
-  }) {
-    final found = RustStreamSink<LogFound>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_u_32(number, serializer);
-            sse_encode_String(query, serializer);
-            sse_encode_StreamSink_log_found_Sse(found, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 142,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardSearchLogsConstMeta,
-          argValues: [that, number, query, found],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return found.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSearchLogsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_search_logs",
-        argNames: ["that", "number", "query", "found"],
-      );
-
-  @override
-  void crateApiAppOpenWardSecurityActivity({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 143,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSecurityActivityConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSecurityActivityConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_security_activity",
-        argNames: ["that"],
-      );
-
-  @override
-  SecurityView crateApiAppOpenWardSecurityState({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 144,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_security_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSecurityStateConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSecurityStateConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_security_state",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<List<SerialPortView>> crateApiAppOpenWardSerialPorts({
-    required OpenWard that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 145,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_serial_port_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSerialPortsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSerialPortsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_serial_ports",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardSetAutoLock({
-    required OpenWard that,
-    required BigInt seconds,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(seconds, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 146,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardSetAutoLockConstMeta,
-        argValues: [that, seconds],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSetAutoLockConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_set_auto_lock",
-        argNames: ["that", "seconds"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardSetFavorite({
-    required OpenWard that,
-    required String id,
-    required bool favorite,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_bool(favorite, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 147,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardSetFavoriteConstMeta,
-        argValues: [that, id, favorite],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSetFavoriteConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_set_favorite",
-        argNames: ["that", "id", "favorite"],
-      );
-
-  @override
-  void crateApiAppOpenWardSetLogsConfig({
-    required OpenWard that,
-    required LogsConfig config,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_box_autoadd_logs_config(config, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 148,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSetLogsConfigConstMeta,
-        argValues: [that, config],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSetLogsConfigConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_set_logs_config",
-        argNames: ["that", "config"],
-      );
-
-  @override
-  void crateApiAppOpenWardSetReadOsReleaseEverywhere({
-    required OpenWard that,
-    required bool enabled,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_bool(enabled, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 149,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSetReadOsReleaseEverywhereConstMeta,
-        argValues: [that, enabled],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSetReadOsReleaseEverywhereConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_set_read_os_release_everywhere",
-        argNames: ["that", "enabled"],
-      );
-
-  @override
-  void crateApiAppOpenWardSetSessionLogEverywhere({
-    required OpenWard that,
-    required bool enabled,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_bool(enabled, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 150,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSetSessionLogEverywhereConstMeta,
-        argValues: [that, enabled],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSetSessionLogEverywhereConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_set_session_log_everywhere",
-        argNames: ["that", "enabled"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardSettleLogs({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 151,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSettleLogsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSettleLogsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_settle_logs",
-        argNames: ["that"],
-      );
-
-  @override
-  SftpBrowser crateApiAppOpenWardSftp({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 152,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSftpConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSftpConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_sftp", argNames: ["that"]);
-
-  @override
-  List<SnippetView> crateApiAppOpenWardSnippetsForExecution({
-    required OpenWard that,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 153,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_snippet_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardSnippetsForExecutionConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardSnippetsForExecutionConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_snippets_for_execution",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardStartOver({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 154,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardStartOverConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardStartOverConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_start_over", argNames: ["that"]);
-
-  @override
-  bool crateApiAppOpenWardStartsOver({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 155,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardStartsOverConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardStartsOverConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_starts_over",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<SshKeyResult> crateApiAppOpenWardStoreKeyFile({
-    required OpenWard that,
-    required String path,
-    required bool removeSource,
-    String? passphrase,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_bool(removeSource, serializer);
-          sse_encode_opt_String(passphrase, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 156,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_ssh_key_result,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardStoreKeyFileConstMeta,
-        argValues: [that, path, removeSource, passphrase],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardStoreKeyFileConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_store_key_file",
-        argNames: ["that", "path", "removeSource", "passphrase"],
-      );
-
-  @override
-  List<TagCount> crateApiAppOpenWardTags({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 157,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_tag_count,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardTagsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardTagsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_tags", argNames: ["that"]);
-
-  @override
-  TerminalSession crateApiAppOpenWardTerminal({
-    required OpenWard that,
-    required int cols,
-    required int rows,
-    required int scrollback,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_16(cols, serializer);
-          sse_encode_u_16(rows, serializer);
-          sse_encode_u_32(scrollback, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 158,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardTerminalConstMeta,
-        argValues: [that, cols, rows, scrollback],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardTerminalConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_terminal",
-        argNames: ["that", "cols", "rows", "scrollback"],
-      );
-
-  @override
-  BigInt crateApiAppOpenWardTransfer({
-    required OpenWard that,
-    required SftpBrowser browser,
-    required String server,
-    required TransferDirection direction,
-    required List<TransferSource> sources,
-    required String destDir,
-    required bool interactive,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
-            browser,
-            serializer,
-          );
-          sse_encode_String(server, serializer);
-          sse_encode_transfer_direction(direction, serializer);
-          sse_encode_list_transfer_source(sources, serializer);
-          sse_encode_String(destDir, serializer);
-          sse_encode_bool(interactive, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 159,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_file_error,
-        ),
-        constMeta: kCrateApiAppOpenWardTransferConstMeta,
-        argValues: [
-          that,
-          browser,
-          server,
-          direction,
-          sources,
-          destDir,
-          interactive,
-        ],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardTransferConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_transfer",
-        argNames: [
-          "that",
-          "browser",
-          "server",
-          "direction",
-          "sources",
-          "destDir",
-          "interactive",
-        ],
-      );
-
-  @override
-  TransferChanges? crateApiAppOpenWardTransfersSince({
-    required OpenWard that,
-    required BigInt revision,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(revision, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 160,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_transfer_changes,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardTransfersSinceConstMeta,
-        argValues: [that, revision],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardTransfersSinceConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_transfers_since",
-        argNames: ["that", "revision"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardTrustHostKey({
-    required OpenWard that,
-    required String host,
-    required int port,
-    required String key,
-    List<String>? previousKeys,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_u_16(port, serializer);
-          sse_encode_String(key, serializer);
-          sse_encode_opt_list_String(previousKeys, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 161,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardTrustHostKeyConstMeta,
-        argValues: [that, host, port, key, previousKeys],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardTrustHostKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_trust_host_key",
-        argNames: ["that", "host", "port", "key", "previousKeys"],
-      );
-
-  @override
-  List<TunnelView> crateApiAppOpenWardTunnels({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 162,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_tunnel_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardTunnelsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardTunnelsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_tunnels", argNames: ["that"]);
-
-  @override
-  Future<void> crateApiAppOpenWardUnlockDeviceVault({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 163,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUnlockDeviceVaultConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUnlockDeviceVaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_unlock_device_vault",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardUnlockNative({required OpenWard that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 164,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUnlockNativeConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUnlockNativeConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_unlock_native",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardUnlockVault({
-    required OpenWard that,
-    required String password,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(password, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 165,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUnlockVaultConstMeta,
-        argValues: [that, password],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUnlockVaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_unlock_vault",
-        argNames: ["that", "password"],
-      );
-
-  @override
-  int crateApiAppOpenWardUnreadableItems({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 166,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardUnreadableItemsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUnreadableItemsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_unreadable_items",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardUnsaveLog({
-    required OpenWard that,
-    required String id,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 167,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUnsaveLogConstMeta,
-        argValues: [that, id],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUnsaveLogConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_unsave_log",
-        argNames: ["that", "id"],
-      );
-
-  @override
-  Future<BigInt> crateApiAppOpenWardUpdateGroup({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required GroupSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_64(rev, serializer);
-          sse_encode_box_autoadd_group_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 168,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUpdateGroupConstMeta,
-        argValues: [that, id, rev, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUpdateGroupConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_update_group",
-        argNames: ["that", "id", "rev", "spec"],
-      );
-
-  @override
-  Future<BigInt> crateApiAppOpenWardUpdateHost({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required HostSpec spec,
-    HostSpec? base,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_64(rev, serializer);
-          sse_encode_box_autoadd_host_spec(spec, serializer);
-          sse_encode_opt_box_autoadd_host_spec(base, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 169,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUpdateHostConstMeta,
-        argValues: [that, id, rev, spec, base],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUpdateHostConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_update_host",
-        argNames: ["that", "id", "rev", "spec", "base"],
-      );
-
-  @override
-  Future<BigInt> crateApiAppOpenWardUpdateIdentity({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required IdentitySpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_64(rev, serializer);
-          sse_encode_box_autoadd_identity_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 170,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUpdateIdentityConstMeta,
-        argValues: [that, id, rev, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUpdateIdentityConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_update_identity",
-        argNames: ["that", "id", "rev", "spec"],
-      );
-
-  @override
-  Future<BigInt> crateApiAppOpenWardUpdateSnippet({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required SnippetSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_64(rev, serializer);
-          sse_encode_box_autoadd_snippet_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 171,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUpdateSnippetConstMeta,
-        argValues: [that, id, rev, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUpdateSnippetConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_update_snippet",
-        argNames: ["that", "id", "rev", "spec"],
-      );
-
-  @override
-  Future<BigInt> crateApiAppOpenWardUpdateTunnel({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required TunnelSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_64(rev, serializer);
-          sse_encode_box_autoadd_tunnel_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 172,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUpdateTunnelConstMeta,
-        argValues: [that, id, rev, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUpdateTunnelConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_update_tunnel",
-        argNames: ["that", "id", "rev", "spec"],
-      );
-
-  @override
-  Future<BigInt> crateApiAppOpenWardUpdateWorkspace({
-    required OpenWard that,
-    required String id,
-    required BigInt rev,
-    required WorkspaceSpec spec,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(id, serializer);
-          sse_encode_u_64(rev, serializer);
-          sse_encode_box_autoadd_workspace_spec(spec, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 173,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUpdateWorkspaceConstMeta,
-        argValues: [that, id, rev, spec],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUpdateWorkspaceConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_update_workspace",
-        argNames: ["that", "id", "rev", "spec"],
-      );
-
-  @override
-  Future<int> crateApiAppOpenWardUseIdentity({
-    required OpenWard that,
-    required String identityId,
-    required List<String> choosers,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(identityId, serializer);
-          sse_encode_list_String(choosers, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 174,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardUseIdentityConstMeta,
-        argValues: [that, identityId, choosers],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardUseIdentityConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_use_identity",
-        argNames: ["that", "identityId", "choosers"],
-      );
-
-  @override
-  Future<BackupFormat> crateApiAppOpenWardVaultBackupFormat({
-    required OpenWard that,
-    required String path,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 175,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_backup_format,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardVaultBackupFormatConstMeta,
-        argValues: [that, path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardVaultBackupFormatConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_vault_backup_format",
-        argNames: ["that", "path"],
-      );
-
-  @override
-  bool crateApiAppOpenWardVaultNeedsPassword({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 176,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardVaultNeedsPasswordConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardVaultNeedsPasswordConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_vault_needs_password",
-        argNames: ["that"],
-      );
-
-  @override
-  bool crateApiAppOpenWardVaultOnboardingRequired({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 177,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardVaultOnboardingRequiredConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardVaultOnboardingRequiredConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_vault_onboarding_required",
-        argNames: ["that"],
-      );
-
-  @override
-  bool crateApiAppOpenWardVaultTakesARestore({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 178,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardVaultTakesARestoreConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardVaultTakesARestoreConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_vault_takes_a_restore",
-        argNames: ["that"],
-      );
-
-  @override
-  Stream<String?> crateApiAppOpenWardWatchLogs({required OpenWard that}) {
-    final changes = RustStreamSink<String?>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_StreamSink_opt_String_Sse(changes, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 179,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardWatchLogsConstMeta,
-          argValues: [that, changes],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return changes.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardWatchLogsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_watch_logs",
-        argNames: ["that", "changes"],
-      );
-
-  @override
-  Stream<SecurityView> crateApiAppOpenWardWatchSecurity({
-    required OpenWard that,
-  }) {
-    final sink = RustStreamSink<SecurityView>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_StreamSink_security_view_Sse(sink, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 180,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardWatchSecurityConstMeta,
-          argValues: [that, sink],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return sink.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardWatchSecurityConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_watch_security",
-        argNames: ["that", "sink"],
-      );
-
-  @override
-  Stream<bool> crateApiAppOpenWardWatchTunnels({required OpenWard that}) {
-    final changes = RustStreamSink<bool>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_StreamSink_bool_Sse(changes, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 181,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardWatchTunnelsConstMeta,
-          argValues: [that, changes],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return changes.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardWatchTunnelsConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_watch_tunnels",
-        argNames: ["that", "changes"],
-      );
-
-  @override
-  Stream<bool> crateApiAppOpenWardWatchVault({required OpenWard that}) {
-    final changes = RustStreamSink<bool>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-              that,
-              serializer,
-            );
-            sse_encode_StreamSink_bool_Sse(changes, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 182,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiAppOpenWardWatchVaultConstMeta,
-          argValues: [that, changes],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return changes.stream;
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardWatchVaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_watch_vault",
-        argNames: ["that", "changes"],
-      );
-
-  @override
-  List<WorkspaceView> crateApiAppOpenWardWorkspaces({required OpenWard that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 183,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_workspace_view,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiAppOpenWardWorkspacesConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardWorkspacesConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_workspaces", argNames: ["that"]);
-
-  @override
-  void crateApiAppOpenWardWriteLocalDocument({
-    required OpenWard that,
-    required LocalDocument kind,
-    required String json,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_local_document(kind, serializer);
-          sse_encode_String(json, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 184,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardWriteLocalDocumentConstMeta,
-        argValues: [that, kind, json],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardWriteLocalDocumentConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_write_local_document",
-        argNames: ["that", "kind", "json"],
-      );
-
-  @override
   ProgramKind crateApiProgramsProgramDataProgram({required ProgramData that}) {
     return handler.executeSync(
       SyncTask(
@@ -8142,11 +1730,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 185,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_program_kind,
@@ -8178,11 +1762,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_u_32(pane, serializer);
           sse_encode_list_String(rows, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 186,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rule_matches,
@@ -8208,11 +1788,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_rule_pattern(rules, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 187,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -8259,7 +1835,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 188,
+            funcId: 18,
             port: port_,
           );
         },
@@ -8298,11 +1874,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 189,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -8346,7 +1918,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 190,
+            funcId: 20,
             port: port_,
           );
         },
@@ -8384,7 +1956,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 191,
+            funcId: 21,
             port: port_,
           );
         },
@@ -8422,7 +1994,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 192,
+            funcId: 22,
             port: port_,
           );
         },
@@ -8470,7 +2042,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 193,
+              funcId: 23,
               port: port_,
             );
           },
@@ -8512,7 +2084,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 194,
+            funcId: 24,
             port: port_,
           );
         },
@@ -8552,7 +2124,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 195,
+            funcId: 25,
             port: port_,
           );
         },
@@ -8597,7 +2169,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 196,
+            funcId: 26,
             port: port_,
           );
         },
@@ -8639,7 +2211,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 197,
+            funcId: 27,
             port: port_,
           );
         },
@@ -8670,11 +2242,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 198,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -8703,11 +2271,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 199,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -8742,7 +2306,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 200,
+            funcId: 30,
             port: port_,
           );
         },
@@ -8773,11 +2337,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 201,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -8806,11 +2366,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 202,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -8841,11 +2397,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 203,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -8874,11 +2426,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 204,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -8912,7 +2460,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 205,
+            funcId: 35,
             port: port_,
           );
         },
@@ -8945,11 +2493,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 206,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_cell_pos,
@@ -8980,11 +2524,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 207,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9018,7 +2558,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 208,
+            funcId: 38,
             port: port_,
           );
         },
@@ -9055,7 +2595,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 209,
+            funcId: 39,
             port: port_,
           );
         },
@@ -9088,11 +2628,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 210,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9125,11 +2661,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(gained, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 211,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9160,11 +2692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 212,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -9205,11 +2733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_16(mods, serializer);
           sse_encode_String(text, serializer);
           sse_encode_u_32(unshifted, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 213,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -9243,7 +2767,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 214,
+            funcId: 44,
             port: port_,
           );
         },
@@ -9280,11 +2804,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_f_32(x, serializer);
           sse_encode_f_32(y, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 215,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_link_view,
@@ -9317,11 +2837,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(command, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 216,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9352,11 +2868,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 217,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_log_state_view,
@@ -9389,11 +2901,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(text, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 218,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9428,11 +2936,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(text, serializer);
           sse_encode_bool(allowUnsafe, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 219,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -9465,11 +2969,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(paused, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 220,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -9510,11 +3010,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_16(mods, serializer);
           sse_encode_f_32(x, serializer);
           sse_encode_f_32(y, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 221,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9545,11 +3041,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 222,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_term_frame,
@@ -9580,11 +3072,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 223,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_term_meta,
@@ -9613,11 +3101,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 224,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9652,11 +3136,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_u_16(cols, serializer);
           sse_encode_u_16(rows, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 225,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9685,11 +3165,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 226,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9720,11 +3196,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 227,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -9757,11 +3229,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_i_32(lines, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 228,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9794,11 +3262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(needle, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 229,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9831,11 +3295,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(older, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 230,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9866,11 +3326,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 231,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9907,11 +3363,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_32(x, serializer);
           sse_encode_f_32(y, serializer);
           sse_encode_bool(rectangle, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 232,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9946,11 +3398,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_f_32(x, serializer);
           sse_encode_f_32(y, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 233,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -9985,11 +3433,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_f_32(x, serializer);
           sse_encode_f_32(y, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 234,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -10020,11 +3464,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 235,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -10055,11 +3495,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 236,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -10094,11 +3530,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_f_32(width, serializer);
           sse_encode_f_32(height, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 237,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -10133,11 +3565,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_cursor_style(style, serializer);
           sse_encode_bool(blink, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 238,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -10170,11 +3598,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_option_alt(which, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 239,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -10215,11 +3639,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(background, serializer);
           sse_encode_u_32(cursor, serializer);
           sse_encode_list_prim_u_32_loose(palette, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 240,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -10259,11 +3679,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(text, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 241,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -10296,11 +3712,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_box_autoadd_cell_pos(start, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 242,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_typed_line,
@@ -10337,7 +3749,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 243,
+              funcId: 73,
               port: port_,
             );
           },
@@ -10380,11 +3792,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_32(x, serializer);
           sse_encode_f_32(y, serializer);
           sse_encode_u_16(mods, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 244,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -10401,6 +3809,6420 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "TerminalSession_wheel",
         argNames: ["that", "lines", "x", "y", "mods"],
+      );
+
+  @override
+  bool crateApiAppVaelikAnswer({
+    required Vaelik that,
+    required BigInt promptId,
+    required PromptAnswer answer,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(promptId, serializer);
+          sse_encode_box_autoadd_prompt_answer(answer, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikAnswerConstMeta,
+        argValues: [that, promptId, answer],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikAnswerConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_answer",
+    argNames: ["that", "promptId", "answer"],
+  );
+
+  @override
+  bool crateApiAppVaelikAnswerRemember({
+    required Vaelik that,
+    required BigInt promptId,
+    required PromptAnswer answer,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(promptId, serializer);
+          sse_encode_box_autoadd_prompt_answer(answer, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikAnswerRememberConstMeta,
+        argValues: [that, promptId, answer],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikAnswerRememberConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_answer_remember",
+        argNames: ["that", "promptId", "answer"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikApplyLogsConfig({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 77,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikApplyLogsConfigConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikApplyLogsConfigConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_apply_logs_config",
+        argNames: ["that"],
+      );
+
+  @override
+  int crateApiAppVaelikBeginLogSearch({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikBeginLogSearchConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikBeginLogSearchConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_begin_log_search",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikCancelStartOver({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 79,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCancelStartOverConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCancelStartOverConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_cancel_start_over",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiAppVaelikCancelTransfer({
+    required Vaelik that,
+    required BigInt id,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(id, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikCancelTransferConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCancelTransferConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_cancel_transfer",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikCancelVaultSetup({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 81,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikCancelVaultSetupConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCancelVaultSetupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_cancel_vault_setup",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<SshKeyFailure?> crateApiAppVaelikChangeKeyPassphrase({
+    required Vaelik that,
+    required String path,
+    String? old,
+    String? new_,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_opt_String(old, serializer);
+          sse_encode_opt_String(new_, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 82,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_ssh_key_failure,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikChangeKeyPassphraseConstMeta,
+        argValues: [that, path, old, new_],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikChangeKeyPassphraseConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_change_key_passphrase",
+        argNames: ["that", "path", "old", "new_"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikChangeVaultPassword({
+    required Vaelik that,
+    required String authorization,
+    required bool useKit,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(authorization, serializer);
+          sse_encode_bool(useKit, serializer);
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 83,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikChangeVaultPasswordConstMeta,
+        argValues: [that, authorization, useKit, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikChangeVaultPasswordConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_change_vault_password",
+        argNames: ["that", "authorization", "useKit", "password"],
+      );
+
+  @override
+  List<String> crateApiAppVaelikCharsets({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikCharsetsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCharsetsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_charsets", argNames: ["that"]);
+
+  @override
+  void crateApiAppVaelikClearFailedTransfers({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikClearFailedTransfersConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikClearFailedTransfersConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_clear_failed_transfers",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiAppVaelikClearFinishedTransfers({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikClearFinishedTransfersConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikClearFinishedTransfersConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_clear_finished_transfers",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiAppVaelikCloseTunnel({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCloseTunnelConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCloseTunnelConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_close_tunnel",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikCompleteVaultSetup({
+    required Vaelik that,
+    required String group3,
+    required String group12,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(group3, serializer);
+          sse_encode_String(group12, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 88,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCompleteVaultSetupConstMeta,
+        argValues: [that, group3, group12],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCompleteVaultSetupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_complete_vault_setup",
+        argNames: ["that", "group3", "group12"],
+      );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikConnect({
+    required Vaelik that,
+    required TerminalSession session,
+    required String hostId,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+              session,
+              serializer,
+            );
+            sse_encode_String(hostId, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 89,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikConnectConstMeta,
+          argValues: [that, session, hostId, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikConnectConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_connect",
+    argNames: ["that", "session", "hostId", "events"],
+  );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikConnectAddress({
+    required Vaelik that,
+    required TerminalSession session,
+    required String address,
+    String? user,
+    int? port,
+    required ProtocolKind protocol,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+              session,
+              serializer,
+            );
+            sse_encode_String(address, serializer);
+            sse_encode_opt_String(user, serializer);
+            sse_encode_opt_box_autoadd_u_16(port, serializer);
+            sse_encode_protocol_kind(protocol, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 90,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikConnectAddressConstMeta,
+          argValues: [that, session, address, user, port, protocol, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikConnectAddressConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_connect_address",
+        argNames: [
+          "that",
+          "session",
+          "address",
+          "user",
+          "port",
+          "protocol",
+          "events",
+        ],
+      );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikConnectReusing({
+    required Vaelik that,
+    required TerminalSession session,
+    required String hostId,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+              session,
+              serializer,
+            );
+            sse_encode_String(hostId, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 91,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikConnectReusingConstMeta,
+          argValues: [that, session, hostId, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikConnectReusingConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_connect_reusing",
+        argNames: ["that", "session", "hostId", "events"],
+      );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikConnectSftp({
+    required Vaelik that,
+    required SftpBrowser browser,
+    required String hostId,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
+              browser,
+              serializer,
+            );
+            sse_encode_String(hostId, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 92,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikConnectSftpConstMeta,
+          argValues: [that, browser, hostId, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikConnectSftpConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_connect_sftp",
+        argNames: ["that", "browser", "hostId", "events"],
+      );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikConnectSftpAddress({
+    required Vaelik that,
+    required SftpBrowser browser,
+    required String address,
+    String? user,
+    int? port,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
+              browser,
+              serializer,
+            );
+            sse_encode_String(address, serializer);
+            sse_encode_opt_String(user, serializer);
+            sse_encode_opt_box_autoadd_u_16(port, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 93,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikConnectSftpAddressConstMeta,
+          argValues: [that, browser, address, user, port, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikConnectSftpAddressConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_connect_sftp_address",
+        argNames: ["that", "browser", "address", "user", "port", "events"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikContinueWithoutEncryption({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 94,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikContinueWithoutEncryptionConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikContinueWithoutEncryptionConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_continue_without_encryption",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikCreateGroup({
+    required Vaelik that,
+    required GroupSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_group_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 95,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCreateGroupConstMeta,
+        argValues: [that, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCreateGroupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_create_group",
+        argNames: ["that", "spec"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikCreateHost({
+    required Vaelik that,
+    required HostSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_host_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 96,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCreateHostConstMeta,
+        argValues: [that, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCreateHostConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_create_host",
+        argNames: ["that", "spec"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikCreateIdentity({
+    required Vaelik that,
+    required IdentitySpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_identity_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 97,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCreateIdentityConstMeta,
+        argValues: [that, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCreateIdentityConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_create_identity",
+        argNames: ["that", "spec"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikCreateSnippet({
+    required Vaelik that,
+    required SnippetSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_snippet_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 98,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCreateSnippetConstMeta,
+        argValues: [that, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCreateSnippetConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_create_snippet",
+        argNames: ["that", "spec"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikCreateTunnel({
+    required Vaelik that,
+    required TunnelSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_tunnel_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 99,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCreateTunnelConstMeta,
+        argValues: [that, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCreateTunnelConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_create_tunnel",
+        argNames: ["that", "spec"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikCreateWorkspace({
+    required Vaelik that,
+    required WorkspaceSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_workspace_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikCreateWorkspaceConstMeta,
+        argValues: [that, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikCreateWorkspaceConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_create_workspace",
+        argNames: ["that", "spec"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikDeferVaultSetup({
+    required Vaelik that,
+    required bool linuxAck,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_bool(linuxAck, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 101,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDeferVaultSetupConstMeta,
+        argValues: [that, linuxAck],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDeferVaultSetupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_defer_vault_setup",
+        argNames: ["that", "linuxAck"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikDelete({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 102,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDeleteConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDeleteConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_delete", argNames: ["that", "id"]);
+
+  @override
+  Future<int> crateApiAppVaelikDeleteAllLogs({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 103,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDeleteAllLogsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDeleteAllLogsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_delete_all_logs",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<SshKeyFailure?> crateApiAppVaelikDeleteKey({
+    required Vaelik that,
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 104,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_ssh_key_failure,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDeleteKeyConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDeleteKeyConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_delete_key",
+    argNames: ["that", "path"],
+  );
+
+  @override
+  Future<bool> crateApiAppVaelikDeleteLog({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 105,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDeleteLogConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDeleteLogConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_delete_log",
+    argNames: ["that", "id"],
+  );
+
+  @override
+  Future<void> crateApiAppVaelikDeletePreviousVault({
+    required Vaelik that,
+    required String name,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 106,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDeletePreviousVaultConstMeta,
+        argValues: [that, name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDeletePreviousVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_delete_previous_vault",
+        argNames: ["that", "name"],
+      );
+
+  @override
+  Future<List<String>> crateApiAppVaelikDetachedLocalSessions({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 107,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDetachedLocalSessionsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDetachedLocalSessionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_detached_local_sessions",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikDisableNative({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 108,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDisableNativeConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDisableNativeConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_disable_native",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<List<QuarantineView>> crateApiAppVaelikDiscardQuarantine({
+    required Vaelik that,
+    required List<String> keys,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_list_String(keys, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 109,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_quarantine_view,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikDiscardQuarantineConstMeta,
+        argValues: [that, keys],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikDiscardQuarantineConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_discard_quarantine",
+        argNames: ["that", "keys"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikEnableNative({
+    required Vaelik that,
+    required bool linuxAck,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_bool(linuxAck, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 110,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikEnableNativeConstMeta,
+        argValues: [that, linuxAck],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikEnableNativeConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_enable_native",
+        argNames: ["that", "linuxAck"],
+      );
+
+  @override
+  Future<List<String>> crateApiAppVaelikEndSshSessions({
+    required Vaelik that,
+    required String hostId,
+    required List<String> names,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(hostId, serializer);
+          sse_encode_list_String(names, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 111,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikEndSshSessionsConstMeta,
+        argValues: [that, hostId, names],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikEndSshSessionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_end_ssh_sessions",
+        argNames: ["that", "hostId", "names"],
+      );
+
+  @override
+  void crateApiAppVaelikEraseLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_local_document(kind, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 112,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikEraseLocalDocumentConstMeta,
+        argValues: [that, kind],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikEraseLocalDocumentConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_erase_local_document",
+        argNames: ["that", "kind"],
+      );
+
+  @override
+  Future<bool> crateApiAppVaelikExportKey({
+    required Vaelik that,
+    required String path,
+    required String to,
+    required bool replace,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_String(to, serializer);
+          sse_encode_bool(replace, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 113,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikExportKeyConstMeta,
+        argValues: [that, path, to, replace],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikExportKeyConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_export_key",
+    argNames: ["that", "path", "to", "replace"],
+  );
+
+  @override
+  Future<void> crateApiAppVaelikExportLog({
+    required Vaelik that,
+    required String id,
+    required String path,
+    required LogFormat format,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_String(path, serializer);
+          sse_encode_log_format(format, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 114,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikExportLogConstMeta,
+        argValues: [that, id, path, format],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikExportLogConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_export_log",
+    argNames: ["that", "id", "path", "format"],
+  );
+
+  @override
+  Future<void> crateApiAppVaelikExportLogCommand({
+    required Vaelik that,
+    required String id,
+    required int index,
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_32(index, serializer);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 115,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikExportLogCommandConstMeta,
+        argValues: [that, id, index, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikExportLogCommandConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_export_log_command",
+        argNames: ["that", "id", "index", "path"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikExportPreparedRecovery({
+    required Vaelik that,
+    required String path,
+    required bool spanish,
+    required String date,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_bool(spanish, serializer);
+          sse_encode_String(date, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 116,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikExportPreparedRecoveryConstMeta,
+        argValues: [that, path, spanish, date],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikExportPreparedRecoveryConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_export_prepared_recovery",
+        argNames: ["that", "path", "spanish", "date"],
+      );
+
+  @override
+  Future<int> crateApiAppVaelikExportVaultBackup({
+    required Vaelik that,
+    required String path,
+    required BackupFormat format,
+    required String password,
+    required bool acknowledgePlaintext,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_backup_format(format, serializer);
+          sse_encode_String(password, serializer);
+          sse_encode_bool(acknowledgePlaintext, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 117,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikExportVaultBackupConstMeta,
+        argValues: [that, path, format, password, acknowledgePlaintext],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikExportVaultBackupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_export_vault_backup",
+        argNames: [
+          "that",
+          "path",
+          "format",
+          "password",
+          "acknowledgePlaintext",
+        ],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikFlushLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_local_document(kind, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 118,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikFlushLocalDocumentConstMeta,
+        argValues: [that, kind],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikFlushLocalDocumentConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_flush_local_document",
+        argNames: ["that", "kind"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikForgetCredential({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 119,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikForgetCredentialConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikForgetCredentialConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_forget_credential",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikForgetKnownHost({
+    required Vaelik that,
+    required KnownHostRow row,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_known_host_row(row, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 120,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikForgetKnownHostConstMeta,
+        argValues: [that, row],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikForgetKnownHostConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_forget_known_host",
+        argNames: ["that", "row"],
+      );
+
+  @override
+  int? crateApiAppVaelikFreePortNear({
+    required Vaelik that,
+    String? listenAddress,
+    required int port,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(listenAddress, serializer);
+          sse_encode_u_16(port, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 121,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_u_16,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikFreePortNearConstMeta,
+        argValues: [that, listenAddress, port],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikFreePortNearConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_free_port_near",
+        argNames: ["that", "listenAddress", "port"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikGenerateEnclaveKey({
+    required Vaelik that,
+    required String name,
+    required String comment,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_String(comment, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 122,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikGenerateEnclaveKeyConstMeta,
+        argValues: [that, name, comment],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikGenerateEnclaveKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_generate_enclave_key",
+        argNames: ["that", "name", "comment"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikGenerateKey({
+    required Vaelik that,
+    required String name,
+    required SshKeyType kind,
+    required String comment,
+    String? passphrase,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_ssh_key_type(kind, serializer);
+          sse_encode_String(comment, serializer);
+          sse_encode_opt_String(passphrase, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 123,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikGenerateKeyConstMeta,
+        argValues: [that, name, kind, comment, passphrase],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikGenerateKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_generate_key",
+        argNames: ["that", "name", "kind", "comment", "passphrase"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikGenerateSecurityKey({
+    required Vaelik that,
+    required String name,
+    required SecurityKeyType kind,
+    required String comment,
+    String? pin,
+    required bool verify,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_security_key_type(kind, serializer);
+          sse_encode_String(comment, serializer);
+          sse_encode_opt_String(pin, serializer);
+          sse_encode_bool(verify, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 124,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikGenerateSecurityKeyConstMeta,
+        argValues: [that, name, kind, comment, pin, verify],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikGenerateSecurityKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_generate_security_key",
+        argNames: ["that", "name", "kind", "comment", "pin", "verify"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikGenerateVaultKey({
+    required Vaelik that,
+    required String name,
+    required SshKeyType kind,
+    required String comment,
+    String? passphrase,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_ssh_key_type(kind, serializer);
+          sse_encode_String(comment, serializer);
+          sse_encode_opt_String(passphrase, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 125,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikGenerateVaultKeyConstMeta,
+        argValues: [that, name, kind, comment, passphrase],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikGenerateVaultKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_generate_vault_key",
+        argNames: ["that", "name", "kind", "comment", "passphrase"],
+      );
+
+  @override
+  GroupDetail crateApiAppVaelikGroup({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 126,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_group_detail,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikGroupConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikGroupConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_group", argNames: ["that", "id"]);
+
+  @override
+  List<GroupView> crateApiAppVaelikGroups({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 127,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_group_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikGroupsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikGroupsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_groups", argNames: ["that"]);
+
+  @override
+  HostDetail crateApiAppVaelikHost({required Vaelik that, required String id}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 128,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_host_detail,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikHostConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikHostConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_host", argNames: ["that", "id"]);
+
+  @override
+  List<HostView> crateApiAppVaelikHosts({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 129,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_host_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikHostsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikHostsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_hosts", argNames: ["that"]);
+
+  @override
+  Future<List<IdentityView>> crateApiAppVaelikIdentities({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 130,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_identity_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikIdentitiesConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikIdentitiesConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_identities", argNames: ["that"]);
+
+  @override
+  Future<IdentityView> crateApiAppVaelikIdentity({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 131,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_identity_view,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikIdentityConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikIdentityConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_identity",
+    argNames: ["that", "id"],
+  );
+
+  @override
+  List<IdentityUseRow> crateApiAppVaelikIdentityUse({
+    required Vaelik that,
+    required String identityId,
+    required List<String> choosers,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(identityId, serializer);
+          sse_encode_list_String(choosers, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 132,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_identity_use_row,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikIdentityUseConstMeta,
+        argValues: [that, identityId, choosers],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikIdentityUseConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_identity_use",
+        argNames: ["that", "identityId", "choosers"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikImportKey({
+    required Vaelik that,
+    required String name,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 133,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikImportKeyConstMeta,
+        argValues: [that, name, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikImportKeyConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_import_key",
+    argNames: ["that", "name", "text"],
+  );
+
+  @override
+  Future<ProgramReport> crateApiAppVaelikImportProgramSelection({
+    required Vaelik that,
+    required ProgramData data,
+    required ProgramChoice choice,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
+            data,
+            serializer,
+          );
+          sse_encode_box_autoadd_program_choice(choice, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 134,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_program_report,
+          decodeErrorData: sse_decode_program_import_error,
+        ),
+        constMeta: kCrateApiAppVaelikImportProgramSelectionConstMeta,
+        argValues: [that, data, choice],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikImportProgramSelectionConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_import_program_selection",
+        argNames: ["that", "data", "choice"],
+      );
+
+  @override
+  Future<ImportReport> crateApiAppVaelikImportSshConfig({
+    required Vaelik that,
+    String? file,
+    List<String>? only,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(file, serializer);
+          sse_encode_opt_list_String(only, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 135,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_import_report,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikImportSshConfigConstMeta,
+        argValues: [that, file, only],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikImportSshConfigConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_import_ssh_config",
+        argNames: ["that", "file", "only"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKey({
+    required Vaelik that,
+    required String name,
+    required String text,
+    String? passphrase,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_opt_String(passphrase, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 136,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikImportVaultKeyConstMeta,
+        argValues: [that, name, text, passphrase],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikImportVaultKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_import_vault_key",
+        argNames: ["that", "name", "text", "passphrase"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKeyFile({
+    required Vaelik that,
+    required String name,
+    required String path,
+    String? passphrase,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_String(path, serializer);
+          sse_encode_opt_String(passphrase, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 137,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikImportVaultKeyFileConstMeta,
+        argValues: [that, name, path, passphrase],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikImportVaultKeyFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_import_vault_key_file",
+        argNames: ["that", "name", "path", "passphrase"],
+      );
+
+  @override
+  InheritedView crateApiAppVaelikInherited({
+    required Vaelik that,
+    String? groupId,
+    IdentityChoice? identity,
+    required String identityId,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(groupId, serializer);
+          sse_encode_opt_box_autoadd_identity_choice(identity, serializer);
+          sse_encode_String(identityId, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 138,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_inherited_view,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikInheritedConstMeta,
+        argValues: [that, groupId, identity, identityId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikInheritedConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_inherited",
+    argNames: ["that", "groupId", "identity", "identityId"],
+  );
+
+  @override
+  Future<List<FoundProgram>> crateApiAppVaelikInstalledPrograms({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 139,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_found_program,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikInstalledProgramsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikInstalledProgramsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_installed_programs",
+        argNames: ["that"],
+      );
+
+  @override
+  String crateApiAppVaelikKeyComment({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 140,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikKeyCommentConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikKeyCommentConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_key_comment", argNames: ["that"]);
+
+  @override
+  String crateApiAppVaelikKeyFilePath({
+    required Vaelik that,
+    required String path,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 141,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikKeyFilePathConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikKeyFilePathConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_key_file_path",
+        argNames: ["that", "path"],
+      );
+
+  @override
+  Future<KeyView> crateApiAppVaelikKeyInfo({
+    required Vaelik that,
+    required String path,
+    required List<String> certificateFiles,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_list_String(certificateFiles, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 142,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_key_view,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikKeyInfoConstMeta,
+        argValues: [that, path, certificateFiles],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikKeyInfoConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_key_info",
+    argNames: ["that", "path", "certificateFiles"],
+  );
+
+  @override
+  Future<List<SshKey>> crateApiAppVaelikKeys({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 143,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_ssh_key,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikKeysConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikKeysConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_keys", argNames: ["that"]);
+
+  @override
+  Future<int> crateApiAppVaelikKnownHostCount({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 144,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikKnownHostCountConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikKnownHostCountConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_known_host_count",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<List<KnownHostRow>> crateApiAppVaelikKnownHostRows({
+    required Vaelik that,
+    required String query,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(query, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 145,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_known_host_row,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikKnownHostRowsConstMeta,
+        argValues: [that, query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikKnownHostRowsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_known_host_rows",
+        argNames: ["that", "query"],
+      );
+
+  @override
+  String crateApiAppVaelikKnownHostsFile({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 146,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikKnownHostsFileConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikKnownHostsFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_known_hosts_file",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<TunnelErrorView?> crateApiAppVaelikListenProblem({
+    required Vaelik that,
+    String? listenAddress,
+    required int port,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(listenAddress, serializer);
+          sse_encode_u_16(port, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 147,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_tunnel_error_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikListenProblemConstMeta,
+        argValues: [that, listenAddress, port],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikListenProblemConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_listen_problem",
+        argNames: ["that", "listenAddress", "port"],
+      );
+
+  @override
+  LiveWork crateApiAppVaelikLiveWork({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 148,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_live_work,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLiveWorkConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLiveWorkConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_live_work", argNames: ["that"]);
+
+  @override
+  bool crateApiAppVaelikLocalPersistenceAvailable({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 149,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLocalPersistenceAvailableConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLocalPersistenceAvailableConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_local_persistence_available",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<bool> crateApiAppVaelikLockIfIdle({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 150,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikLockIfIdleConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLockIfIdleConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_lock_if_idle", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiAppVaelikLockVault({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 151,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikLockVaultConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLockVaultConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_lock_vault", argNames: ["that"]);
+
+  @override
+  LogEntry? crateApiAppVaelikLog({required Vaelik that, required String id}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 152,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_log_entry,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLogConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_log", argNames: ["that", "id"]);
+
+  @override
+  Future<String?> crateApiAppVaelikLogCommandText({
+    required Vaelik that,
+    required String id,
+    required int index,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_32(index, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 153,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikLogCommandTextConstMeta,
+        argValues: [that, id, index],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogCommandTextConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_log_command_text",
+        argNames: ["that", "id", "index"],
+      );
+
+  @override
+  Future<List<LogLine>> crateApiAppVaelikLogLinesAround({
+    required Vaelik that,
+    required String id,
+    required double at,
+    required int before,
+    required int after,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_f_64(at, serializer);
+          sse_encode_u_32(before, serializer);
+          sse_encode_u_32(after, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 154,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_log_line,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikLogLinesAroundConstMeta,
+        argValues: [that, id, at, before, after],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogLinesAroundConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_log_lines_around",
+        argNames: ["that", "id", "at", "before", "after"],
+      );
+
+  @override
+  Future<LogPreview> crateApiAppVaelikLogPreview({
+    required Vaelik that,
+    required String id,
+    required int lines,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_32(lines, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 155,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_log_preview,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikLogPreviewConstMeta,
+        argValues: [that, id, lines],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogPreviewConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_log_preview",
+        argNames: ["that", "id", "lines"],
+      );
+
+  @override
+  Future<String?> crateApiAppVaelikLogText({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 156,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikLogTextConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogTextConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_log_text",
+    argNames: ["that", "id"],
+  );
+
+  @override
+  List<LogEntry> crateApiAppVaelikLogs({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 157,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_log_entry,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLogsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs", argNames: ["that"]);
+
+  @override
+  LogsConfig crateApiAppVaelikLogsConfig({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 158,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_logs_config,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLogsConfigConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogsConfigConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs_config", argNames: ["that"]);
+
+  @override
+  String crateApiAppVaelikLogsDir({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 159,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLogsDirConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogsDirConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs_dir", argNames: ["that"]);
+
+  @override
+  List<LogSetIn> crateApiAppVaelikLogsSetIn({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 160,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_log_set_in,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLogsSetInConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogsSetInConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs_set_in", argNames: ["that"]);
+
+  @override
+  LogsUsage crateApiAppVaelikLogsUsage({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 161,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_logs_usage,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLogsUsageConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogsUsageConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs_usage", argNames: ["that"]);
+
+  @override
+  LogsDoomed crateApiAppVaelikLogsWouldDelete({
+    required Vaelik that,
+    required LogsConfig config,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_logs_config(config, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 162,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_logs_doomed,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikLogsWouldDeleteConstMeta,
+        argValues: [that, config],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikLogsWouldDeleteConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_logs_would_delete",
+        argNames: ["that", "config"],
+      );
+
+  @override
+  NativeProtection crateApiAppVaelikNativeProtection({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 163,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_native_protection,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikNativeProtectionConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikNativeProtectionConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_native_protection",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<Vaelik> crateApiAppVaelikOpen({
+    required String dataDir,
+    bool? requireOnboarding,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dataDir, serializer);
+          sse_encode_opt_box_autoadd_bool(requireOnboarding, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 164,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikOpenConstMeta,
+        argValues: [dataDir, requireOnboarding],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_open",
+    argNames: ["dataDir", "requireOnboarding"],
+  );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikOpenLocal({
+    required Vaelik that,
+    required TerminalSession session,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+              session,
+              serializer,
+            );
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 165,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikOpenLocalConstMeta,
+          argValues: [that, session, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenLocalConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_open_local",
+    argNames: ["that", "session", "events"],
+  );
+
+  @override
+  Future<LogPlayer> crateApiAppVaelikOpenLog({
+    required Vaelik that,
+    required String id,
+    required int scrollback,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_32(scrollback, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 166,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikOpenLogConstMeta,
+        argValues: [that, id, scrollback],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenLogConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_open_log",
+    argNames: ["that", "id", "scrollback"],
+  );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikOpenPersistentLocal({
+    required Vaelik that,
+    required TerminalSession session,
+    String? resume,
+    required int scrollback,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+              session,
+              serializer,
+            );
+            sse_encode_opt_String(resume, serializer);
+            sse_encode_u_32(scrollback, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 167,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikOpenPersistentLocalConstMeta,
+          argValues: [that, session, resume, scrollback, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenPersistentLocalConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_open_persistent_local",
+        argNames: ["that", "session", "resume", "scrollback", "events"],
+      );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikOpenSerial({
+    required Vaelik that,
+    required TerminalSession session,
+    required String path,
+    required SerialLineSpec line,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+              session,
+              serializer,
+            );
+            sse_encode_String(path, serializer);
+            sse_encode_box_autoadd_serial_line_spec(line, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 168,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikOpenSerialConstMeta,
+          argValues: [that, session, path, line, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenSerialConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_open_serial",
+        argNames: ["that", "session", "path", "line", "events"],
+      );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikOpenTunnel({
+    required Vaelik that,
+    required String id,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_String(id, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 169,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikOpenTunnelConstMeta,
+          argValues: [that, id, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenTunnelConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_open_tunnel",
+        argNames: ["that", "id", "events"],
+      );
+
+  @override
+  Future<Vaelik> crateApiAppVaelikOpenWithHome({
+    required String dataDir,
+    required String home,
+    bool? requireOnboarding,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dataDir, serializer);
+          sse_encode_String(home, serializer);
+          sse_encode_opt_box_autoadd_bool(requireOnboarding, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 170,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikOpenWithHomeConstMeta,
+        argValues: [dataDir, home, requireOnboarding],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenWithHomeConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_open_with_home",
+        argNames: ["dataDir", "home", "requireOnboarding"],
+      );
+
+  @override
+  Future<Vaelik> crateApiAppVaelikOpenWithSshDir({
+    required String dataDir,
+    required String sshDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dataDir, serializer);
+          sse_encode_String(sshDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 171,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikOpenWithSshDirConstMeta,
+        argValues: [dataDir, sshDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOpenWithSshDirConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_open_with_ssh_dir",
+        argNames: ["dataDir", "sshDir"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikOrderFavorites({
+    required Vaelik that,
+    required List<String> ids,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_list_String(ids, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 172,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikOrderFavoritesConstMeta,
+        argValues: [that, ids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikOrderFavoritesConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_order_favorites",
+        argNames: ["that", "ids"],
+      );
+
+  @override
+  Future<PasswordStrength> crateApiAppVaelikPasswordStrength({
+    required Vaelik that,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 173,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_password_strength,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikPasswordStrengthConstMeta,
+        argValues: [that, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPasswordStrengthConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_password_strength",
+        argNames: ["that", "password"],
+      );
+
+  @override
+  void crateApiAppVaelikPauseTransfer({
+    required Vaelik that,
+    required BigInt id,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(id, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 174,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikPauseTransferConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPauseTransferConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_pause_transfer",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  void crateApiAppVaelikPauseTransfers({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 175,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikPauseTransfersConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPauseTransfersConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_pause_transfers",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikPrepareRecoveryKit({
+    required Vaelik that,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 176,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikPrepareRecoveryKitConstMeta,
+        argValues: [that, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPrepareRecoveryKitConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_prepare_recovery_kit",
+        argNames: ["that", "password"],
+      );
+
+  @override
+  Future<String> crateApiAppVaelikPrepareVault({
+    required Vaelik that,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 177,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikPrepareVaultConstMeta,
+        argValues: [that, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPrepareVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_prepare_vault",
+        argNames: ["that", "password"],
+      );
+
+  @override
+  Future<Uint8List> crateApiAppVaelikPreparedRecoveryQr({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 178,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikPreparedRecoveryQrConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPreparedRecoveryQrConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_prepared_recovery_qr",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<ProgramPreview> crateApiAppVaelikPreviewProgram({
+    required Vaelik that,
+    required ProgramData data,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
+            data,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 179,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_program_preview,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikPreviewProgramConstMeta,
+        argValues: [that, data],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPreviewProgramConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_preview_program",
+        argNames: ["that", "data"],
+      );
+
+  @override
+  Future<List<ImportPreview>> crateApiAppVaelikPreviewSshConfig({
+    required Vaelik that,
+    String? file,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(file, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 180,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_import_preview,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikPreviewSshConfigConstMeta,
+        argValues: [that, file],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPreviewSshConfigConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_preview_ssh_config",
+        argNames: ["that", "file"],
+      );
+
+  @override
+  Future<BackupPreview> crateApiAppVaelikPreviewVaultBackup({
+    required Vaelik that,
+    required String path,
+    required String credential,
+    required bool useKit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_String(credential, serializer);
+          sse_encode_bool(useKit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 181,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_backup_preview,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikPreviewVaultBackupConstMeta,
+        argValues: [that, path, credential, useKit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPreviewVaultBackupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_preview_vault_backup",
+        argNames: ["that", "path", "credential", "useKit"],
+      );
+
+  @override
+  List<PreviousVaultView> crateApiAppVaelikPreviousVaults({
+    required Vaelik that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 182,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_previous_vault_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikPreviousVaultsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPreviousVaultsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_previous_vaults",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String?> crateApiAppVaelikPublicKeyLine({
+    required Vaelik that,
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 183,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikPublicKeyLineConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikPublicKeyLineConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_public_key_line",
+        argNames: ["that", "path"],
+      );
+
+  @override
+  Future<List<QuarantineView>> crateApiAppVaelikQuarantine({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 184,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_quarantine_view,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikQuarantineConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikQuarantineConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_quarantine", argNames: ["that"]);
+
+  @override
+  String? crateApiAppVaelikReadLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_local_document(kind, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 185,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikReadLocalDocumentConstMeta,
+        argValues: [that, kind],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikReadLocalDocumentConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_read_local_document",
+        argNames: ["that", "kind"],
+      );
+
+  @override
+  Future<bool> crateApiAppVaelikReadOsRelease({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 186,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikReadOsReleaseConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikReadOsReleaseConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_read_os_release",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<ProgramRead> crateApiAppVaelikReadProgram({
+    required Vaelik that,
+    required String path,
+    required bool termiusConfirmed,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_bool(termiusConfirmed, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 187,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_program_read,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikReadProgramConstMeta,
+        argValues: [that, path, termiusConfirmed],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikReadProgramConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_read_program",
+        argNames: ["that", "path", "termiusConfirmed"],
+      );
+
+  @override
+  Future<ProgramRead> crateApiAppVaelikReadProgramWithKey({
+    required Vaelik that,
+    required String path,
+    required List<int> termiusKey,
+    required bool termiusConfirmed,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_list_prim_u_8_loose(termiusKey, serializer);
+          sse_encode_bool(termiusConfirmed, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 188,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_program_read,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikReadProgramWithKeyConstMeta,
+        argValues: [that, path, termiusKey, termiusConfirmed],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikReadProgramWithKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_read_program_with_key",
+        argNames: ["that", "path", "termiusKey", "termiusConfirmed"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikRecoverVault({
+    required Vaelik that,
+    required String kit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(kit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 189,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikRecoverVaultConstMeta,
+        argValues: [that, kit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikRecoverVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_recover_vault",
+        argNames: ["that", "kit"],
+      );
+
+  @override
+  String? crateApiAppVaelikRecoveryFingerprint({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 190,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikRecoveryFingerprintConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikRecoveryFingerprintConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_recovery_fingerprint",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiAppVaelikRemoveTransfer({
+    required Vaelik that,
+    required BigInt id,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(id, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 191,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikRemoveTransferConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikRemoveTransferConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_remove_transfer",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikRenameKey({
+    required Vaelik that,
+    required String path,
+    required String name,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_String(name, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 192,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikRenameKeyConstMeta,
+        argValues: [that, path, name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikRenameKeyConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_rename_key",
+    argNames: ["that", "path", "name"],
+  );
+
+  @override
+  Future<BigInt> crateApiAppVaelikRenameWorkspace({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required String name,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_64(rev, serializer);
+          sse_encode_String(name, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 193,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikRenameWorkspaceConstMeta,
+        argValues: [that, id, rev, name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikRenameWorkspaceConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_rename_workspace",
+        argNames: ["that", "id", "rev", "name"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikRestoreVaultBackup({
+    required Vaelik that,
+    required String path,
+    required String credential,
+    required bool useKit,
+    required String expectedDigest,
+    required bool confirmed,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_String(credential, serializer);
+          sse_encode_bool(useKit, serializer);
+          sse_encode_String(expectedDigest, serializer);
+          sse_encode_bool(confirmed, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 194,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikRestoreVaultBackupConstMeta,
+        argValues: [that, path, credential, useKit, expectedDigest, confirmed],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikRestoreVaultBackupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_restore_vault_backup",
+        argNames: [
+          "that",
+          "path",
+          "credential",
+          "useKit",
+          "expectedDigest",
+          "confirmed",
+        ],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikResumeLegacyVault({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 195,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikResumeLegacyVaultConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikResumeLegacyVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_resume_legacy_vault",
+        argNames: ["that"],
+      );
+
+  @override
+  Stream<SessionEvent> crateApiAppVaelikResumeSsh({
+    required Vaelik that,
+    required TerminalSession session,
+    required String hostId,
+    required String tmux,
+  }) {
+    final events = RustStreamSink<SessionEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+              session,
+              serializer,
+            );
+            sse_encode_String(hostId, serializer);
+            sse_encode_String(tmux, serializer);
+            sse_encode_StreamSink_session_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 196,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikResumeSshConstMeta,
+          argValues: [that, session, hostId, tmux, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikResumeSshConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_resume_ssh",
+    argNames: ["that", "session", "hostId", "tmux", "events"],
+  );
+
+  @override
+  void crateApiAppVaelikResumeTransfer({
+    required Vaelik that,
+    required BigInt id,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(id, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 197,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikResumeTransferConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikResumeTransferConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_resume_transfer",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<List<QuarantineView>> crateApiAppVaelikRetryQuarantine({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 198,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_quarantine_view,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikRetryQuarantineConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikRetryQuarantineConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_retry_quarantine",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikSaveLog({
+    required Vaelik that,
+    required String id,
+    required String note,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_String(note, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 199,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikSaveLogConstMeta,
+        argValues: [that, id, note],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSaveLogConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_save_log",
+    argNames: ["that", "id", "note"],
+  );
+
+  @override
+  Future<List<SavedCredential>> crateApiAppVaelikSavedCredentials({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 200,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_saved_credential,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSavedCredentialsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSavedCredentialsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_saved_credentials",
+        argNames: ["that"],
+      );
+
+  @override
+  List<String> crateApiAppVaelikSearch({
+    required Vaelik that,
+    required String query,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(query, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 201,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSearchConstMeta,
+        argValues: [that, query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSearchConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_search",
+    argNames: ["that", "query"],
+  );
+
+  @override
+  Stream<LogFound> crateApiAppVaelikSearchLogs({
+    required Vaelik that,
+    required int number,
+    required String query,
+  }) {
+    final found = RustStreamSink<LogFound>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_u_32(number, serializer);
+            sse_encode_String(query, serializer);
+            sse_encode_StreamSink_log_found_Sse(found, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 202,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikSearchLogsConstMeta,
+          argValues: [that, number, query, found],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return found.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSearchLogsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_search_logs",
+        argNames: ["that", "number", "query", "found"],
+      );
+
+  @override
+  void crateApiAppVaelikSecurityActivity({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 203,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSecurityActivityConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSecurityActivityConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_security_activity",
+        argNames: ["that"],
+      );
+
+  @override
+  SecurityView crateApiAppVaelikSecurityState({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 204,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_security_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSecurityStateConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSecurityStateConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_security_state",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<List<SerialPortView>> crateApiAppVaelikSerialPorts({
+    required Vaelik that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 205,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_serial_port_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSerialPortsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSerialPortsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_serial_ports", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiAppVaelikSetAutoLock({
+    required Vaelik that,
+    required BigInt seconds,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(seconds, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 206,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikSetAutoLockConstMeta,
+        argValues: [that, seconds],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSetAutoLockConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_set_auto_lock",
+        argNames: ["that", "seconds"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikSetFavorite({
+    required Vaelik that,
+    required String id,
+    required bool favorite,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_bool(favorite, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 207,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikSetFavoriteConstMeta,
+        argValues: [that, id, favorite],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSetFavoriteConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_set_favorite",
+        argNames: ["that", "id", "favorite"],
+      );
+
+  @override
+  void crateApiAppVaelikSetLogsConfig({
+    required Vaelik that,
+    required LogsConfig config,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_logs_config(config, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 208,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSetLogsConfigConstMeta,
+        argValues: [that, config],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSetLogsConfigConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_set_logs_config",
+        argNames: ["that", "config"],
+      );
+
+  @override
+  void crateApiAppVaelikSetReadOsReleaseEverywhere({
+    required Vaelik that,
+    required bool enabled,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_bool(enabled, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 209,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSetReadOsReleaseEverywhereConstMeta,
+        argValues: [that, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSetReadOsReleaseEverywhereConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_set_read_os_release_everywhere",
+        argNames: ["that", "enabled"],
+      );
+
+  @override
+  void crateApiAppVaelikSetSessionLogEverywhere({
+    required Vaelik that,
+    required bool enabled,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_bool(enabled, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 210,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSetSessionLogEverywhereConstMeta,
+        argValues: [that, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSetSessionLogEverywhereConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_set_session_log_everywhere",
+        argNames: ["that", "enabled"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikSettleLogs({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 211,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSettleLogsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSettleLogsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_settle_logs", argNames: ["that"]);
+
+  @override
+  SftpBrowser crateApiAppVaelikSftp({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 212,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSftpConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSftpConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_sftp", argNames: ["that"]);
+
+  @override
+  List<SnippetView> crateApiAppVaelikSnippetsForExecution({
+    required Vaelik that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 213,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_snippet_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikSnippetsForExecutionConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikSnippetsForExecutionConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_snippets_for_execution",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikStartOver({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 214,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikStartOverConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikStartOverConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_start_over", argNames: ["that"]);
+
+  @override
+  bool crateApiAppVaelikStartsOver({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 215,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikStartsOverConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikStartsOverConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_starts_over", argNames: ["that"]);
+
+  @override
+  Future<SshKeyResult> crateApiAppVaelikStoreKeyFile({
+    required Vaelik that,
+    required String path,
+    required bool removeSource,
+    String? passphrase,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_bool(removeSource, serializer);
+          sse_encode_opt_String(passphrase, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 216,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ssh_key_result,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikStoreKeyFileConstMeta,
+        argValues: [that, path, removeSource, passphrase],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikStoreKeyFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_store_key_file",
+        argNames: ["that", "path", "removeSource", "passphrase"],
+      );
+
+  @override
+  List<TagCount> crateApiAppVaelikTags({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 217,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_tag_count,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikTagsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikTagsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_tags", argNames: ["that"]);
+
+  @override
+  TerminalSession crateApiAppVaelikTerminal({
+    required Vaelik that,
+    required int cols,
+    required int rows,
+    required int scrollback,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_16(cols, serializer);
+          sse_encode_u_16(rows, serializer);
+          sse_encode_u_32(scrollback, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 218,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikTerminalConstMeta,
+        argValues: [that, cols, rows, scrollback],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikTerminalConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_terminal",
+    argNames: ["that", "cols", "rows", "scrollback"],
+  );
+
+  @override
+  BigInt crateApiAppVaelikTransfer({
+    required Vaelik that,
+    required SftpBrowser browser,
+    required String server,
+    required TransferDirection direction,
+    required List<TransferSource> sources,
+    required String destDir,
+    required bool interactive,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
+            browser,
+            serializer,
+          );
+          sse_encode_String(server, serializer);
+          sse_encode_transfer_direction(direction, serializer);
+          sse_encode_list_transfer_source(sources, serializer);
+          sse_encode_String(destDir, serializer);
+          sse_encode_bool(interactive, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 219,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_file_error,
+        ),
+        constMeta: kCrateApiAppVaelikTransferConstMeta,
+        argValues: [
+          that,
+          browser,
+          server,
+          direction,
+          sources,
+          destDir,
+          interactive,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikTransferConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_transfer",
+    argNames: [
+      "that",
+      "browser",
+      "server",
+      "direction",
+      "sources",
+      "destDir",
+      "interactive",
+    ],
+  );
+
+  @override
+  TransferChanges? crateApiAppVaelikTransfersSince({
+    required Vaelik that,
+    required BigInt revision,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(revision, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 220,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_transfer_changes,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikTransfersSinceConstMeta,
+        argValues: [that, revision],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikTransfersSinceConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_transfers_since",
+        argNames: ["that", "revision"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikTrustHostKey({
+    required Vaelik that,
+    required String host,
+    required int port,
+    required String key,
+    List<String>? previousKeys,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(host, serializer);
+          sse_encode_u_16(port, serializer);
+          sse_encode_String(key, serializer);
+          sse_encode_opt_list_String(previousKeys, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 221,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikTrustHostKeyConstMeta,
+        argValues: [that, host, port, key, previousKeys],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikTrustHostKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_trust_host_key",
+        argNames: ["that", "host", "port", "key", "previousKeys"],
+      );
+
+  @override
+  List<TunnelView> crateApiAppVaelikTunnels({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 222,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_tunnel_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikTunnelsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikTunnelsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_tunnels", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiAppVaelikUnlockDeviceVault({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 223,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUnlockDeviceVaultConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUnlockDeviceVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_unlock_device_vault",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikUnlockNative({required Vaelik that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 224,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUnlockNativeConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUnlockNativeConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_unlock_native",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikUnlockVault({
+    required Vaelik that,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 225,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUnlockVaultConstMeta,
+        argValues: [that, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUnlockVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_unlock_vault",
+        argNames: ["that", "password"],
+      );
+
+  @override
+  int crateApiAppVaelikUnreadableItems({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 226,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikUnreadableItemsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUnreadableItemsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_unreadable_items",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiAppVaelikUnsaveLog({
+    required Vaelik that,
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 227,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUnsaveLogConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUnsaveLogConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_unsave_log",
+    argNames: ["that", "id"],
+  );
+
+  @override
+  Future<BigInt> crateApiAppVaelikUpdateGroup({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required GroupSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_64(rev, serializer);
+          sse_encode_box_autoadd_group_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 228,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUpdateGroupConstMeta,
+        argValues: [that, id, rev, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUpdateGroupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_update_group",
+        argNames: ["that", "id", "rev", "spec"],
+      );
+
+  @override
+  Future<BigInt> crateApiAppVaelikUpdateHost({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required HostSpec spec,
+    HostSpec? base,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_64(rev, serializer);
+          sse_encode_box_autoadd_host_spec(spec, serializer);
+          sse_encode_opt_box_autoadd_host_spec(base, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 229,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUpdateHostConstMeta,
+        argValues: [that, id, rev, spec, base],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUpdateHostConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_update_host",
+        argNames: ["that", "id", "rev", "spec", "base"],
+      );
+
+  @override
+  Future<BigInt> crateApiAppVaelikUpdateIdentity({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required IdentitySpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_64(rev, serializer);
+          sse_encode_box_autoadd_identity_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 230,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUpdateIdentityConstMeta,
+        argValues: [that, id, rev, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUpdateIdentityConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_update_identity",
+        argNames: ["that", "id", "rev", "spec"],
+      );
+
+  @override
+  Future<BigInt> crateApiAppVaelikUpdateSnippet({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required SnippetSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_64(rev, serializer);
+          sse_encode_box_autoadd_snippet_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 231,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUpdateSnippetConstMeta,
+        argValues: [that, id, rev, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUpdateSnippetConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_update_snippet",
+        argNames: ["that", "id", "rev", "spec"],
+      );
+
+  @override
+  Future<BigInt> crateApiAppVaelikUpdateTunnel({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required TunnelSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_64(rev, serializer);
+          sse_encode_box_autoadd_tunnel_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 232,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUpdateTunnelConstMeta,
+        argValues: [that, id, rev, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUpdateTunnelConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_update_tunnel",
+        argNames: ["that", "id", "rev", "spec"],
+      );
+
+  @override
+  Future<BigInt> crateApiAppVaelikUpdateWorkspace({
+    required Vaelik that,
+    required String id,
+    required BigInt rev,
+    required WorkspaceSpec spec,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_u_64(rev, serializer);
+          sse_encode_box_autoadd_workspace_spec(spec, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 233,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUpdateWorkspaceConstMeta,
+        argValues: [that, id, rev, spec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUpdateWorkspaceConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_update_workspace",
+        argNames: ["that", "id", "rev", "spec"],
+      );
+
+  @override
+  Future<int> crateApiAppVaelikUseIdentity({
+    required Vaelik that,
+    required String identityId,
+    required List<String> choosers,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(identityId, serializer);
+          sse_encode_list_String(choosers, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 234,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikUseIdentityConstMeta,
+        argValues: [that, identityId, choosers],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikUseIdentityConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_use_identity",
+        argNames: ["that", "identityId", "choosers"],
+      );
+
+  @override
+  Future<BackupFormat> crateApiAppVaelikVaultBackupFormat({
+    required Vaelik that,
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 235,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_backup_format,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikVaultBackupFormatConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikVaultBackupFormatConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_vault_backup_format",
+        argNames: ["that", "path"],
+      );
+
+  @override
+  bool crateApiAppVaelikVaultNeedsPassword({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 236,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikVaultNeedsPasswordConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikVaultNeedsPasswordConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_vault_needs_password",
+        argNames: ["that"],
+      );
+
+  @override
+  bool crateApiAppVaelikVaultOnboardingRequired({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 237,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikVaultOnboardingRequiredConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikVaultOnboardingRequiredConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_vault_onboarding_required",
+        argNames: ["that"],
+      );
+
+  @override
+  bool crateApiAppVaelikVaultTakesARestore({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 238,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikVaultTakesARestoreConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikVaultTakesARestoreConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_vault_takes_a_restore",
+        argNames: ["that"],
+      );
+
+  @override
+  Stream<String?> crateApiAppVaelikWatchLogs({required Vaelik that}) {
+    final changes = RustStreamSink<String?>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_opt_String_Sse(changes, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 239,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikWatchLogsConstMeta,
+          argValues: [that, changes],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return changes.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikWatchLogsConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_watch_logs",
+    argNames: ["that", "changes"],
+  );
+
+  @override
+  Stream<SecurityView> crateApiAppVaelikWatchSecurity({required Vaelik that}) {
+    final sink = RustStreamSink<SecurityView>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_security_view_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 240,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikWatchSecurityConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikWatchSecurityConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_watch_security",
+        argNames: ["that", "sink"],
+      );
+
+  @override
+  Stream<bool> crateApiAppVaelikWatchTunnels({required Vaelik that}) {
+    final changes = RustStreamSink<bool>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_bool_Sse(changes, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 241,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikWatchTunnelsConstMeta,
+          argValues: [that, changes],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return changes.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikWatchTunnelsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_watch_tunnels",
+        argNames: ["that", "changes"],
+      );
+
+  @override
+  Stream<bool> crateApiAppVaelikWatchVault({required Vaelik that}) {
+    final changes = RustStreamSink<bool>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_bool_Sse(changes, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 242,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiAppVaelikWatchVaultConstMeta,
+          argValues: [that, changes],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return changes.stream;
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikWatchVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_watch_vault",
+        argNames: ["that", "changes"],
+      );
+
+  @override
+  List<WorkspaceView> crateApiAppVaelikWorkspaces({required Vaelik that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 243,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_workspace_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppVaelikWorkspacesConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikWorkspacesConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_workspaces", argNames: ["that"]);
+
+  @override
+  void crateApiAppVaelikWriteLocalDocument({
+    required Vaelik that,
+    required LocalDocument kind,
+    required String json,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+            that,
+            serializer,
+          );
+          sse_encode_local_document(kind, serializer);
+          sse_encode_String(json, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 244,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppVaelikWriteLocalDocumentConstMeta,
+        argValues: [that, kind, json],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppVaelikWriteLocalDocumentConstMeta =>
+      const TaskConstMeta(
+        debugName: "Vaelik_write_local_document",
+        argNames: ["that", "kind", "json"],
       );
 
   @override
@@ -10992,14 +10814,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_OpenWard => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_OpenWard => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard;
-
-  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ProgramData => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData;
 
@@ -11031,6 +10845,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get rust_arc_decrement_strong_count_TerminalSession => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession;
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Vaelik => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Vaelik => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -11053,15 +10875,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return LogPlayerImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  OpenWard
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return OpenWardImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -11101,6 +10914,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Vaelik
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VaelikImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   FileWork
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     dynamic raw,
@@ -11116,15 +10938,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return LogPlayerImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  OpenWard
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return OpenWardImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -11164,6 +10977,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Vaelik
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VaelikImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   FileWork
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     dynamic raw,
@@ -11179,15 +11001,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return LogPlayerImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  OpenWard
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return OpenWardImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -11224,6 +11037,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TerminalSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Vaelik
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VaelikImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -14597,18 +14419,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  OpenWard
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return OpenWardImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
   ProgramData
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
     SseDeserializer deserializer,
@@ -14657,6 +14467,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Vaelik
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return VaelikImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   FileWork
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     SseDeserializer deserializer,
@@ -14675,18 +14497,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return LogPlayerImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  OpenWard
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return OpenWardImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -14741,6 +14551,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Vaelik
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return VaelikImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   FileWork
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     SseDeserializer deserializer,
@@ -14759,18 +14581,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return LogPlayerImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  OpenWard
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return OpenWardImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -14819,6 +14629,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return TerminalSessionImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Vaelik
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return VaelikImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -19279,19 +19101,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    OpenWard self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as OpenWardImpl).frbInternalSseEncode(move: true),
-      serializer,
-    );
-  }
-
-  @protected
-  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
     ProgramData self,
     SseSerializer serializer,
@@ -19344,6 +19153,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    Vaelik self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as VaelikImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     FileWork self,
     SseSerializer serializer,
@@ -19364,19 +19186,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as LogPlayerImpl).frbInternalSseEncode(move: false),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    OpenWard self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as OpenWardImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -19435,6 +19244,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    Vaelik self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as VaelikImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     FileWork self,
     SseSerializer serializer,
@@ -19455,19 +19277,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as LogPlayerImpl).frbInternalSseEncode(move: null),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    OpenWard self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as OpenWardImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -19520,6 +19329,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as TerminalSessionImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    Vaelik self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as VaelikImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -23517,7 +23339,7 @@ class LogPlayerImpl extends RustOpaque implements LogPlayer {
   /// Lets go of the recording, for good: a jump going on gives up.
   void close() => RustLib.instance.api.crateApiLogsLogPlayerClose(that: this);
 
-  /// False when it stops short (OpenWard closed suddenly).
+  /// False when it stops short (Vaelik closed suddenly).
   bool complete() =>
       RustLib.instance.api.crateApiLogsLogPlayerComplete(that: this);
 
@@ -23557,1214 +23379,6 @@ class LogPlayerImpl extends RustOpaque implements LogPlayer {
   /// Its terminal, to draw like any other (never to type into).
   TerminalSession session() =>
       RustLib.instance.api.crateApiLogsLogPlayerSession(that: this);
-}
-
-@sealed
-class OpenWardImpl extends RustOpaque implements OpenWard {
-  // Not to be used by end users
-  OpenWardImpl.frbInternalDcoDecode(List<dynamic> wire)
-    : super.frbInternalDcoDecode(wire, _kStaticData);
-
-  // Not to be used by end users
-  OpenWardImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
-
-  static final _kStaticData = RustArcStaticData(
-    rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_OpenWard,
-    rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_OpenWard,
-    rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_OpenWardPtr,
-  );
-
-  /// Answers a prompt; false if nothing waits for it any more.
-  bool answer({required BigInt promptId, required PromptAnswer answer}) =>
-      RustLib.instance.api.crateApiAppOpenWardAnswer(
-        that: this,
-        promptId: promptId,
-        answer: answer,
-      );
-
-  /// Consent applies only after a password/passphrase is verified by Rust.
-  bool answerRemember({
-    required BigInt promptId,
-    required PromptAnswer answer,
-  }) => RustLib.instance.api.crateApiAppOpenWardAnswerRemember(
-    that: this,
-    promptId: promptId,
-    answer: answer,
-  );
-
-  /// Off the interface: it may delete thousands of files. If the vault
-  /// locks meanwhile it is done all the same, as it was asked before.
-  Future<void> applyLogsConfig() =>
-      RustLib.instance.api.crateApiAppOpenWardApplyLogsConfig(that: this);
-
-  /// The number for the next [`Self::search_logs`]. Whatever search was
-  /// going on stops here: Dart leaving its stream does not reach it until
-  /// it finds something.
-  int beginLogSearch() =>
-      RustLib.instance.api.crateApiAppOpenWardBeginLogSearch(that: this);
-
-  Future<void> cancelStartOver() =>
-      RustLib.instance.api.crateApiAppOpenWardCancelStartOver(that: this);
-
-  /// Stops it for good, deleting the file it was writing.
-  void cancelTransfer({required BigInt id}) => RustLib.instance.api
-      .crateApiAppOpenWardCancelTransfer(that: this, id: id);
-
-  Future<void> cancelVaultSetup() =>
-      RustLib.instance.api.crateApiAppOpenWardCancelVaultSetup(that: this);
-
-  /// Puts a key behind `new` (none if empty), opened with `old`; None if
-  /// it went.
-  Future<SshKeyFailure?> changeKeyPassphrase({
-    required String path,
-    String? old,
-    String? new_,
-  }) => RustLib.instance.api.crateApiAppOpenWardChangeKeyPassphrase(
-    that: this,
-    path: path,
-    old: old,
-    new_: new_,
-  );
-
-  Future<void> changeVaultPassword({
-    required String authorization,
-    required bool useKit,
-    required String password,
-  }) => RustLib.instance.api.crateApiAppOpenWardChangeVaultPassword(
-    that: this,
-    authorization: authorization,
-    useKit: useKit,
-    password: password,
-  );
-
-  /// The character sets a host can be set to, UTF-8 first, as the
-  /// settings name them.
-  List<String> charsets() =>
-      RustLib.instance.api.crateApiAppOpenWardCharsets(that: this);
-
-  /// Those that failed, but for the ones that say which file they left
-  /// half written on the server.
-  void clearFailedTransfers() =>
-      RustLib.instance.api.crateApiAppOpenWardClearFailedTransfers(that: this);
-
-  void clearFinishedTransfers() => RustLib.instance.api
-      .crateApiAppOpenWardClearFinishedTransfers(that: this);
-
-  /// Closes it (and forgets an error it had).
-  void closeTunnel({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardCloseTunnel(that: this, id: id);
-
-  Future<void> completeVaultSetup({
-    required String group3,
-    required String group12,
-  }) => RustLib.instance.api.crateApiAppOpenWardCompleteVaultSetup(
-    that: this,
-    group3: group3,
-    group12: group12,
-  );
-
-  /// Connects `session` to a saved host; again on the same session, it
-  /// reconnects and keeps the screen. In Dart this returns the stream of
-  /// the connection's events: progress, questions and the outcome.
-  Stream<SessionEvent> connect({
-    required TerminalSession session,
-    required String hostId,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnect(
-    that: this,
-    session: session,
-    hostId: hostId,
-  );
-
-  /// As [`OpenWard::connect`], to an address that is not saved, with the
-  /// default settings: by SSH or Telnet.
-  Stream<SessionEvent> connectAddress({
-    required TerminalSession session,
-    required String address,
-    String? user,
-    int? port,
-    required ProtocolKind protocol,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectAddress(
-    that: this,
-    session: session,
-    address: address,
-    user: user,
-    port: port,
-    protocol: protocol,
-  );
-
-  /// As [`OpenWard::connect`], over the connection to the host that is
-  /// up already, if one is: no logging in again.
-  Stream<SessionEvent> connectReusing({
-    required TerminalSession session,
-    required String hostId,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectReusing(
-    that: this,
-    session: session,
-    hostId: hostId,
-  );
-
-  /// Connects a browser to a saved host, over a terminal's connection to
-  /// it when one is up. The stream is the connection's events, as for
-  /// terminals; `connected` means it can browse.
-  Stream<SessionEvent> connectSftp({
-    required SftpBrowser browser,
-    required String hostId,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectSftp(
-    that: this,
-    browser: browser,
-    hostId: hostId,
-  );
-
-  /// As [`OpenWard::connect_sftp`], to an address that is not saved.
-  Stream<SessionEvent> connectSftpAddress({
-    required SftpBrowser browser,
-    required String address,
-    String? user,
-    int? port,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectSftpAddress(
-    that: this,
-    browser: browser,
-    address: address,
-    user: user,
-    port: port,
-  );
-
-  Future<void> continueWithoutEncryption() => RustLib.instance.api
-      .crateApiAppOpenWardContinueWithoutEncryption(that: this);
-
-  Future<String> createGroup({required GroupSpec spec}) => RustLib.instance.api
-      .crateApiAppOpenWardCreateGroup(that: this, spec: spec);
-
-  Future<String> createHost({required HostSpec spec}) => RustLib.instance.api
-      .crateApiAppOpenWardCreateHost(that: this, spec: spec);
-
-  Future<String> createIdentity({required IdentitySpec spec}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardCreateIdentity(that: this, spec: spec);
-
-  Future<String> createSnippet({required SnippetSpec spec}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardCreateSnippet(that: this, spec: spec);
-
-  Future<String> createTunnel({required TunnelSpec spec}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardCreateTunnel(that: this, spec: spec);
-
-  Future<String> createWorkspace({required WorkspaceSpec spec}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardCreateWorkspace(that: this, spec: spec);
-
-  Future<void> deferVaultSetup({required bool linuxAck}) => RustLib.instance.api
-      .crateApiAppOpenWardDeferVaultSetup(that: this, linuxAck: linuxAck);
-
-  /// A host, group or known host. A group's contents move up to its
-  /// parent; a host other hosts jump through cannot go.
-  Future<void> delete({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardDelete(that: this, id: id);
-
-  /// Every session but those going on, saved ones too; how many went.
-  Future<int> deleteAllLogs() =>
-      RustLib.instance.api.crateApiAppOpenWardDeleteAllLogs(that: this);
-
-  /// Deletes a key of `~/.ssh` with its `.pub` and certificate, or one
-  /// of the vault with what named it; None if it went.
-  Future<SshKeyFailure?> deleteKey({required String path}) =>
-      RustLib.instance.api.crateApiAppOpenWardDeleteKey(that: this, path: path);
-
-  /// That of a session still going on too: it goes on, and nothing more
-  /// of it is recorded. False if it was not there.
-  Future<bool> deleteLog({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardDeleteLog(that: this, id: id);
-
-  /// Deletes one of them for good.
-  Future<void> deletePreviousVault({required String name}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardDeletePreviousVault(that: this, name: name);
-
-  Future<List<String>> detachedLocalSessions() =>
-      RustLib.instance.api.crateApiAppOpenWardDetachedLocalSessions(that: this);
-
-  Future<void> disableNative() =>
-      RustLib.instance.api.crateApiAppOpenWardDisableNative(that: this);
-
-  /// Deletes for good what `keys` name, unless it opens by now. Returns
-  /// what is still set aside.
-  Future<List<QuarantineView>> discardQuarantine({
-    required List<String> keys,
-  }) => RustLib.instance.api.crateApiAppOpenWardDiscardQuarantine(
-    that: this,
-    keys: keys,
-  );
-
-  Future<void> enableNative({required bool linuxAck}) => RustLib.instance.api
-      .crateApiAppOpenWardEnableNative(that: this, linuxAck: linuxAck);
-
-  /// Ends on a saved host the tmux sessions `names`, left there by
-  /// terminals closed without a connection, over the one that is up, if
-  /// one is: it opens none and asks nothing. Returns those known to be
-  /// gone.
-  Future<List<String>> endSshSessions({
-    required String hostId,
-    required List<String> names,
-  }) => RustLib.instance.api.crateApiAppOpenWardEndSshSessions(
-    that: this,
-    hostId: hostId,
-    names: names,
-  );
-
-  void eraseLocalDocument({required LocalDocument kind}) => RustLib.instance.api
-      .crateApiAppOpenWardEraseLocalDocument(that: this, kind: kind);
-
-  /// Writes a copy of a private key in `to`, over what is there only if
-  /// `replace`. False if others can read it: the volume keeps no
-  /// permissions.
-  Future<bool> exportKey({
-    required String path,
-    required String to,
-    required bool replace,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportKey(
-    that: this,
-    path: path,
-    to: to,
-    replace: replace,
-  );
-
-  Future<void> exportLog({
-    required String id,
-    required String path,
-    required LogFormat format,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportLog(
-    that: this,
-    id: id,
-    path: path,
-    format: format,
-  );
-
-  /// Exports as text what [`Self::log_command_text`] gives, however long.
-  Future<void> exportLogCommand({
-    required String id,
-    required int index,
-    required String path,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportLogCommand(
-    that: this,
-    id: id,
-    index: index,
-    path: path,
-  );
-
-  /// The sheet to print, in the interface's language. `date` is today's
-  /// where the user is, as YYYY-MM-DD.
-  Future<void> exportPreparedRecovery({
-    required String path,
-    required bool spanish,
-    required String date,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportPreparedRecovery(
-    that: this,
-    path: path,
-    spanish: spanish,
-    date: date,
-  );
-
-  /// Returns how many records are not in the copy: the ones set aside,
-  /// and any other that does not verify.
-  Future<int> exportVaultBackup({
-    required String path,
-    required BackupFormat format,
-    required String password,
-    required bool acknowledgePlaintext,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportVaultBackup(
-    that: this,
-    path: path,
-    format: format,
-    password: password,
-    acknowledgePlaintext: acknowledgePlaintext,
-  );
-
-  /// Waits until the document is on disk as it was last written, or erased;
-  /// fails if it could not be. It answers with the vault locked too: it
-  /// says nothing of what the document holds, and quitting asks from the
-  /// lock screen.
-  Future<void> flushLocalDocument({required LocalDocument kind}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardFlushLocalDocument(that: this, kind: kind);
-
-  Future<void> forgetCredential({required String id}) => RustLib.instance.api
-      .crateApiAppOpenWardForgetCredential(that: this, id: id);
-
-  /// Forgets a key: OpenWard's, or the line of the file if it still reads
-  /// `text` (a copy of the file goes to `known_hosts.old` first).
-  Future<void> forgetKnownHost({required KnownHostRow row}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardForgetKnownHost(that: this, row: row);
-
-  /// A free port here near `port`, to offer to a tunnel that cannot listen
-  /// on that one at `listen_address`.
-  int? freePortNear({String? listenAddress, required int port}) =>
-      RustLib.instance.api.crateApiAppOpenWardFreePortNear(
-        that: this,
-        listenAddress: listenAddress,
-        port: port,
-      );
-
-  /// A device-bound P-256 key. Generation proves an authenticated signature
-  /// before saving public metadata; no vault lease is held over Touch ID.
-  Future<SshKeyResult> generateEnclaveKey({
-    required String name,
-    required String comment,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateEnclaveKey(
-    that: this,
-    name: name,
-    comment: comment,
-  );
-
-  /// Makes `~/.ssh/<name>` and its `.pub`. RSA takes a few seconds.
-  Future<SshKeyResult> generateKey({
-    required String name,
-    required SshKeyType kind,
-    required String comment,
-    String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateKey(
-    that: this,
-    name: name,
-    kind: kind,
-    comment: comment,
-    passphrase: passphrase,
-  );
-
-  /// Makes `~/.ssh/<name>` on the security key plugged in: it waits
-  /// for the touch. `verify`: its PIN at every use (`verify-required`).
-  Future<SshKeyResult> generateSecurityKey({
-    required String name,
-    required SecurityKeyType kind,
-    required String comment,
-    String? pin,
-    required bool verify,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateSecurityKey(
-    that: this,
-    name: name,
-    kind: kind,
-    comment: comment,
-    pin: pin,
-    verify: verify,
-  );
-
-  Future<SshKeyResult> generateVaultKey({
-    required String name,
-    required SshKeyType kind,
-    required String comment,
-    String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateVaultKey(
-    that: this,
-    name: name,
-    kind: kind,
-    comment: comment,
-    passphrase: passphrase,
-  );
-
-  GroupDetail group({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardGroup(that: this, id: id);
-
-  List<GroupView> groups() =>
-      RustLib.instance.api.crateApiAppOpenWardGroups(that: this);
-
-  HostDetail host({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardHost(that: this, id: id);
-
-  List<HostView> hosts() =>
-      RustLib.instance.api.crateApiAppOpenWardHosts(that: this);
-
-  /// Every identity, by name.
-  Future<List<IdentityView>> identities() =>
-      RustLib.instance.api.crateApiAppOpenWardIdentities(that: this);
-
-  Future<IdentityView> identity({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardIdentity(that: this, id: id);
-
-  /// Groups (by name) and hosts (by label) for the "use on…" dialog, as
-  /// they would be if exactly `choosers` chose `identity_id`.
-  List<IdentityUseRow> identityUse({
-    required String identityId,
-    required List<String> choosers,
-  }) => RustLib.instance.api.crateApiAppOpenWardIdentityUse(
-    that: this,
-    identityId: identityId,
-    choosers: choosers,
-  );
-
-  /// Saves a private key given as text as `~/.ssh/<name>`.
-  Future<SshKeyResult> importKey({
-    required String name,
-    required String text,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportKey(
-    that: this,
-    name: name,
-    text: text,
-  );
-
-  Future<ProgramReport> importProgramSelection({
-    required ProgramData data,
-    required ProgramChoice choice,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportProgramSelection(
-    that: this,
-    data: data,
-    choice: choice,
-  );
-
-  /// Imports `~/.ssh/config` (or `file`); with `only`, just those aliases
-  /// and the hosts they jump through. Aliases imported before stay as
-  /// they are.
-  Future<ImportReport> importSshConfig({String? file, List<String>? only}) =>
-      RustLib.instance.api.crateApiAppOpenWardImportSshConfig(
-        that: this,
-        file: file,
-        only: only,
-      );
-
-  Future<SshKeyResult> importVaultKey({
-    required String name,
-    required String text,
-    String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportVaultKey(
-    that: this,
-    name: name,
-    text: text,
-    passphrase: passphrase,
-  );
-
-  Future<SshKeyResult> importVaultKeyFile({
-    required String name,
-    required String path,
-    String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportVaultKeyFile(
-    that: this,
-    name: name,
-    path: path,
-    passphrase: passphrase,
-  );
-
-  /// What a host in `group_id` (none: the top level) gets before its own
-  /// settings, and where each value comes from. For editors, so a new
-  /// host or a host moved to another group shows what it will inherit;
-  /// `identity` is the editor's choice of identity, if it makes one.
-  InheritedView inherited({
-    String? groupId,
-    IdentityChoice? identity,
-    required String identityId,
-  }) => RustLib.instance.api.crateApiAppOpenWardInherited(
-    that: this,
-    groupId: groupId,
-    identity: identity,
-    identityId: identityId,
-  );
-
-  /// Other programs' data on this computer: Termius, Tabby, PuTTY's
-  /// sessions, SecureCRT's, MobaXterm's. Off the UI thread: it looks in
-  /// their folders, which macOS may ask the user about.
-  Future<List<FoundProgram>> installedPrograms() =>
-      RustLib.instance.api.crateApiAppOpenWardInstalledPrograms(that: this);
-
-  /// The local user and computer, as a new key's comment usually says.
-  String keyComment() =>
-      RustLib.instance.api.crateApiAppOpenWardKeyComment(that: this);
-
-  /// Where a key's file is, `~` expanded: to export it or show it.
-  String keyFilePath({required String path}) => RustLib.instance.api
-      .crateApiAppOpenWardKeyFilePath(that: this, path: path);
-
-  /// What the key at `path` is on this machine, and which of
-  /// `certificate_files` (or `<key>-cert.pub`) goes with it.
-  Future<KeyView> keyInfo({
-    required String path,
-    required List<String> certificateFiles,
-  }) => RustLib.instance.api.crateApiAppOpenWardKeyInfo(
-    that: this,
-    path: path,
-    certificateFiles: certificateFiles,
-  );
-
-  /// The private keys in `~/.ssh`, by name.
-  Future<List<SshKey>> keys() =>
-      RustLib.instance.api.crateApiAppOpenWardKeys(that: this);
-
-  /// How many rows [`OpenWard::known_host_rows`] would list with no
-  /// query, without working out their hosts: for a counter.
-  Future<int> knownHostCount() =>
-      RustLib.instance.api.crateApiAppOpenWardKnownHostCount(that: this);
-
-  /// OpenWard's trusted keys and then `~/.ssh/known_hosts`', those that
-  /// match `query` (all of them when empty). Off the UI thread: it reads
-  /// the file and works out which hashed names are saved hosts.
-  Future<List<KnownHostRow>> knownHostRows({required String query}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardKnownHostRows(that: this, query: query);
-
-  /// The `known_hosts` file OpenWard reads, as the UI names it.
-  String knownHostsFile() =>
-      RustLib.instance.api.crateApiAppOpenWardKnownHostsFile(that: this);
-
-  /// What would keep a tunnel from listening there right now, if anything:
-  /// to say it as it is written.
-  Future<TunnelErrorView?> listenProblem({
-    String? listenAddress,
-    required int port,
-  }) => RustLib.instance.api.crateApiAppOpenWardListenProblem(
-    that: this,
-    listenAddress: listenAddress,
-    port: port,
-  );
-
-  /// What ending the app would cut short. Only how many: it answers with
-  /// the vault locked too, when quitting asks from the lock screen.
-  LiveWork liveWork() =>
-      RustLib.instance.api.crateApiAppOpenWardLiveWork(that: this);
-
-  /// A local multiplexer is available for new persistent terminals.
-  bool localPersistenceAvailable() => RustLib.instance.api
-      .crateApiAppOpenWardLocalPersistenceAvailable(that: this);
-
-  /// Locks if it has gone unused for as long as was chosen, without
-  /// waiting for the next look at it: a phone coming back to the front
-  /// asks before showing anything. Whether it did.
-  Future<bool> lockIfIdle() =>
-      RustLib.instance.api.crateApiAppOpenWardLockIfIdle(that: this);
-
-  Future<void> lockVault() =>
-      RustLib.instance.api.crateApiAppOpenWardLockVault(that: this);
-
-  LogEntry? log({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardLog(that: this, id: id);
-
-  /// The `index`th command (from 0) of a recording, with what came out
-  /// of it, as text to copy. Null from 8 MiB on: it is to be exported.
-  Future<String?> logCommandText({required String id, required int index}) =>
-      RustLib.instance.api.crateApiAppOpenWardLogCommandText(
-        that: this,
-        id: id,
-        index: index,
-      );
-
-  /// The lines around a moment (a search's match): `before` lines that
-  /// began earlier and `after` from it on.
-  Future<List<LogLine>> logLinesAround({
-    required String id,
-    required double at,
-    required int before,
-    required int after,
-  }) => RustLib.instance.api.crateApiAppOpenWardLogLinesAround(
-    that: this,
-    id: id,
-    at: at,
-    before: before,
-    after: after,
-  );
-
-  /// The last `lines` lines of a recording and its markers.
-  Future<LogPreview> logPreview({required String id, required int lines}) =>
-      RustLib.instance.api.crateApiAppOpenWardLogPreview(
-        that: this,
-        id: id,
-        lines: lines,
-      );
-
-  /// What was seen as plain text, to copy. Null from 8 MiB on: it is to be
-  /// exported.
-  Future<String?> logText({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardLogText(that: this, id: id);
-
-  /// Every session, the newest first.
-  List<LogEntry> logs() =>
-      RustLib.instance.api.crateApiAppOpenWardLogs(that: this);
-
-  /// This device's choices: not the vault's, so they are told while it is
-  /// locked too.
-  LogsConfig logsConfig() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsConfig(that: this);
-
-  /// The folder the logs are in, to show it.
-  String logsDir() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsDir(that: this);
-
-  /// The groups, then the hosts, that set the session log themselves
-  /// (by name): what Ajustes lists beside «on every host».
-  List<LogSetIn> logsSetIn() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsSetIn(that: this);
-
-  /// What they take; nothing while the vault is locked.
-  LogsUsage logsUsage() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsUsage(that: this);
-
-  /// What going by the limits of `config` would delete, to ask first:
-  /// nothing if the ones of now would delete it anyway.
-  LogsDoomed logsWouldDelete({required LogsConfig config}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardLogsWouldDelete(that: this, config: config);
-
-  NativeProtection nativeProtection() =>
-      RustLib.instance.api.crateApiAppOpenWardNativeProtection(that: this);
-
-  /// Runs the user's shell on this machine in `session`. In Dart this
-  /// returns the stream of its events (the end, with its exit code).
-  Stream<SessionEvent> openLocal({required TerminalSession session}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardOpenLocal(that: this, session: session);
-
-  /// A player for a recording, at its start.
-  Future<LogPlayer> openLog({required String id, required int scrollback}) =>
-      RustLib.instance.api.crateApiAppOpenWardOpenLog(
-        that: this,
-        id: id,
-        scrollback: scrollback,
-      );
-
-  Stream<SessionEvent> openPersistentLocal({
-    required TerminalSession session,
-    String? resume,
-    required int scrollback,
-  }) => RustLib.instance.api.crateApiAppOpenWardOpenPersistentLocal(
-    that: this,
-    session: session,
-    resume: resume,
-    scrollback: scrollback,
-  );
-
-  /// Opens the serial port at `path` in `session`. In Dart this returns
-  /// the stream of its events, as for a host: connected, or closed with
-  /// why.
-  Stream<SessionEvent> openSerial({
-    required TerminalSession session,
-    required String path,
-    required SerialLineSpec line,
-  }) => RustLib.instance.api.crateApiAppOpenWardOpenSerial(
-    that: this,
-    session: session,
-    path: path,
-    line: line,
-  );
-
-  /// Opens a tunnel, connecting to its host if needed. The stream is that
-  /// connection's events (questions, and `connected` once it listens). If
-  /// it is cut later it opens again by itself, without a word here.
-  Stream<SessionEvent> openTunnel({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardOpenTunnel(that: this, id: id);
-
-  /// Puts the favorites in this order; the ones left out keep theirs,
-  /// after these.
-  Future<void> orderFavorites({required List<String> ids}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardOrderFavorites(that: this, ids: ids);
-
-  /// Of a master password being typed.
-  Future<PasswordStrength> passwordStrength({required String password}) =>
-      RustLib.instance.api.crateApiAppOpenWardPasswordStrength(
-        that: this,
-        password: password,
-      );
-
-  void pauseTransfer({required BigInt id}) =>
-      RustLib.instance.api.crateApiAppOpenWardPauseTransfer(that: this, id: id);
-
-  void pauseTransfers() =>
-      RustLib.instance.api.crateApiAppOpenWardPauseTransfers(that: this);
-
-  Future<String> prepareRecoveryKit({required String password}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardPrepareRecoveryKit(that: this, password: password);
-
-  Future<String> prepareVault({required String password}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardPrepareVault(that: this, password: password);
-
-  /// The displayed QR is an intentional recovery-secret presentation, like
-  /// the kit text. Derived keys and account/device secrets never cross FFI.
-  Future<Uint8List> preparedRecoveryQr() =>
-      RustLib.instance.api.crateApiAppOpenWardPreparedRecoveryQr(that: this);
-
-  /// What importing it would bring, and what is there already. Off the
-  /// UI thread: an inventory may have thousands of hosts, and each is
-  /// looked for in the vault.
-  Future<ProgramPreview> previewProgram({required ProgramData data}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardPreviewProgram(that: this, data: data);
-
-  /// What importing `~/.ssh/config` (or `file`) would bring, in the
-  /// file's order. An empty list: no file, or no hosts in it.
-  Future<List<ImportPreview>> previewSshConfig({String? file}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardPreviewSshConfig(that: this, file: file);
-
-  Future<BackupPreview> previewVaultBackup({
-    required String path,
-    required String credential,
-    required bool useKit,
-  }) => RustLib.instance.api.crateApiAppOpenWardPreviewVaultBackup(
-    that: this,
-    path: path,
-    credential: credential,
-    useKit: useKit,
-  );
-
-  /// The vaults set aside, the last one first.
-  List<PreviousVaultView> previousVaults() =>
-      RustLib.instance.api.crateApiAppOpenWardPreviousVaults(that: this);
-
-  /// A key's public half, as an `authorized_keys` line.
-  Future<String?> publicKeyLine({required String path}) => RustLib.instance.api
-      .crateApiAppOpenWardPublicKeyLine(that: this, path: path);
-
-  /// What is set aside now; it fails while the vault is locked.
-  Future<List<QuarantineView>> quarantine() =>
-      RustLib.instance.api.crateApiAppOpenWardQuarantine(that: this);
-
-  String? readLocalDocument({required LocalDocument kind}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardReadLocalDocument(that: this, kind: kind);
-
-  /// From now on, reads a host's `/etc/os-release` after connecting, and
-  /// now over its connection if one is up. False when there is none: it
-  /// is read on the next one.
-  Future<bool> readOsRelease({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardReadOsRelease(that: this, id: id);
-
-  /// Reads a file or folder of another program, recognizing whose it
-  /// is. Termius's data only if the user has said so: if not, it fails
-  /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
-  /// Then Termius's key comes from the keychain, which only on macOS asks
-  /// them too: Windows and an open Linux keyring just give it.
-  Future<ProgramRead> readProgram({
-    required String path,
-    required bool termiusConfirmed,
-  }) => RustLib.instance.api.crateApiAppOpenWardReadProgram(
-    that: this,
-    path: path,
-    termiusConfirmed: termiusConfirmed,
-  );
-
-  /// As [`Self::read_program`], with Termius's key given (tests). A
-  /// release build does not take it (see `for_tests`), nor reads
-  /// Termius's data this way: the keychain is only asked by who asks for
-  /// it.
-  Future<ProgramRead> readProgramWithKey({
-    required String path,
-    required List<int> termiusKey,
-    required bool termiusConfirmed,
-  }) => RustLib.instance.api.crateApiAppOpenWardReadProgramWithKey(
-    that: this,
-    path: path,
-    termiusKey: termiusKey,
-    termiusConfirmed: termiusConfirmed,
-  );
-
-  Future<void> recoverVault({required String kit}) => RustLib.instance.api
-      .crateApiAppOpenWardRecoverVault(that: this, kit: kit);
-
-  /// Which kit opens the vault now, as its sheet says it. Not the kit, nor
-  /// anything it can be found out from.
-  String? recoveryFingerprint() =>
-      RustLib.instance.api.crateApiAppOpenWardRecoveryFingerprint(that: this);
-
-  /// Takes it off the list (cancelling it if it was not finished).
-  void removeTransfer({required BigInt id}) => RustLib.instance.api
-      .crateApiAppOpenWardRemoveTransfer(that: this, id: id);
-
-  /// Renames a key and its companions, and the settings that name it.
-  Future<SshKeyResult> renameKey({
-    required String path,
-    required String name,
-  }) => RustLib.instance.api.crateApiAppOpenWardRenameKey(
-    that: this,
-    path: path,
-    name: name,
-  );
-
-  /// Renames it, leaving its tabs as they are.
-  Future<BigInt> renameWorkspace({
-    required String id,
-    required BigInt rev,
-    required String name,
-  }) => RustLib.instance.api.crateApiAppOpenWardRenameWorkspace(
-    that: this,
-    id: id,
-    rev: rev,
-    name: name,
-  );
-
-  Future<void> restoreVaultBackup({
-    required String path,
-    required String credential,
-    required bool useKit,
-    required String expectedDigest,
-    required bool confirmed,
-  }) => RustLib.instance.api.crateApiAppOpenWardRestoreVaultBackup(
-    that: this,
-    path: path,
-    credential: credential,
-    useKit: useKit,
-    expectedDigest: expectedDigest,
-    confirmed: confirmed,
-  );
-
-  Future<void> resumeLegacyVault() =>
-      RustLib.instance.api.crateApiAppOpenWardResumeLegacyVault(that: this);
-
-  /// Reconnects a saved host to its existing tmux session after app exit.
-  Stream<SessionEvent> resumeSsh({
-    required TerminalSession session,
-    required String hostId,
-    required String tmux,
-  }) => RustLib.instance.api.crateApiAppOpenWardResumeSsh(
-    that: this,
-    session: session,
-    hostId: hostId,
-    tmux: tmux,
-  );
-
-  void resumeTransfer({required BigInt id}) => RustLib.instance.api
-      .crateApiAppOpenWardResumeTransfer(that: this, id: id);
-
-  /// Reads it all again. Returns what is still set aside.
-  Future<List<QuarantineView>> retryQuarantine() =>
-      RustLib.instance.api.crateApiAppOpenWardRetryQuarantine(that: this);
-
-  /// Keeps a session for good with a note, or changes its note.
-  Future<void> saveLog({required String id, required String note}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardSaveLog(that: this, id: id, note: note);
-
-  Future<List<SavedCredential>> savedCredentials() =>
-      RustLib.instance.api.crateApiAppOpenWardSavedCredentials(that: this);
-
-  /// Ids of the hosts matching every word, sorted by label.
-  List<String> search({required String query}) =>
-      RustLib.instance.api.crateApiAppOpenWardSearch(that: this, query: query);
-
-  /// Looks for `query` (ignoring case) in what was seen, the newest
-  /// sessions first; each one with matches comes on the stream as it is
-  /// found, and the stream ends with the search.
-  Stream<LogFound> searchLogs({required int number, required String query}) =>
-      RustLib.instance.api.crateApiAppOpenWardSearchLogs(
-        that: this,
-        number: number,
-        query: query,
-      );
-
-  void securityActivity() =>
-      RustLib.instance.api.crateApiAppOpenWardSecurityActivity(that: this);
-
-  SecurityView securityState() =>
-      RustLib.instance.api.crateApiAppOpenWardSecurityState(that: this);
-
-  /// The serial ports there are now, USB ones (cables, adapters) first.
-  Future<List<SerialPortView>> serialPorts() =>
-      RustLib.instance.api.crateApiAppOpenWardSerialPorts(that: this);
-
-  Future<void> setAutoLock({required BigInt seconds}) => RustLib.instance.api
-      .crateApiAppOpenWardSetAutoLock(that: this, seconds: seconds);
-
-  /// Makes a host a favorite (the last one) or not.
-  Future<void> setFavorite({required String id, required bool favorite}) =>
-      RustLib.instance.api.crateApiAppOpenWardSetFavorite(
-        that: this,
-        id: id,
-        favorite: favorite,
-      );
-
-  /// From Ajustes, for what begins from now on. The limits delete, and all
-  /// is kept for the next start, with [`Self::apply_logs_config`].
-  void setLogsConfig({required LogsConfig config}) => RustLib.instance.api
-      .crateApiAppOpenWardSetLogsConfig(that: this, config: config);
-
-  /// Reads `/etc/os-release` after connecting to the hosts that do not
-  /// say otherwise, on this device; from Ajustes, at start and on change.
-  void setReadOsReleaseEverywhere({required bool enabled}) =>
-      RustLib.instance.api.crateApiAppOpenWardSetReadOsReleaseEverywhere(
-        that: this,
-        enabled: enabled,
-      );
-
-  /// Records the session log of the hosts that do not say otherwise, and
-  /// of addresses typed by hand, on this device; from Ajustes, at start
-  /// and on change.
-  void setSessionLogEverywhere({required bool enabled}) => RustLib.instance.api
-      .crateApiAppOpenWardSetSessionLogEverywhere(that: this, enabled: enabled);
-
-  /// Waits until the recordings of what was just closed are whole on disk:
-  /// the app quits then.
-  Future<void> settleLogs() =>
-      RustLib.instance.api.crateApiAppOpenWardSettleLogs(that: this);
-
-  /// A new SFTP browser, not connected yet.
-  SftpBrowser sftp() =>
-      RustLib.instance.api.crateApiAppOpenWardSftp(that: this);
-
-  /// Every snippet, by name.
-  List<SnippetView> snippetsForExecution() =>
-      RustLib.instance.api.crateApiAppOpenWardSnippetsForExecution(that: this);
-
-  /// The next time the app opens, it does so with an empty vault; this one
-  /// is set aside, whole.
-  Future<void> startOver() =>
-      RustLib.instance.api.crateApiAppOpenWardStartOver(that: this);
-
-  bool startsOver() =>
-      RustLib.instance.api.crateApiAppOpenWardStartsOver(that: this);
-
-  Future<SshKeyResult> storeKeyFile({
-    required String path,
-    required bool removeSource,
-    String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardStoreKeyFile(
-    that: this,
-    path: path,
-    removeSource: removeSource,
-    passphrase: passphrase,
-  );
-
-  List<TagCount> tags() =>
-      RustLib.instance.api.crateApiAppOpenWardTags(that: this);
-
-  /// A new terminal tab, connected to nothing yet: pass it to
-  /// [`OpenWard::connect`] or [`OpenWard::open_local`].
-  /// `scrollback` lines of history; 0 for the default.
-  TerminalSession terminal({
-    required int cols,
-    required int rows,
-    required int scrollback,
-  }) => RustLib.instance.api.crateApiAppOpenWardTerminal(
-    that: this,
-    cols: cols,
-    rows: rows,
-    scrollback: scrollback,
-  );
-
-  /// Queues a copy of `sources` over `browser`'s connection, as one
-  /// transfer; returns its id, which is that of another if that one copies
-  /// them already. It goes on if the browser closes. 0 if there are none, or
-  /// the vault is locked. Fails if the browser is not on `server`
-  /// ([`SftpBrowser::server`]).
-  BigInt transfer({
-    required SftpBrowser browser,
-    required String server,
-    required TransferDirection direction,
-    required List<TransferSource> sources,
-    required String destDir,
-    required bool interactive,
-  }) => RustLib.instance.api.crateApiAppOpenWardTransfer(
-    that: this,
-    browser: browser,
-    server: server,
-    direction: direction,
-    sources: sources,
-    destDir: destDir,
-    interactive: interactive,
-  );
-
-  /// What changed of the transfers since `revision`, which an earlier
-  /// answer gave; all of them, since 0. `None` while the vault is locked:
-  /// they go on, and this is not an empty queue.
-  TransferChanges? transfersSince({required BigInt revision}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardTransfersSince(that: this, revision: revision);
-
-  /// Trusts a key the user checked, replacing the old one of its type
-  /// (after a changed host key).
-  Future<void> trustHostKey({
-    required String host,
-    required int port,
-    required String key,
-    List<String>? previousKeys,
-  }) => RustLib.instance.api.crateApiAppOpenWardTrustHostKey(
-    that: this,
-    host: host,
-    port: port,
-    key: key,
-    previousKeys: previousKeys,
-  );
-
-  List<TunnelView> tunnels() =>
-      RustLib.instance.api.crateApiAppOpenWardTunnels(that: this);
-
-  Future<void> unlockDeviceVault() =>
-      RustLib.instance.api.crateApiAppOpenWardUnlockDeviceVault(that: this);
-
-  Future<void> unlockNative() =>
-      RustLib.instance.api.crateApiAppOpenWardUnlockNative(that: this);
-
-  Future<void> unlockVault({required String password}) => RustLib.instance.api
-      .crateApiAppOpenWardUnlockVault(that: this, password: password);
-
-  /// Items this version cannot read, written by a newer one: they stay
-  /// in the vault as they are, but the app does not show them.
-  int unreadableItems() =>
-      RustLib.instance.api.crateApiAppOpenWardUnreadableItems(that: this);
-
-  /// Lets the limits delete it again.
-  Future<void> unsaveLog({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardUnsaveLog(that: this, id: id);
-
-  Future<BigInt> updateGroup({
-    required String id,
-    required BigInt rev,
-    required GroupSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateGroup(
-    that: this,
-    id: id,
-    rev: rev,
-    spec: spec,
-  );
-
-  /// Returns the new revision. Fails if the host changed since `rev`.
-  /// Saves `spec` over host `id` as read at `rev`. If it changed
-  /// meanwhile (connecting learned its system, another window) and
-  /// `base` is the spec as it was read, what this one changed goes over
-  /// what is there now: only a field both changed is a conflict.
-  Future<BigInt> updateHost({
-    required String id,
-    required BigInt rev,
-    required HostSpec spec,
-    HostSpec? base,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateHost(
-    that: this,
-    id: id,
-    rev: rev,
-    spec: spec,
-    base: base,
-  );
-
-  /// Returns the new revision. Fails if it changed since `rev`.
-  Future<BigInt> updateIdentity({
-    required String id,
-    required BigInt rev,
-    required IdentitySpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateIdentity(
-    that: this,
-    id: id,
-    rev: rev,
-    spec: spec,
-  );
-
-  /// Returns the new revision. Fails if it changed since `rev`.
-  Future<BigInt> updateSnippet({
-    required String id,
-    required BigInt rev,
-    required SnippetSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateSnippet(
-    that: this,
-    id: id,
-    rev: rev,
-    spec: spec,
-  );
-
-  /// Returns the new revision. An open tunnel whose forward changed
-  /// closes, to open again as it is now; a new name or "open on connect"
-  /// leaves it open.
-  Future<BigInt> updateTunnel({
-    required String id,
-    required BigInt rev,
-    required TunnelSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateTunnel(
-    that: this,
-    id: id,
-    rev: rev,
-    spec: spec,
-  );
-
-  /// Returns the new revision. Fails if it changed since `rev`.
-  Future<BigInt> updateWorkspace({
-    required String id,
-    required BigInt rev,
-    required WorkspaceSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateWorkspace(
-    that: this,
-    id: id,
-    rev: rev,
-    spec: spec,
-  );
-
-  /// Makes exactly `choosers` (hosts and groups) choose `identity_id`;
-  /// those that chose it and are left out go back to inheriting one.
-  /// Returns how many changed.
-  Future<int> useIdentity({
-    required String identityId,
-    required List<String> choosers,
-  }) => RustLib.instance.api.crateApiAppOpenWardUseIdentity(
-    that: this,
-    identityId: identityId,
-    choosers: choosers,
-  );
-
-  /// What the file says it is, to ask for what opens it.
-  Future<BackupFormat> vaultBackupFormat({required String path}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardVaultBackupFormat(that: this, path: path);
-
-  bool vaultNeedsPassword() =>
-      RustLib.instance.api.crateApiAppOpenWardVaultNeedsPassword(that: this);
-
-  bool vaultOnboardingRequired() => RustLib.instance.api
-      .crateApiAppOpenWardVaultOnboardingRequired(that: this);
-
-  /// Whether a copy can be restored in this vault: it is encrypted, open
-  /// and has nothing in it.
-  bool vaultTakesARestore() =>
-      RustLib.instance.api.crateApiAppOpenWardVaultTakesARestore(that: this);
-
-  /// The id of each session that begins, ends, changes or goes, to read it
-  /// again then; none when any of them may have.
-  Stream<String?> watchLogs() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchLogs(that: this);
-
-  Stream<SecurityView> watchSecurity() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchSecurity(that: this);
-
-  /// Every saved tunnel with its state now, by name.
-  /// An event each time a tunnel opens, closes or fails, or its
-  /// connections change: ask [`OpenWard::tunnels`] then.
-  Stream<bool> watchTunnels() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchTunnels(that: this);
-
-  /// An event each time the vault changes, whoever changed it: read
-  /// hosts, tunnels, identities, snippets and workspaces again then.
-  Stream<bool> watchVault() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchVault(that: this);
-
-  /// Every workspace, by name.
-  List<WorkspaceView> workspaces() =>
-      RustLib.instance.api.crateApiAppOpenWardWorkspaces(that: this);
-
-  /// Returns with it on its way to the disk, sealed if the vault is
-  /// encrypted; [`flush_local_document`](Self::flush_local_document) waits
-  /// for it to be there.
-  void writeLocalDocument({
-    required LocalDocument kind,
-    required String json,
-  }) => RustLib.instance.api.crateApiAppOpenWardWriteLocalDocument(
-    that: this,
-    kind: kind,
-    json: json,
-  );
 }
 
 @sealed
@@ -25009,7 +23623,7 @@ class TerminalSessionImpl extends RustOpaque implements TerminalSession {
 
   /// Closes for good, and ends the tmux session on the server. Whether it
   /// is known to be gone: false without a connection, and
-  /// [`super::app::OpenWard::end_ssh_sessions`] can end it over the next.
+  /// [`super::app::Vaelik::end_ssh_sessions`] can end it over the next.
   Future<bool> endPersistentSsh() => RustLib.instance.api
       .crateApiSessionTerminalSessionEndPersistentSsh(that: this);
 
@@ -25059,7 +23673,7 @@ class TerminalSessionImpl extends RustOpaque implements TerminalSession {
   LogStateView? logState() =>
       RustLib.instance.api.crateApiSessionTerminalSessionLogState(that: this);
 
-  /// A line of OpenWard's own on the screen (escape sequences allowed),
+  /// A line of Vaelik's own on the screen (escape sequences allowed),
   /// never sent to the program: where a new shell starts after a cut.
   void note({required String text}) => RustLib.instance.api
       .crateApiSessionTerminalSessionNote(that: this, text: text);
@@ -25232,5 +23846,1211 @@ class TerminalSessionImpl extends RustOpaque implements TerminalSession {
     x: x,
     y: y,
     mods: mods,
+  );
+}
+
+@sealed
+class VaelikImpl extends RustOpaque implements Vaelik {
+  // Not to be used by end users
+  VaelikImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  VaelikImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_Vaelik,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_Vaelik,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_VaelikPtr,
+  );
+
+  /// Answers a prompt; false if nothing waits for it any more.
+  bool answer({required BigInt promptId, required PromptAnswer answer}) =>
+      RustLib.instance.api.crateApiAppVaelikAnswer(
+        that: this,
+        promptId: promptId,
+        answer: answer,
+      );
+
+  /// Consent applies only after a password/passphrase is verified by Rust.
+  bool answerRemember({
+    required BigInt promptId,
+    required PromptAnswer answer,
+  }) => RustLib.instance.api.crateApiAppVaelikAnswerRemember(
+    that: this,
+    promptId: promptId,
+    answer: answer,
+  );
+
+  /// Off the interface: it may delete thousands of files. If the vault
+  /// locks meanwhile it is done all the same, as it was asked before.
+  Future<void> applyLogsConfig() =>
+      RustLib.instance.api.crateApiAppVaelikApplyLogsConfig(that: this);
+
+  /// The number for the next [`Self::search_logs`]. Whatever search was
+  /// going on stops here: Dart leaving its stream does not reach it until
+  /// it finds something.
+  int beginLogSearch() =>
+      RustLib.instance.api.crateApiAppVaelikBeginLogSearch(that: this);
+
+  Future<void> cancelStartOver() =>
+      RustLib.instance.api.crateApiAppVaelikCancelStartOver(that: this);
+
+  /// Stops it for good, deleting the file it was writing.
+  void cancelTransfer({required BigInt id}) =>
+      RustLib.instance.api.crateApiAppVaelikCancelTransfer(that: this, id: id);
+
+  Future<void> cancelVaultSetup() =>
+      RustLib.instance.api.crateApiAppVaelikCancelVaultSetup(that: this);
+
+  /// Puts a key behind `new` (none if empty), opened with `old`; None if
+  /// it went.
+  Future<SshKeyFailure?> changeKeyPassphrase({
+    required String path,
+    String? old,
+    String? new_,
+  }) => RustLib.instance.api.crateApiAppVaelikChangeKeyPassphrase(
+    that: this,
+    path: path,
+    old: old,
+    new_: new_,
+  );
+
+  Future<void> changeVaultPassword({
+    required String authorization,
+    required bool useKit,
+    required String password,
+  }) => RustLib.instance.api.crateApiAppVaelikChangeVaultPassword(
+    that: this,
+    authorization: authorization,
+    useKit: useKit,
+    password: password,
+  );
+
+  /// The character sets a host can be set to, UTF-8 first, as the
+  /// settings name them.
+  List<String> charsets() =>
+      RustLib.instance.api.crateApiAppVaelikCharsets(that: this);
+
+  /// Those that failed, but for the ones that say which file they left
+  /// half written on the server.
+  void clearFailedTransfers() =>
+      RustLib.instance.api.crateApiAppVaelikClearFailedTransfers(that: this);
+
+  void clearFinishedTransfers() =>
+      RustLib.instance.api.crateApiAppVaelikClearFinishedTransfers(that: this);
+
+  /// Closes it (and forgets an error it had).
+  void closeTunnel({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikCloseTunnel(that: this, id: id);
+
+  Future<void> completeVaultSetup({
+    required String group3,
+    required String group12,
+  }) => RustLib.instance.api.crateApiAppVaelikCompleteVaultSetup(
+    that: this,
+    group3: group3,
+    group12: group12,
+  );
+
+  /// Connects `session` to a saved host; again on the same session, it
+  /// reconnects and keeps the screen. In Dart this returns the stream of
+  /// the connection's events: progress, questions and the outcome.
+  Stream<SessionEvent> connect({
+    required TerminalSession session,
+    required String hostId,
+  }) => RustLib.instance.api.crateApiAppVaelikConnect(
+    that: this,
+    session: session,
+    hostId: hostId,
+  );
+
+  /// As [`Vaelik::connect`], to an address that is not saved, with the
+  /// default settings: by SSH or Telnet.
+  Stream<SessionEvent> connectAddress({
+    required TerminalSession session,
+    required String address,
+    String? user,
+    int? port,
+    required ProtocolKind protocol,
+  }) => RustLib.instance.api.crateApiAppVaelikConnectAddress(
+    that: this,
+    session: session,
+    address: address,
+    user: user,
+    port: port,
+    protocol: protocol,
+  );
+
+  /// As [`Vaelik::connect`], over the connection to the host that is
+  /// up already, if one is: no logging in again.
+  Stream<SessionEvent> connectReusing({
+    required TerminalSession session,
+    required String hostId,
+  }) => RustLib.instance.api.crateApiAppVaelikConnectReusing(
+    that: this,
+    session: session,
+    hostId: hostId,
+  );
+
+  /// Connects a browser to a saved host, over a terminal's connection to
+  /// it when one is up. The stream is the connection's events, as for
+  /// terminals; `connected` means it can browse.
+  Stream<SessionEvent> connectSftp({
+    required SftpBrowser browser,
+    required String hostId,
+  }) => RustLib.instance.api.crateApiAppVaelikConnectSftp(
+    that: this,
+    browser: browser,
+    hostId: hostId,
+  );
+
+  /// As [`Vaelik::connect_sftp`], to an address that is not saved.
+  Stream<SessionEvent> connectSftpAddress({
+    required SftpBrowser browser,
+    required String address,
+    String? user,
+    int? port,
+  }) => RustLib.instance.api.crateApiAppVaelikConnectSftpAddress(
+    that: this,
+    browser: browser,
+    address: address,
+    user: user,
+    port: port,
+  );
+
+  Future<void> continueWithoutEncryption() => RustLib.instance.api
+      .crateApiAppVaelikContinueWithoutEncryption(that: this);
+
+  Future<String> createGroup({required GroupSpec spec}) =>
+      RustLib.instance.api.crateApiAppVaelikCreateGroup(that: this, spec: spec);
+
+  Future<String> createHost({required HostSpec spec}) =>
+      RustLib.instance.api.crateApiAppVaelikCreateHost(that: this, spec: spec);
+
+  Future<String> createIdentity({required IdentitySpec spec}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikCreateIdentity(that: this, spec: spec);
+
+  Future<String> createSnippet({required SnippetSpec spec}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikCreateSnippet(that: this, spec: spec);
+
+  Future<String> createTunnel({required TunnelSpec spec}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikCreateTunnel(that: this, spec: spec);
+
+  Future<String> createWorkspace({required WorkspaceSpec spec}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikCreateWorkspace(that: this, spec: spec);
+
+  Future<void> deferVaultSetup({required bool linuxAck}) => RustLib.instance.api
+      .crateApiAppVaelikDeferVaultSetup(that: this, linuxAck: linuxAck);
+
+  /// A host, group or known host. A group's contents move up to its
+  /// parent; a host other hosts jump through cannot go.
+  Future<void> delete({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikDelete(that: this, id: id);
+
+  /// Every session but those going on, saved ones too; how many went.
+  Future<int> deleteAllLogs() =>
+      RustLib.instance.api.crateApiAppVaelikDeleteAllLogs(that: this);
+
+  /// Deletes a key of `~/.ssh` with its `.pub` and certificate, or one
+  /// of the vault with what named it; None if it went.
+  Future<SshKeyFailure?> deleteKey({required String path}) =>
+      RustLib.instance.api.crateApiAppVaelikDeleteKey(that: this, path: path);
+
+  /// That of a session still going on too: it goes on, and nothing more
+  /// of it is recorded. False if it was not there.
+  Future<bool> deleteLog({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikDeleteLog(that: this, id: id);
+
+  /// Deletes one of them for good.
+  Future<void> deletePreviousVault({required String name}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikDeletePreviousVault(that: this, name: name);
+
+  Future<List<String>> detachedLocalSessions() =>
+      RustLib.instance.api.crateApiAppVaelikDetachedLocalSessions(that: this);
+
+  Future<void> disableNative() =>
+      RustLib.instance.api.crateApiAppVaelikDisableNative(that: this);
+
+  /// Deletes for good what `keys` name, unless it opens by now. Returns
+  /// what is still set aside.
+  Future<List<QuarantineView>> discardQuarantine({
+    required List<String> keys,
+  }) => RustLib.instance.api.crateApiAppVaelikDiscardQuarantine(
+    that: this,
+    keys: keys,
+  );
+
+  Future<void> enableNative({required bool linuxAck}) => RustLib.instance.api
+      .crateApiAppVaelikEnableNative(that: this, linuxAck: linuxAck);
+
+  /// Ends on a saved host the tmux sessions `names`, left there by
+  /// terminals closed without a connection, over the one that is up, if
+  /// one is: it opens none and asks nothing. Returns those known to be
+  /// gone.
+  Future<List<String>> endSshSessions({
+    required String hostId,
+    required List<String> names,
+  }) => RustLib.instance.api.crateApiAppVaelikEndSshSessions(
+    that: this,
+    hostId: hostId,
+    names: names,
+  );
+
+  void eraseLocalDocument({required LocalDocument kind}) => RustLib.instance.api
+      .crateApiAppVaelikEraseLocalDocument(that: this, kind: kind);
+
+  /// Writes a copy of a private key in `to`, over what is there only if
+  /// `replace`. False if others can read it: the volume keeps no
+  /// permissions.
+  Future<bool> exportKey({
+    required String path,
+    required String to,
+    required bool replace,
+  }) => RustLib.instance.api.crateApiAppVaelikExportKey(
+    that: this,
+    path: path,
+    to: to,
+    replace: replace,
+  );
+
+  Future<void> exportLog({
+    required String id,
+    required String path,
+    required LogFormat format,
+  }) => RustLib.instance.api.crateApiAppVaelikExportLog(
+    that: this,
+    id: id,
+    path: path,
+    format: format,
+  );
+
+  /// Exports as text what [`Self::log_command_text`] gives, however long.
+  Future<void> exportLogCommand({
+    required String id,
+    required int index,
+    required String path,
+  }) => RustLib.instance.api.crateApiAppVaelikExportLogCommand(
+    that: this,
+    id: id,
+    index: index,
+    path: path,
+  );
+
+  /// The sheet to print, in the interface's language. `date` is today's
+  /// where the user is, as YYYY-MM-DD.
+  Future<void> exportPreparedRecovery({
+    required String path,
+    required bool spanish,
+    required String date,
+  }) => RustLib.instance.api.crateApiAppVaelikExportPreparedRecovery(
+    that: this,
+    path: path,
+    spanish: spanish,
+    date: date,
+  );
+
+  /// Returns how many records are not in the copy: the ones set aside,
+  /// and any other that does not verify.
+  Future<int> exportVaultBackup({
+    required String path,
+    required BackupFormat format,
+    required String password,
+    required bool acknowledgePlaintext,
+  }) => RustLib.instance.api.crateApiAppVaelikExportVaultBackup(
+    that: this,
+    path: path,
+    format: format,
+    password: password,
+    acknowledgePlaintext: acknowledgePlaintext,
+  );
+
+  /// Waits until the document is on disk as it was last written, or erased;
+  /// fails if it could not be. It answers with the vault locked too: it
+  /// says nothing of what the document holds, and quitting asks from the
+  /// lock screen.
+  Future<void> flushLocalDocument({required LocalDocument kind}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikFlushLocalDocument(that: this, kind: kind);
+
+  Future<void> forgetCredential({required String id}) => RustLib.instance.api
+      .crateApiAppVaelikForgetCredential(that: this, id: id);
+
+  /// Forgets a key: Vaelik's, or the line of the file if it still reads
+  /// `text` (a copy of the file goes to `known_hosts.old` first).
+  Future<void> forgetKnownHost({required KnownHostRow row}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikForgetKnownHost(that: this, row: row);
+
+  /// A free port here near `port`, to offer to a tunnel that cannot listen
+  /// on that one at `listen_address`.
+  int? freePortNear({String? listenAddress, required int port}) =>
+      RustLib.instance.api.crateApiAppVaelikFreePortNear(
+        that: this,
+        listenAddress: listenAddress,
+        port: port,
+      );
+
+  /// A device-bound P-256 key. Generation proves an authenticated signature
+  /// before saving public metadata; no vault lease is held over Touch ID.
+  Future<SshKeyResult> generateEnclaveKey({
+    required String name,
+    required String comment,
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateEnclaveKey(
+    that: this,
+    name: name,
+    comment: comment,
+  );
+
+  /// Makes `~/.ssh/<name>` and its `.pub`. RSA takes a few seconds.
+  Future<SshKeyResult> generateKey({
+    required String name,
+    required SshKeyType kind,
+    required String comment,
+    String? passphrase,
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateKey(
+    that: this,
+    name: name,
+    kind: kind,
+    comment: comment,
+    passphrase: passphrase,
+  );
+
+  /// Makes `~/.ssh/<name>` on the security key plugged in: it waits
+  /// for the touch. `verify`: its PIN at every use (`verify-required`).
+  Future<SshKeyResult> generateSecurityKey({
+    required String name,
+    required SecurityKeyType kind,
+    required String comment,
+    String? pin,
+    required bool verify,
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateSecurityKey(
+    that: this,
+    name: name,
+    kind: kind,
+    comment: comment,
+    pin: pin,
+    verify: verify,
+  );
+
+  Future<SshKeyResult> generateVaultKey({
+    required String name,
+    required SshKeyType kind,
+    required String comment,
+    String? passphrase,
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateVaultKey(
+    that: this,
+    name: name,
+    kind: kind,
+    comment: comment,
+    passphrase: passphrase,
+  );
+
+  GroupDetail group({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikGroup(that: this, id: id);
+
+  List<GroupView> groups() =>
+      RustLib.instance.api.crateApiAppVaelikGroups(that: this);
+
+  HostDetail host({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikHost(that: this, id: id);
+
+  List<HostView> hosts() =>
+      RustLib.instance.api.crateApiAppVaelikHosts(that: this);
+
+  /// Every identity, by name.
+  Future<List<IdentityView>> identities() =>
+      RustLib.instance.api.crateApiAppVaelikIdentities(that: this);
+
+  Future<IdentityView> identity({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikIdentity(that: this, id: id);
+
+  /// Groups (by name) and hosts (by label) for the "use on…" dialog, as
+  /// they would be if exactly `choosers` chose `identity_id`.
+  List<IdentityUseRow> identityUse({
+    required String identityId,
+    required List<String> choosers,
+  }) => RustLib.instance.api.crateApiAppVaelikIdentityUse(
+    that: this,
+    identityId: identityId,
+    choosers: choosers,
+  );
+
+  /// Saves a private key given as text as `~/.ssh/<name>`.
+  Future<SshKeyResult> importKey({
+    required String name,
+    required String text,
+  }) => RustLib.instance.api.crateApiAppVaelikImportKey(
+    that: this,
+    name: name,
+    text: text,
+  );
+
+  Future<ProgramReport> importProgramSelection({
+    required ProgramData data,
+    required ProgramChoice choice,
+  }) => RustLib.instance.api.crateApiAppVaelikImportProgramSelection(
+    that: this,
+    data: data,
+    choice: choice,
+  );
+
+  /// Imports `~/.ssh/config` (or `file`); with `only`, just those aliases
+  /// and the hosts they jump through. Aliases imported before stay as
+  /// they are.
+  Future<ImportReport> importSshConfig({String? file, List<String>? only}) =>
+      RustLib.instance.api.crateApiAppVaelikImportSshConfig(
+        that: this,
+        file: file,
+        only: only,
+      );
+
+  Future<SshKeyResult> importVaultKey({
+    required String name,
+    required String text,
+    String? passphrase,
+  }) => RustLib.instance.api.crateApiAppVaelikImportVaultKey(
+    that: this,
+    name: name,
+    text: text,
+    passphrase: passphrase,
+  );
+
+  Future<SshKeyResult> importVaultKeyFile({
+    required String name,
+    required String path,
+    String? passphrase,
+  }) => RustLib.instance.api.crateApiAppVaelikImportVaultKeyFile(
+    that: this,
+    name: name,
+    path: path,
+    passphrase: passphrase,
+  );
+
+  /// What a host in `group_id` (none: the top level) gets before its own
+  /// settings, and where each value comes from. For editors, so a new
+  /// host or a host moved to another group shows what it will inherit;
+  /// `identity` is the editor's choice of identity, if it makes one.
+  InheritedView inherited({
+    String? groupId,
+    IdentityChoice? identity,
+    required String identityId,
+  }) => RustLib.instance.api.crateApiAppVaelikInherited(
+    that: this,
+    groupId: groupId,
+    identity: identity,
+    identityId: identityId,
+  );
+
+  /// Other programs' data on this computer: Termius, Tabby, PuTTY's
+  /// sessions, SecureCRT's, MobaXterm's. Off the UI thread: it looks in
+  /// their folders, which macOS may ask the user about.
+  Future<List<FoundProgram>> installedPrograms() =>
+      RustLib.instance.api.crateApiAppVaelikInstalledPrograms(that: this);
+
+  /// The local user and computer, as a new key's comment usually says.
+  String keyComment() =>
+      RustLib.instance.api.crateApiAppVaelikKeyComment(that: this);
+
+  /// Where a key's file is, `~` expanded: to export it or show it.
+  String keyFilePath({required String path}) =>
+      RustLib.instance.api.crateApiAppVaelikKeyFilePath(that: this, path: path);
+
+  /// What the key at `path` is on this machine, and which of
+  /// `certificate_files` (or `<key>-cert.pub`) goes with it.
+  Future<KeyView> keyInfo({
+    required String path,
+    required List<String> certificateFiles,
+  }) => RustLib.instance.api.crateApiAppVaelikKeyInfo(
+    that: this,
+    path: path,
+    certificateFiles: certificateFiles,
+  );
+
+  /// The private keys in `~/.ssh`, by name.
+  Future<List<SshKey>> keys() =>
+      RustLib.instance.api.crateApiAppVaelikKeys(that: this);
+
+  /// How many rows [`Vaelik::known_host_rows`] would list with no
+  /// query, without working out their hosts: for a counter.
+  Future<int> knownHostCount() =>
+      RustLib.instance.api.crateApiAppVaelikKnownHostCount(that: this);
+
+  /// Vaelik's trusted keys and then `~/.ssh/known_hosts`', those that
+  /// match `query` (all of them when empty). Off the UI thread: it reads
+  /// the file and works out which hashed names are saved hosts.
+  Future<List<KnownHostRow>> knownHostRows({required String query}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikKnownHostRows(that: this, query: query);
+
+  /// The `known_hosts` file Vaelik reads, as the UI names it.
+  String knownHostsFile() =>
+      RustLib.instance.api.crateApiAppVaelikKnownHostsFile(that: this);
+
+  /// What would keep a tunnel from listening there right now, if anything:
+  /// to say it as it is written.
+  Future<TunnelErrorView?> listenProblem({
+    String? listenAddress,
+    required int port,
+  }) => RustLib.instance.api.crateApiAppVaelikListenProblem(
+    that: this,
+    listenAddress: listenAddress,
+    port: port,
+  );
+
+  /// What ending the app would cut short. Only how many: it answers with
+  /// the vault locked too, when quitting asks from the lock screen.
+  LiveWork liveWork() =>
+      RustLib.instance.api.crateApiAppVaelikLiveWork(that: this);
+
+  /// A local multiplexer is available for new persistent terminals.
+  bool localPersistenceAvailable() => RustLib.instance.api
+      .crateApiAppVaelikLocalPersistenceAvailable(that: this);
+
+  /// Locks if it has gone unused for as long as was chosen, without
+  /// waiting for the next look at it: a phone coming back to the front
+  /// asks before showing anything. Whether it did.
+  Future<bool> lockIfIdle() =>
+      RustLib.instance.api.crateApiAppVaelikLockIfIdle(that: this);
+
+  Future<void> lockVault() =>
+      RustLib.instance.api.crateApiAppVaelikLockVault(that: this);
+
+  LogEntry? log({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikLog(that: this, id: id);
+
+  /// The `index`th command (from 0) of a recording, with what came out
+  /// of it, as text to copy. Null from 8 MiB on: it is to be exported.
+  Future<String?> logCommandText({required String id, required int index}) =>
+      RustLib.instance.api.crateApiAppVaelikLogCommandText(
+        that: this,
+        id: id,
+        index: index,
+      );
+
+  /// The lines around a moment (a search's match): `before` lines that
+  /// began earlier and `after` from it on.
+  Future<List<LogLine>> logLinesAround({
+    required String id,
+    required double at,
+    required int before,
+    required int after,
+  }) => RustLib.instance.api.crateApiAppVaelikLogLinesAround(
+    that: this,
+    id: id,
+    at: at,
+    before: before,
+    after: after,
+  );
+
+  /// The last `lines` lines of a recording and its markers.
+  Future<LogPreview> logPreview({required String id, required int lines}) =>
+      RustLib.instance.api.crateApiAppVaelikLogPreview(
+        that: this,
+        id: id,
+        lines: lines,
+      );
+
+  /// What was seen as plain text, to copy. Null from 8 MiB on: it is to be
+  /// exported.
+  Future<String?> logText({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikLogText(that: this, id: id);
+
+  /// Every session, the newest first.
+  List<LogEntry> logs() =>
+      RustLib.instance.api.crateApiAppVaelikLogs(that: this);
+
+  /// This device's choices: not the vault's, so they are told while it is
+  /// locked too.
+  LogsConfig logsConfig() =>
+      RustLib.instance.api.crateApiAppVaelikLogsConfig(that: this);
+
+  /// The folder the logs are in, to show it.
+  String logsDir() => RustLib.instance.api.crateApiAppVaelikLogsDir(that: this);
+
+  /// The groups, then the hosts, that set the session log themselves
+  /// (by name): what Ajustes lists beside «on every host».
+  List<LogSetIn> logsSetIn() =>
+      RustLib.instance.api.crateApiAppVaelikLogsSetIn(that: this);
+
+  /// What they take; nothing while the vault is locked.
+  LogsUsage logsUsage() =>
+      RustLib.instance.api.crateApiAppVaelikLogsUsage(that: this);
+
+  /// What going by the limits of `config` would delete, to ask first:
+  /// nothing if the ones of now would delete it anyway.
+  LogsDoomed logsWouldDelete({required LogsConfig config}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikLogsWouldDelete(that: this, config: config);
+
+  NativeProtection nativeProtection() =>
+      RustLib.instance.api.crateApiAppVaelikNativeProtection(that: this);
+
+  /// Runs the user's shell on this machine in `session`. In Dart this
+  /// returns the stream of its events (the end, with its exit code).
+  Stream<SessionEvent> openLocal({required TerminalSession session}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikOpenLocal(that: this, session: session);
+
+  /// A player for a recording, at its start.
+  Future<LogPlayer> openLog({required String id, required int scrollback}) =>
+      RustLib.instance.api.crateApiAppVaelikOpenLog(
+        that: this,
+        id: id,
+        scrollback: scrollback,
+      );
+
+  Stream<SessionEvent> openPersistentLocal({
+    required TerminalSession session,
+    String? resume,
+    required int scrollback,
+  }) => RustLib.instance.api.crateApiAppVaelikOpenPersistentLocal(
+    that: this,
+    session: session,
+    resume: resume,
+    scrollback: scrollback,
+  );
+
+  /// Opens the serial port at `path` in `session`. In Dart this returns
+  /// the stream of its events, as for a host: connected, or closed with
+  /// why.
+  Stream<SessionEvent> openSerial({
+    required TerminalSession session,
+    required String path,
+    required SerialLineSpec line,
+  }) => RustLib.instance.api.crateApiAppVaelikOpenSerial(
+    that: this,
+    session: session,
+    path: path,
+    line: line,
+  );
+
+  /// Opens a tunnel, connecting to its host if needed. The stream is that
+  /// connection's events (questions, and `connected` once it listens). If
+  /// it is cut later it opens again by itself, without a word here.
+  Stream<SessionEvent> openTunnel({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikOpenTunnel(that: this, id: id);
+
+  /// Puts the favorites in this order; the ones left out keep theirs,
+  /// after these.
+  Future<void> orderFavorites({required List<String> ids}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikOrderFavorites(that: this, ids: ids);
+
+  /// Of a master password being typed.
+  Future<PasswordStrength> passwordStrength({required String password}) =>
+      RustLib.instance.api.crateApiAppVaelikPasswordStrength(
+        that: this,
+        password: password,
+      );
+
+  void pauseTransfer({required BigInt id}) =>
+      RustLib.instance.api.crateApiAppVaelikPauseTransfer(that: this, id: id);
+
+  void pauseTransfers() =>
+      RustLib.instance.api.crateApiAppVaelikPauseTransfers(that: this);
+
+  Future<String> prepareRecoveryKit({required String password}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikPrepareRecoveryKit(that: this, password: password);
+
+  Future<String> prepareVault({required String password}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikPrepareVault(that: this, password: password);
+
+  /// The displayed QR is an intentional recovery-secret presentation, like
+  /// the kit text. Derived keys and account/device secrets never cross FFI.
+  Future<Uint8List> preparedRecoveryQr() =>
+      RustLib.instance.api.crateApiAppVaelikPreparedRecoveryQr(that: this);
+
+  /// What importing it would bring, and what is there already. Off the
+  /// UI thread: an inventory may have thousands of hosts, and each is
+  /// looked for in the vault.
+  Future<ProgramPreview> previewProgram({required ProgramData data}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikPreviewProgram(that: this, data: data);
+
+  /// What importing `~/.ssh/config` (or `file`) would bring, in the
+  /// file's order. An empty list: no file, or no hosts in it.
+  Future<List<ImportPreview>> previewSshConfig({String? file}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikPreviewSshConfig(that: this, file: file);
+
+  Future<BackupPreview> previewVaultBackup({
+    required String path,
+    required String credential,
+    required bool useKit,
+  }) => RustLib.instance.api.crateApiAppVaelikPreviewVaultBackup(
+    that: this,
+    path: path,
+    credential: credential,
+    useKit: useKit,
+  );
+
+  /// The vaults set aside, the last one first.
+  List<PreviousVaultView> previousVaults() =>
+      RustLib.instance.api.crateApiAppVaelikPreviousVaults(that: this);
+
+  /// A key's public half, as an `authorized_keys` line.
+  Future<String?> publicKeyLine({required String path}) => RustLib.instance.api
+      .crateApiAppVaelikPublicKeyLine(that: this, path: path);
+
+  /// What is set aside now; it fails while the vault is locked.
+  Future<List<QuarantineView>> quarantine() =>
+      RustLib.instance.api.crateApiAppVaelikQuarantine(that: this);
+
+  String? readLocalDocument({required LocalDocument kind}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikReadLocalDocument(that: this, kind: kind);
+
+  /// From now on, reads a host's `/etc/os-release` after connecting, and
+  /// now over its connection if one is up. False when there is none: it
+  /// is read on the next one.
+  Future<bool> readOsRelease({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikReadOsRelease(that: this, id: id);
+
+  /// Reads a file or folder of another program, recognizing whose it
+  /// is. Termius's data only if the user has said so: if not, it fails
+  /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
+  /// Then Termius's key comes from the keychain, which only on macOS asks
+  /// them too: Windows and an open Linux keyring just give it.
+  Future<ProgramRead> readProgram({
+    required String path,
+    required bool termiusConfirmed,
+  }) => RustLib.instance.api.crateApiAppVaelikReadProgram(
+    that: this,
+    path: path,
+    termiusConfirmed: termiusConfirmed,
+  );
+
+  /// As [`Self::read_program`], with Termius's key given (tests). A
+  /// release build does not take it (see `for_tests`), nor reads
+  /// Termius's data this way: the keychain is only asked by who asks for
+  /// it.
+  Future<ProgramRead> readProgramWithKey({
+    required String path,
+    required List<int> termiusKey,
+    required bool termiusConfirmed,
+  }) => RustLib.instance.api.crateApiAppVaelikReadProgramWithKey(
+    that: this,
+    path: path,
+    termiusKey: termiusKey,
+    termiusConfirmed: termiusConfirmed,
+  );
+
+  Future<void> recoverVault({required String kit}) =>
+      RustLib.instance.api.crateApiAppVaelikRecoverVault(that: this, kit: kit);
+
+  /// Which kit opens the vault now, as its sheet says it. Not the kit, nor
+  /// anything it can be found out from.
+  String? recoveryFingerprint() =>
+      RustLib.instance.api.crateApiAppVaelikRecoveryFingerprint(that: this);
+
+  /// Takes it off the list (cancelling it if it was not finished).
+  void removeTransfer({required BigInt id}) =>
+      RustLib.instance.api.crateApiAppVaelikRemoveTransfer(that: this, id: id);
+
+  /// Renames a key and its companions, and the settings that name it.
+  Future<SshKeyResult> renameKey({
+    required String path,
+    required String name,
+  }) => RustLib.instance.api.crateApiAppVaelikRenameKey(
+    that: this,
+    path: path,
+    name: name,
+  );
+
+  /// Renames it, leaving its tabs as they are.
+  Future<BigInt> renameWorkspace({
+    required String id,
+    required BigInt rev,
+    required String name,
+  }) => RustLib.instance.api.crateApiAppVaelikRenameWorkspace(
+    that: this,
+    id: id,
+    rev: rev,
+    name: name,
+  );
+
+  Future<void> restoreVaultBackup({
+    required String path,
+    required String credential,
+    required bool useKit,
+    required String expectedDigest,
+    required bool confirmed,
+  }) => RustLib.instance.api.crateApiAppVaelikRestoreVaultBackup(
+    that: this,
+    path: path,
+    credential: credential,
+    useKit: useKit,
+    expectedDigest: expectedDigest,
+    confirmed: confirmed,
+  );
+
+  Future<void> resumeLegacyVault() =>
+      RustLib.instance.api.crateApiAppVaelikResumeLegacyVault(that: this);
+
+  /// Reconnects a saved host to its existing tmux session after app exit.
+  Stream<SessionEvent> resumeSsh({
+    required TerminalSession session,
+    required String hostId,
+    required String tmux,
+  }) => RustLib.instance.api.crateApiAppVaelikResumeSsh(
+    that: this,
+    session: session,
+    hostId: hostId,
+    tmux: tmux,
+  );
+
+  void resumeTransfer({required BigInt id}) =>
+      RustLib.instance.api.crateApiAppVaelikResumeTransfer(that: this, id: id);
+
+  /// Reads it all again. Returns what is still set aside.
+  Future<List<QuarantineView>> retryQuarantine() =>
+      RustLib.instance.api.crateApiAppVaelikRetryQuarantine(that: this);
+
+  /// Keeps a session for good with a note, or changes its note.
+  Future<void> saveLog({required String id, required String note}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikSaveLog(that: this, id: id, note: note);
+
+  Future<List<SavedCredential>> savedCredentials() =>
+      RustLib.instance.api.crateApiAppVaelikSavedCredentials(that: this);
+
+  /// Ids of the hosts matching every word, sorted by label.
+  List<String> search({required String query}) =>
+      RustLib.instance.api.crateApiAppVaelikSearch(that: this, query: query);
+
+  /// Looks for `query` (ignoring case) in what was seen, the newest
+  /// sessions first; each one with matches comes on the stream as it is
+  /// found, and the stream ends with the search.
+  Stream<LogFound> searchLogs({required int number, required String query}) =>
+      RustLib.instance.api.crateApiAppVaelikSearchLogs(
+        that: this,
+        number: number,
+        query: query,
+      );
+
+  void securityActivity() =>
+      RustLib.instance.api.crateApiAppVaelikSecurityActivity(that: this);
+
+  SecurityView securityState() =>
+      RustLib.instance.api.crateApiAppVaelikSecurityState(that: this);
+
+  /// The serial ports there are now, USB ones (cables, adapters) first.
+  Future<List<SerialPortView>> serialPorts() =>
+      RustLib.instance.api.crateApiAppVaelikSerialPorts(that: this);
+
+  Future<void> setAutoLock({required BigInt seconds}) => RustLib.instance.api
+      .crateApiAppVaelikSetAutoLock(that: this, seconds: seconds);
+
+  /// Makes a host a favorite (the last one) or not.
+  Future<void> setFavorite({required String id, required bool favorite}) =>
+      RustLib.instance.api.crateApiAppVaelikSetFavorite(
+        that: this,
+        id: id,
+        favorite: favorite,
+      );
+
+  /// From Ajustes, for what begins from now on. The limits delete, and all
+  /// is kept for the next start, with [`Self::apply_logs_config`].
+  void setLogsConfig({required LogsConfig config}) => RustLib.instance.api
+      .crateApiAppVaelikSetLogsConfig(that: this, config: config);
+
+  /// Reads `/etc/os-release` after connecting to the hosts that do not
+  /// say otherwise, on this device; from Ajustes, at start and on change.
+  void setReadOsReleaseEverywhere({required bool enabled}) =>
+      RustLib.instance.api.crateApiAppVaelikSetReadOsReleaseEverywhere(
+        that: this,
+        enabled: enabled,
+      );
+
+  /// Records the session log of the hosts that do not say otherwise, and
+  /// of addresses typed by hand, on this device; from Ajustes, at start
+  /// and on change.
+  void setSessionLogEverywhere({required bool enabled}) => RustLib.instance.api
+      .crateApiAppVaelikSetSessionLogEverywhere(that: this, enabled: enabled);
+
+  /// Waits until the recordings of what was just closed are whole on disk:
+  /// the app quits then.
+  Future<void> settleLogs() =>
+      RustLib.instance.api.crateApiAppVaelikSettleLogs(that: this);
+
+  /// A new SFTP browser, not connected yet.
+  SftpBrowser sftp() => RustLib.instance.api.crateApiAppVaelikSftp(that: this);
+
+  /// Every snippet, by name.
+  List<SnippetView> snippetsForExecution() =>
+      RustLib.instance.api.crateApiAppVaelikSnippetsForExecution(that: this);
+
+  /// The next time the app opens, it does so with an empty vault; this one
+  /// is set aside, whole.
+  Future<void> startOver() =>
+      RustLib.instance.api.crateApiAppVaelikStartOver(that: this);
+
+  bool startsOver() =>
+      RustLib.instance.api.crateApiAppVaelikStartsOver(that: this);
+
+  Future<SshKeyResult> storeKeyFile({
+    required String path,
+    required bool removeSource,
+    String? passphrase,
+  }) => RustLib.instance.api.crateApiAppVaelikStoreKeyFile(
+    that: this,
+    path: path,
+    removeSource: removeSource,
+    passphrase: passphrase,
+  );
+
+  List<TagCount> tags() =>
+      RustLib.instance.api.crateApiAppVaelikTags(that: this);
+
+  /// A new terminal tab, connected to nothing yet: pass it to
+  /// [`Vaelik::connect`] or [`Vaelik::open_local`].
+  /// `scrollback` lines of history; 0 for the default.
+  TerminalSession terminal({
+    required int cols,
+    required int rows,
+    required int scrollback,
+  }) => RustLib.instance.api.crateApiAppVaelikTerminal(
+    that: this,
+    cols: cols,
+    rows: rows,
+    scrollback: scrollback,
+  );
+
+  /// Queues a copy of `sources` over `browser`'s connection, as one
+  /// transfer; returns its id, which is that of another if that one copies
+  /// them already. It goes on if the browser closes. 0 if there are none, or
+  /// the vault is locked. Fails if the browser is not on `server`
+  /// ([`SftpBrowser::server`]).
+  BigInt transfer({
+    required SftpBrowser browser,
+    required String server,
+    required TransferDirection direction,
+    required List<TransferSource> sources,
+    required String destDir,
+    required bool interactive,
+  }) => RustLib.instance.api.crateApiAppVaelikTransfer(
+    that: this,
+    browser: browser,
+    server: server,
+    direction: direction,
+    sources: sources,
+    destDir: destDir,
+    interactive: interactive,
+  );
+
+  /// What changed of the transfers since `revision`, which an earlier
+  /// answer gave; all of them, since 0. `None` while the vault is locked:
+  /// they go on, and this is not an empty queue.
+  TransferChanges? transfersSince({required BigInt revision}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikTransfersSince(that: this, revision: revision);
+
+  /// Trusts a key the user checked, replacing the old one of its type
+  /// (after a changed host key).
+  Future<void> trustHostKey({
+    required String host,
+    required int port,
+    required String key,
+    List<String>? previousKeys,
+  }) => RustLib.instance.api.crateApiAppVaelikTrustHostKey(
+    that: this,
+    host: host,
+    port: port,
+    key: key,
+    previousKeys: previousKeys,
+  );
+
+  List<TunnelView> tunnels() =>
+      RustLib.instance.api.crateApiAppVaelikTunnels(that: this);
+
+  Future<void> unlockDeviceVault() =>
+      RustLib.instance.api.crateApiAppVaelikUnlockDeviceVault(that: this);
+
+  Future<void> unlockNative() =>
+      RustLib.instance.api.crateApiAppVaelikUnlockNative(that: this);
+
+  Future<void> unlockVault({required String password}) => RustLib.instance.api
+      .crateApiAppVaelikUnlockVault(that: this, password: password);
+
+  /// Items this version cannot read, written by a newer one: they stay
+  /// in the vault as they are, but the app does not show them.
+  int unreadableItems() =>
+      RustLib.instance.api.crateApiAppVaelikUnreadableItems(that: this);
+
+  /// Lets the limits delete it again.
+  Future<void> unsaveLog({required String id}) =>
+      RustLib.instance.api.crateApiAppVaelikUnsaveLog(that: this, id: id);
+
+  Future<BigInt> updateGroup({
+    required String id,
+    required BigInt rev,
+    required GroupSpec spec,
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateGroup(
+    that: this,
+    id: id,
+    rev: rev,
+    spec: spec,
+  );
+
+  /// Returns the new revision. Fails if the host changed since `rev`.
+  /// Saves `spec` over host `id` as read at `rev`. If it changed
+  /// meanwhile (connecting learned its system, another window) and
+  /// `base` is the spec as it was read, what this one changed goes over
+  /// what is there now: only a field both changed is a conflict.
+  Future<BigInt> updateHost({
+    required String id,
+    required BigInt rev,
+    required HostSpec spec,
+    HostSpec? base,
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateHost(
+    that: this,
+    id: id,
+    rev: rev,
+    spec: spec,
+    base: base,
+  );
+
+  /// Returns the new revision. Fails if it changed since `rev`.
+  Future<BigInt> updateIdentity({
+    required String id,
+    required BigInt rev,
+    required IdentitySpec spec,
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateIdentity(
+    that: this,
+    id: id,
+    rev: rev,
+    spec: spec,
+  );
+
+  /// Returns the new revision. Fails if it changed since `rev`.
+  Future<BigInt> updateSnippet({
+    required String id,
+    required BigInt rev,
+    required SnippetSpec spec,
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateSnippet(
+    that: this,
+    id: id,
+    rev: rev,
+    spec: spec,
+  );
+
+  /// Returns the new revision. An open tunnel whose forward changed
+  /// closes, to open again as it is now; a new name or "open on connect"
+  /// leaves it open.
+  Future<BigInt> updateTunnel({
+    required String id,
+    required BigInt rev,
+    required TunnelSpec spec,
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateTunnel(
+    that: this,
+    id: id,
+    rev: rev,
+    spec: spec,
+  );
+
+  /// Returns the new revision. Fails if it changed since `rev`.
+  Future<BigInt> updateWorkspace({
+    required String id,
+    required BigInt rev,
+    required WorkspaceSpec spec,
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateWorkspace(
+    that: this,
+    id: id,
+    rev: rev,
+    spec: spec,
+  );
+
+  /// Makes exactly `choosers` (hosts and groups) choose `identity_id`;
+  /// those that chose it and are left out go back to inheriting one.
+  /// Returns how many changed.
+  Future<int> useIdentity({
+    required String identityId,
+    required List<String> choosers,
+  }) => RustLib.instance.api.crateApiAppVaelikUseIdentity(
+    that: this,
+    identityId: identityId,
+    choosers: choosers,
+  );
+
+  /// What the file says it is, to ask for what opens it.
+  Future<BackupFormat> vaultBackupFormat({required String path}) => RustLib
+      .instance
+      .api
+      .crateApiAppVaelikVaultBackupFormat(that: this, path: path);
+
+  bool vaultNeedsPassword() =>
+      RustLib.instance.api.crateApiAppVaelikVaultNeedsPassword(that: this);
+
+  bool vaultOnboardingRequired() =>
+      RustLib.instance.api.crateApiAppVaelikVaultOnboardingRequired(that: this);
+
+  /// Whether a copy can be restored in this vault: it is encrypted, open
+  /// and has nothing in it.
+  bool vaultTakesARestore() =>
+      RustLib.instance.api.crateApiAppVaelikVaultTakesARestore(that: this);
+
+  /// The id of each session that begins, ends, changes or goes, to read it
+  /// again then; none when any of them may have.
+  Stream<String?> watchLogs() =>
+      RustLib.instance.api.crateApiAppVaelikWatchLogs(that: this);
+
+  Stream<SecurityView> watchSecurity() =>
+      RustLib.instance.api.crateApiAppVaelikWatchSecurity(that: this);
+
+  /// Every saved tunnel with its state now, by name.
+  /// An event each time a tunnel opens, closes or fails, or its
+  /// connections change: ask [`Vaelik::tunnels`] then.
+  Stream<bool> watchTunnels() =>
+      RustLib.instance.api.crateApiAppVaelikWatchTunnels(that: this);
+
+  /// An event each time the vault changes, whoever changed it: read
+  /// hosts, tunnels, identities, snippets and workspaces again then.
+  Stream<bool> watchVault() =>
+      RustLib.instance.api.crateApiAppVaelikWatchVault(that: this);
+
+  /// Every workspace, by name.
+  List<WorkspaceView> workspaces() =>
+      RustLib.instance.api.crateApiAppVaelikWorkspaces(that: this);
+
+  /// Returns with it on its way to the disk, sealed if the vault is
+  /// encrypted; [`flush_local_document`](Self::flush_local_document) waits
+  /// for it to be there.
+  void writeLocalDocument({
+    required LocalDocument kind,
+    required String json,
+  }) => RustLib.instance.api.crateApiAppVaelikWriteLocalDocument(
+    that: this,
+    kind: kind,
+    json: json,
   );
 }

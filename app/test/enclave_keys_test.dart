@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/keys/key_dialogs.dart';
-import 'package:openward/keys/key_picker.dart';
-import 'package:openward/keys/keys_page.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/keys/key_dialogs.dart';
+import 'package:vaelik/keys/key_picker.dart';
+import 'package:vaelik/keys/keys_page.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -27,7 +27,7 @@ const key = SshKey(
   damaged: false,
 );
 
-class Core extends FakeOpenWard {
+class Core extends FakeVaelik {
   Core() {
     security = SecurityView(
       onboardingRequired: false,
@@ -65,7 +65,7 @@ class Core extends FakeOpenWard {
 
 Widget harness(Core core, {bool mac = true, bool page = false}) =>
     ProviderScope(
-      overrides: [openWardProvider.overrideWithValue(core)],
+      overrides: [vaelikProvider.overrideWithValue(core)],
       child: MaterialApp(
         theme: materialTheme(
           OwThemes.grafito,
@@ -183,7 +183,7 @@ void main() {
       String? selected;
       await t.pumpWidget(
         ProviderScope(
-          overrides: [openWardProvider.overrideWithValue(core)],
+          overrides: [vaelikProvider.overrideWithValue(core)],
           child: MaterialApp(
             theme: materialTheme(OwThemes.grafito),
             localizationsDelegates: const [

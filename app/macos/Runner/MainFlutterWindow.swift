@@ -25,7 +25,7 @@ class MainFlutterWindow: NSWindow {
     self.setContentSize(NSSize(width: 1280, height: 800))
     self.contentMinSize = NSSize(width: 760, height: 480)
     self.center()
-    self.setFrameAutosaveName("OpenWard")
+    self.setFrameAutosaveName("Vaelik")
 
     // The app draws its own top bar: the content goes under a transparent
     // title bar, which keeps only the window buttons. Dragging and
@@ -39,7 +39,7 @@ class MainFlutterWindow: NSWindow {
     self.isMovable = false
 
     let channel = FlutterMethodChannel(
-      name: "openward/window",
+      name: "vaelik/window",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { return result(nil) }
@@ -57,7 +57,7 @@ class MainFlutterWindow: NSWindow {
       }
     }
     self.channel = channel
-    let security = FlutterMethodChannel(name: "openward/security", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    let security = FlutterMethodChannel(name: "vaelik/security", binaryMessenger: flutterViewController.engine.binaryMessenger)
     security.setMethodCallHandler { [weak self] call, result in
       guard let self else { return result(nil) }
       switch call.method {

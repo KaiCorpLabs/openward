@@ -37,7 +37,7 @@ class QuarantineNotifier extends Notifier<List<QuarantineView>> {
 
   Future<void> _load() async {
     try {
-      final found = await ref.read(openWardProvider).quarantine();
+      final found = await ref.read(vaelikProvider).quarantine();
       if (_visible) state = found;
     } on Object {
       // Locked again meanwhile: the next unlock reads it.
@@ -53,13 +53,13 @@ class QuarantineNotifier extends Notifier<List<QuarantineView>> {
   );
 
   Future<void> _change(
-    Future<List<QuarantineView>> Function(OpenWard app) change,
+    Future<List<QuarantineView>> Function(Vaelik app) change,
   ) async {
     // A document that opens again is read before anything writes on it.
     final history = ref.read(historyProvider.notifier)..hold();
     final recent = ref.read(recentProvider.notifier)..hold();
     try {
-      final left = await change(ref.read(openWardProvider));
+      final left = await change(ref.read(vaelikProvider));
       if (_visible) state = left;
     } catch (_) {
       // Part of it may be done.
@@ -256,7 +256,7 @@ class _QuarantineDialogState extends ConsumerState<QuarantineDialog> {
     unawaited(
       revealFolder(
         onlyLogs
-            ? ref.read(openWardProvider).logsDir()
+            ? ref.read(vaelikProvider).logsDir()
             : ref.read(settingsFileProvider).parent.path,
       ),
     );

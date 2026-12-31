@@ -3,16 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/snippets/run_on_hosts.dart';
-import 'package:openward/snippets/snippets.dart';
-import 'package:openward/src/rust/api/snippets.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/snippets/run_on_hosts.dart';
+import 'package:vaelik/snippets/snippets.dart';
+import 'package:vaelik/src/rust/api/snippets.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -102,7 +102,7 @@ void main() {
   testWidgets(
     'imported command is complete and inert until exact text is approved',
     (tester) async {
-      final app = FakeOpenWard();
+      final app = FakeVaelik();
       final container = fakeContainer(app);
       container.read(tabsProvider.notifier).openLocal();
       final context = await window(tester, container);
@@ -126,7 +126,7 @@ void main() {
   testWidgets('cancelling imported commands and builtins sends nothing', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final container = fakeContainer(app);
     container.read(tabsProvider.notifier).openLocal();
     final context = await window(tester, container);
@@ -151,7 +151,7 @@ void main() {
   testWidgets(
     'asked values send the displayed snapshot and preserve type-only',
     (tester) async {
-      final app = FakeOpenWard();
+      final app = FakeVaelik();
       final container = fakeContainer(app);
       container.read(tabsProvider.notifier).openLocal();
       final context = await window(tester, container);
@@ -175,7 +175,7 @@ void main() {
   testWidgets(
     'multiple hosts are not opened before review and use approved snapshots',
     (tester) async {
-      final app = FakeOpenWard()..hostList = [_host('a'), _host('b')];
+      final app = FakeVaelik()..hostList = [_host('a'), _host('b')];
       final container = fakeContainer(app);
       final context = await window(tester, container);
       renderer.output = 'echo selected-host; second-command';
@@ -208,7 +208,7 @@ void main() {
   testWidgets('a snippet on several hosts leaves out those over Telnet', (
     tester,
   ) async {
-    final app = FakeOpenWard()
+    final app = FakeVaelik()
       ..hostList = [_host('a'), _host('sw', protocol: ProtocolKind.telnet)];
     final container = fakeContainer(app);
     final context = await window(tester, container);
@@ -241,7 +241,7 @@ void main() {
   testWidgets('there is room for the hosts in a small window with large text', (
     tester,
   ) async {
-    final app = FakeOpenWard()
+    final app = FakeVaelik()
       ..hostList = [_host('a'), _host('sw', protocol: ProtocolKind.telnet)];
     final container = fakeContainer(app);
     final context = await window(
@@ -274,7 +274,7 @@ void main() {
   });
 
   test('a Telnet host starts without its snippet', () async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final c = TerminalController(app: app, label: 'sw', hostId: 'sw');
     addTearDown(c.dispose);
     renderer.output = 'show version';
@@ -298,7 +298,7 @@ void main() {
   test(
     'startup needs review for imported commands and substituted metadata',
     () async {
-      final app = FakeOpenWard();
+      final app = FakeVaelik();
       final c = TerminalController(app: app, label: 'a', hostId: 'a');
       addTearDown(c.dispose);
       final library = Library(hosts: [_host('a')], groups: []);

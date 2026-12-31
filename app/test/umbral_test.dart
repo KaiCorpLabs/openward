@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/ui/umbral.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/umbral.dart';
 
 void main() {
   test("the mark's paths are the brand's silhouette", () {
@@ -47,7 +47,7 @@ void main() {
       OwThemes.monitor.colors.accent,
     );
     expect(tester.getSize(find.byType(UmbralMark)), const Size(40, 40));
-    expect(find.bySemanticsLabel('OpenWard'), findsNothing);
+    expect(find.bySemanticsLabel('Vaelik'), findsNothing);
   });
 
   testWidgets('alone, it says what it is', (tester) async {
@@ -55,10 +55,10 @@ void main() {
       MaterialApp(
         theme: materialTheme(OwThemes.papel),
         home: const Center(
-          child: UmbralMark(size: 48, semanticLabel: 'OpenWard'),
+          child: UmbralMark(size: 48, semanticLabel: 'Vaelik'),
         ),
       ),
     );
-    expect(find.bySemanticsLabel('OpenWard'), findsOneWidget);
+    expect(find.bySemanticsLabel('Vaelik'), findsOneWidget);
   });
 }

@@ -20,15 +20,15 @@ void main() {
   runApp(const Startup(dataDir: _dataDir, open: _open));
 }
 
-/// OPENWARD_DATA: another data directory, to try things without touching
+/// VAELIK_DATA: another data directory, to try things without touching
 /// the real one.
 Future<String> _dataDir() async =>
-    Platform.environment['OPENWARD_DATA'] ??
+    Platform.environment['VAELIK_DATA'] ??
     (await getApplicationSupportDirectory()).path;
 
-Future<OpenWard> _open(String dir) async {
+Future<Vaelik> _open(String dir) async {
   await initRustLib();
-  final app = await OpenWard.open(dataDir: dir);
+  final app = await Vaelik.open(dataDir: dir);
   // The copies of remote files an earlier run left open.
   unawaited(cleanStaleOpenCopies());
   return app;

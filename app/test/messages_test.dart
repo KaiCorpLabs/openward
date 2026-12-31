@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/tabs/messages.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/tabs/messages.dart';
 
 FailureView _failure(
   FailureKind kind, {
@@ -97,7 +97,7 @@ void main() {
         l,
         _failure(FailureKind.badCertificate, cert: CertKind.criticalOptions),
       ),
-      'El certificado de db no es válido: pone condiciones que OpenWard no '
+      'El certificado de db no es válido: pone condiciones que Vaelik no '
       'conoce.',
     );
   });

@@ -13,14 +13,14 @@ bool vaultVisible(SecurityView view) =>
 class SecurityNotifier extends Notifier<SecurityView> {
   @override
   SecurityView build() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final subscription = app.watchSecurity().listen((view) => state = view);
     ref.onDispose(subscription.cancel);
     return app.securityState();
   }
 
   /// As it is right now, without waiting for the core to tell it.
-  void sync() => state = ref.read(openWardProvider).securityState();
+  void sync() => state = ref.read(vaelikProvider).securityState();
 }
 
 final securityProvider = NotifierProvider<SecurityNotifier, SecurityView>(
@@ -31,7 +31,7 @@ final securityProvider = NotifierProvider<SecurityNotifier, SecurityView>(
 /// state).
 final vaultNeedsPasswordProvider = Provider<bool>((ref) {
   ref.watch(securityProvider);
-  return ref.read(openWardProvider).vaultNeedsPassword();
+  return ref.read(vaelikProvider).vaultNeedsPassword();
 });
 
 /// Completes once the vault is open and in view: at once if it is.

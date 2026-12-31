@@ -35,20 +35,20 @@ command -v cargo-about >/dev/null || {
 command -v jq >/dev/null || { echo "jq is missing" >&2; exit 1; }
 
 if [[ "$(uname)" == Darwin ]]; then
-  cache="${OPENWARD_CACHE:-$HOME/Library/Caches/openward}"
+  cache="${VAELIK_CACHE:-$HOME/Library/Caches/vaelik}"
 else
-  cache="${OPENWARD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/openward}"
+  cache="${VAELIK_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/vaelik}"
 fi
 src="$cache/ghostty/src"
 zig_cache="${ZIG_GLOBAL_CACHE_DIR:-$HOME/.cache/zig}/p"
-commit="$(cat "$root/core/crates/openward-ghostty/GHOSTTY_COMMIT")"
+commit="$(cat "$root/core/crates/vaelik-ghostty/GHOSTTY_COMMIT")"
 if $fetch && [[ ! -d "$src" ]]; then
   git init --quiet "$src"
   git -C "$src" fetch --quiet --depth 1 https://github.com/ghostty-org/ghostty.git "$commit"
   git -C "$src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 fi
 [[ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" == "$commit" ]] || {
-  echo "Ghostty's sources are not at $commit: run core/crates/openward-ghostty/build-libghostty.sh" >&2
+  echo "Ghostty's sources are not at $commit: run core/crates/vaelik-ghostty/build-libghostty.sh" >&2
   exit 1
 }
 
@@ -88,11 +88,11 @@ zig_file() {
 # Rust: one entry per license text, with the crates that have it; the
 # workspace's own crates are the app's.
 (cd "$root/core" && cargo about generate --format json --offline --fail \
-  -m crates/openward-ffi/Cargo.toml -o "$tmp/about.json" 2>/dev/null)
+  -m crates/vaelik-ffi/Cargo.toml -o "$tmp/about.json" 2>/dev/null)
 jq '[.licenses
      | group_by(.text)[]
      | {packages: ([.[].used_by[].crate.name]
-                   | map(select(startswith("openward-") | not))
+                   | map(select(startswith("vaelik-") | not))
                    | unique),
         text: .[0].text}
      | select(.packages | length > 0)]
@@ -165,7 +165,7 @@ hidapi="$(cd "$root/core" && cargo metadata --format-version 1 --offline 2>/dev/
   jq -r '.packages[] | select(.name == "hidapi") | .manifest_path')"
 [[ -n "$hidapi" ]] || { echo "hidapi is not among the crates" >&2; exit 1; }
 {
-  echo "HIDAPI can be used under one of three licenses: OpenWard takes the BSD-style one."
+  echo "HIDAPI can be used under one of three licenses: Vaelik takes the BSD-style one."
   echo
   cat "$(dirname "$hidapi")/etc/hidapi/LICENSE-bsd.txt"
 } > "$tmp/hidapi.txt"

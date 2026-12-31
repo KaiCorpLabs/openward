@@ -24,29 +24,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:openward/app.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/rust_init.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/settings/settings_page.dart';
-import 'package:openward/home/recent.dart';
-import 'package:openward/hosts/sidebar.dart';
-import 'package:openward/import/program_preview.dart';
-import 'package:openward/import/termius_consent.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/logs/log_viewer.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/identities.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/snippets.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/api/workspaces.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/window/sidebar_state.dart';
+import 'package:vaelik/app.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/rust_init.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/home/recent.dart';
+import 'package:vaelik/hosts/sidebar.dart';
+import 'package:vaelik/import/program_preview.dart';
+import 'package:vaelik/import/termius_consent.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/logs/log_viewer.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/snippets.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/api/workspaces.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/window/sidebar_state.dart';
 
 import '../test/core_folder.dart';
 
@@ -55,21 +55,21 @@ final _frame = GlobalKey();
 /// The repository, found up from the test app's executable.
 String get _repo {
   var dir = File(Platform.resolvedExecutable).parent;
-  while (!Directory('${dir.path}/core/crates/openward-import').existsSync()) {
+  while (!Directory('${dir.path}/core/crates/vaelik-import').existsSync()) {
     if (dir.parent.path == dir.path) fail('repository not found');
     dir = dir.parent;
   }
   return dir.path;
 }
 
-/// Where screenshots go: `--dart-define=OPENWARD_SHOTS=…` (the CI), or the
+/// Where screenshots go: `--dart-define=VAELIK_SHOTS=…` (the CI), or the
 /// temporary folder. A define, because the test app does not see the
 /// environment of `flutter test`.
 String get _shotsPath {
-  const defined = String.fromEnvironment('OPENWARD_SHOTS');
+  const defined = String.fromEnvironment('VAELIK_SHOTS');
   return defined.isNotEmpty
       ? defined
-      : '${Directory.systemTemp.path}/openward-shots';
+      : '${Directory.systemTemp.path}/vaelik-shots';
 }
 
 /// A screenshot, next to those of the window tests.
@@ -354,12 +354,12 @@ void main() {
 Future<void> _walk(WidgetTester tester, _Look look) async {
   final l = lookupAppLocalizations(Locale(look.language));
   {
-    final dir = await Directory.systemTemp.createTemp('openward-a11y-');
+    final dir = await Directory.systemTemp.createTemp('vaelik-a11y-');
     final ssh = Directory('${dir.path}/ssh')..createSync();
     const key =
         'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILg+ccEU+buKk8f5ORMPyzCAzWM04Omv+MOaI8CvGd7f';
     File('${ssh.path}/known_hosts').writeAsStringSync('10.0.4.21 $key\n');
-    final app = await OpenWard.openWithSshDir(
+    final app = await Vaelik.openWithSshDir(
       dataDir: '${dir.path}/data',
       sshDir: ssh.path,
     );
@@ -441,17 +441,17 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
         key: _frame,
         child: ProviderScope(
           overrides: [
-            openWardProvider.overrideWithValue(app),
+            vaelikProvider.overrideWithValue(app),
             settingsFileProvider.overrideWithValue(settings),
             sshConfigFileProvider.overrideWithValue('${dir.path}/no-config'),
           ],
-          child: const OpenWardApp(),
+          child: const VaelikApp(),
         ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 500));
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(OpenWardApp)),
+      tester.element(find.byType(VaelikApp)),
     );
     final tabs = container.read(tabsProvider.notifier);
 
@@ -659,8 +659,7 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       await audit("import: Termius's warning");
       await close();
       final termius = await app.readProgramWithKey(
-        path:
-            '$_repo/core/crates/openward-import/tests/fixtures/termius/Termius',
+        path: '$_repo/core/crates/vaelik-import/tests/fixtures/termius/Termius',
         termiusKey: List.filled(32, 0x42),
         termiusConfirmed: true,
       );
@@ -879,7 +878,7 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       final report = problems.join('\n');
       // Also in a file, to read the whole list when it fails.
       File(
-        '${Directory.systemTemp.path}/openward-a11y-${_looks.indexOf(look)}.txt',
+        '${Directory.systemTemp.path}/vaelik-a11y-${_looks.indexOf(look)}.txt',
       ).writeAsStringSync(report);
       semantics.dispose();
       expect(problems, isEmpty, reason: report);

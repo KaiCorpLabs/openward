@@ -19,7 +19,7 @@ USAGE:
               goes through a relay that adds that round-trip time)
 
   --fixtures  test material from servers/up.sh (default: $S2_FIXTURES, or
-              the user cache: ~/Library/Caches/openward/s2-fixtures)
+              the user cache: ~/Library/Caches/vaelik/s2-fixtures)
 ";
 
 fn default_fixtures() -> PathBuf {
@@ -28,12 +28,12 @@ fn default_fixtures() -> PathBuf {
     }
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     if cfg!(target_os = "macos") {
-        home.join("Library/Caches/openward/s2-fixtures")
+        home.join("Library/Caches/vaelik/s2-fixtures")
     } else {
         std::env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".cache"))
-            .join("openward/s2-fixtures")
+            .join("vaelik/s2-fixtures")
     }
 }
 

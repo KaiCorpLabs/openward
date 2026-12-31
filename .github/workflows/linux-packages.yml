@@ -47,8 +47,8 @@ jobs:
         run: app/tool/package-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OpenWard-container-Linux-${{ matrix.arch }}
-          path: app/build/OpenWard-*-linux-${{ matrix.arch }}.tar.gz
+          name: Vaelik-container-Linux-${{ matrix.arch }}
+          path: app/build/Vaelik-*-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 14
       # Only a warning: on a tag, a failure here would leave the release

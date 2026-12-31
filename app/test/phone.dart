@@ -4,21 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/errors.dart' show appMessenger, appNavigator;
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/home.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/identities.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/ui/tokens.dart' show OwSize, OwTheme;
-import 'package:openward/welcome/whats_new.dart';
+import 'package:vaelik/core/errors.dart' show appMessenger, appNavigator;
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/home.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/tokens.dart' show OwSize, OwTheme;
+import 'package:vaelik/welcome/whats_new.dart';
 
 import 'fakes.dart';
 
@@ -77,7 +77,7 @@ class PhoneSession extends FakeSession {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-class PhoneCore extends FakeOpenWard {
+class PhoneCore extends FakeVaelik {
   List<TunnelView> tunnelList = [];
 
   @override
@@ -127,7 +127,7 @@ HostView phoneHost(String id, String label) => HostView(
 void initPhone() => RustLib.initMock(api: PhoneApi());
 
 /// The app's state, past the first run and the news. Call it in `setUp`.
-ProviderContainer phoneContainer(FakeOpenWard core) {
+ProviderContainer phoneContainer(FakeVaelik core) {
   final ref = fakeContainer(core);
   ref
       .read(settingsProvider.notifier)

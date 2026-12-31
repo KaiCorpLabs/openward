@@ -90,7 +90,7 @@ class OwMenuBar extends ConsumerWidget {
     void openSettings() => tabs.openPage(PageKind.settings);
     void lockVault() {
       ref.read(historyProvider.notifier).flush();
-      unawaited(ref.read(openWardProvider).lockVault());
+      unawaited(ref.read(vaelikProvider).lockVault());
     }
 
     Future<void> newHost() async {
@@ -108,7 +108,7 @@ class OwMenuBar extends ConsumerWidget {
     return PlatformMenuBar(
       menus: [
         PlatformMenu(
-          label: 'OpenWard',
+          label: 'Vaelik',
           menus: [
             ..._group([_provided(PlatformProvidedMenuItemType.about)]),
             PlatformMenuItemGroup(

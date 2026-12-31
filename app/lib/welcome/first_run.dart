@@ -46,14 +46,14 @@ class _FirstRunState extends ConsumerState<FirstRun> {
     super.initState();
     unawaited(
       ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .installedPrograms()
           .then((f) => mounted ? setState(() => _found = f) : null)
           .catchError((_) {}),
     );
     unawaited(
       ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .previewSshConfig(file: ref.read(sshConfigFileProvider))
           .then((p) => mounted ? setState(() => _previews = p) : null)
           .catchError((_) => mounted ? setState(() => _previews = []) : null),
@@ -72,7 +72,7 @@ class _FirstRunState extends ConsumerState<FirstRun> {
     setState(() => _importing = true);
     try {
       final report = await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .importSshConfig(file: ref.read(sshConfigFileProvider), only: _only);
       if (mounted && reportNeedsLook(report)) {
         await showImportReport(context, report);

@@ -56,7 +56,7 @@ Future<void> importFromProgram(
     await showReadFailure(context, failure!);
     return;
   }
-  final app = container.read(openWardProvider);
+  final app = container.read(vaelikProvider);
   ProgramReport? report;
   var groupName = '';
   // What it read (keys and passphrases too) goes once this is done,
@@ -102,7 +102,7 @@ Future<Map<String, List<String>>> _usersOf(
   ProviderContainer container,
   List<String> saved,
 ) async {
-  if (saved.isEmpty || !vaultOpen(container.read(openWardProvider))) {
+  if (saved.isEmpty || !vaultOpen(container.read(vaelikProvider))) {
     return const {};
   }
   if (container.read(keysProvider.exists)) {
@@ -130,7 +130,7 @@ Future<(ProgramRead, ProgramPreview?)?> _read(
   ProgramKind? program,
 ) async {
   final l = context.l10n;
-  final app = container.read(openWardProvider);
+  final app = container.read(vaelikProvider);
   final key = container.read(termiusKeyProvider);
   final confirmed = program == ProgramKind.termius;
   Future<(ProgramRead, ProgramPreview?)> work() async {

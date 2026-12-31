@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 
-use openward_term::frame::{DecodedFrame, attrs, decode};
-use openward_term::{Color, FrameEncoder, Size, Style};
 use serde_json::{Value, json};
+use vaelik_term::frame::{DecodedFrame, attrs, decode};
+use vaelik_term::{Color, FrameEncoder, Size, Style};
 
 use crate::{Opts, make_engine};
 
@@ -284,7 +284,7 @@ fn tally_json(t: &Tally) -> Value {
            "style_ok": t.style_ok, "styled": t.styled, "skipped_132_columns": t.wide})
 }
 
-fn full_frame(e: &mut dyn openward_term::TermEngine) -> Result<DecodedFrame, String> {
+fn full_frame(e: &mut dyn vaelik_term::TermEngine) -> Result<DecodedFrame, String> {
     let mut enc = FrameEncoder::new();
     e.encode_damage(&mut enc);
     decode(enc.bytes()).map_err(|e| format!("frame: {e:?}"))

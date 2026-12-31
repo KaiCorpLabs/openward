@@ -19,7 +19,7 @@ use serde::Serialize;
 use suites::Kem;
 
 /// What a vault key wrap would carry: a 32-byte key, bound to what it is.
-const INFO: &[u8] = b"openward vault key v1";
+const INFO: &[u8] = b"vaelik vault key v1";
 const AAD: &[u8] = b"vault 0d8e6b1c-7c5e-4d7a-9a51-3f0e2b6c9a10, generation 1";
 const KEY: [u8; 32] = [0x42; 32];
 

@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/tabs/panes.dart';
+import 'package:vaelik/tabs/panes.dart';
 
 void main() {
   test('splits, moves between panes and closes back to one', () {

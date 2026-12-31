@@ -40,7 +40,7 @@ abstract class TerminalSession implements RustOpaqueInterface {
 
   /// Closes for good, and ends the tmux session on the server. Whether it
   /// is known to be gone: false without a connection, and
-  /// [`super::app::OpenWard::end_ssh_sessions`] can end it over the next.
+  /// [`super::app::Vaelik::end_ssh_sessions`] can end it over the next.
   Future<bool> endPersistentSsh();
 
   void endSearch();
@@ -73,7 +73,7 @@ abstract class TerminalSession implements RustOpaqueInterface {
   /// The session log kept now, if any.
   LogStateView? logState();
 
-  /// A line of OpenWard's own on the screen (escape sequences allowed),
+  /// A line of Vaelik's own on the screen (escape sequences allowed),
   /// never sent to the program: where a new shell starts after a cut.
   void note({required String text});
 
@@ -527,17 +527,17 @@ enum HostKeyDoubt {
   /// Some record is damaged.
   damage,
 
-  /// Some record is of a newer version of OpenWard.
+  /// Some record is of a newer version of Vaelik.
   newerVersion,
 }
 
 enum KeyKind { down, repeat, up }
 
 enum KeySourceKind {
-  /// OpenWard's own list: trusting the new key replaces it.
-  openWard,
+  /// Vaelik's own list: trusting the new key replaces it.
+  vaelik,
 
-  /// `~/.ssh/known_hosts`, which OpenWard does not write.
+  /// `~/.ssh/known_hosts`, which Vaelik does not write.
   openSsh,
 }
 
@@ -784,7 +784,7 @@ enum PromptKind {
   securityKeyPin,
 }
 
-/// A question; answer it with `OpenWard.answer(id, …)`.
+/// A question; answer it with `Vaelik.answer(id, …)`.
 class PromptView {
   final BigInt id;
   final PromptKind? kind;
@@ -1253,7 +1253,7 @@ class StageView {
 
 /// Damage since the last poll, and how input should be routed.
 class TermFrame {
-  /// Damage frame v1 (`openward-term`, frame.rs).
+  /// Damage frame v1 (`vaelik-term`, frame.rs).
   final Uint8List frame;
   final bool mouseTracking;
   final bool bracketedPaste;
@@ -1393,7 +1393,7 @@ class TypedLine {
           after == other.after;
 }
 
-/// A key file that OpenWard could not read.
+/// A key file that Vaelik could not read.
 class UnreadKeyView {
   final String path;
 

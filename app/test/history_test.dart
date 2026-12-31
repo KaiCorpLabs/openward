@@ -1,20 +1,20 @@
 import 'dart:io';
 
-import 'package:openward/core/local_documents.dart';
+import 'package:vaelik/core/local_documents.dart';
 
 import 'local_documents_fake.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/address.dart';
-import 'package:openward/core/connection.dart';
-import 'package:openward/core/match.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/history/history.dart';
-import 'package:openward/history/line_tracker.dart';
-import 'package:openward/history/suggest.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/src/rust/api/session.dart';
+import 'package:vaelik/core/address.dart';
+import 'package:vaelik/core/connection.dart';
+import 'package:vaelik/core/match.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/history/history.dart';
+import 'package:vaelik/history/line_tracker.dart';
+import 'package:vaelik/history/suggest.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/src/rust/api/session.dart';
 
 /// A screen of one prompt row: the prompt, what the shell echoed, and
 /// what shows after the cursor.

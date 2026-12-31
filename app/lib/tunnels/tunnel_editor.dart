@@ -101,7 +101,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       TunnelErrorView? problem;
       try {
         problem = await ref
-            .read(openWardProvider)
+            .read(vaelikProvider)
             .listenProblem(listenAddress: _listenAddress, port: port);
       } catch (_) {
         // Not known: opening it says so.
@@ -186,7 +186,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       setState(() => _error = problem);
       return;
     }
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final board = ref.read(tunnelBoardProvider);
     final old = widget.tunnel;
     try {
@@ -219,7 +219,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     final t = widget.tunnel;
     if (t == null) return;
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final board = ref.read(tunnelBoardProvider);
     final messenger = ScaffoldMessenger.of(context);
     try {

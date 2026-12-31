@@ -17,12 +17,12 @@ if [[ -z "$runtime" ]]; then
 fi
 mkdir -p "$here/conformance"
 
-"$runtime" build -t openward-s1-corpus -f "$here/record/Containerfile" "$here/record"
+"$runtime" build -t vaelik-s1-corpus -f "$here/record/Containerfile" "$here/record"
 for name in vttest unicode apps; do
   "$runtime" run --rm --network=none \
     -v "$here/conformance:/out" \
     --entrypoint python3 \
-    openward-s1-corpus "/scenarios/${name}_capture.py"
+    vaelik-s1-corpus "/scenarios/${name}_capture.py"
 done
 
 "$here/check-casts.sh" "$here/conformance"

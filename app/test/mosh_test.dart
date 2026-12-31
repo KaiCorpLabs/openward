@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/tabs/connection_motion.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/tabs/connection_motion.dart';
 
 void main() {
   test('why Mosh was not, in words, by kind', () {

@@ -38,7 +38,7 @@ Future<void> revealFolder(String dir) async {
 
 /// The key's file in the file manager: chosen, where the system can.
 Future<void> revealKey(WidgetRef ref, SshKey k) async {
-  final file = ref.read(openWardProvider).keyFilePath(path: k.path);
+  final file = ref.read(vaelikProvider).keyFilePath(path: k.path);
   if (Platform.isMacOS) {
     await Process.run('open', ['-R', file]);
   } else if (Platform.isWindows) {
@@ -59,7 +59,7 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final to = await chooseSave(k.name);
   if (to == null) return;
   if (!context.mounted) return to.cancel();
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   try {
     if (k.path.startsWith('vault:')) {
       final sure = await confirmDestructive(
@@ -106,7 +106,7 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
 Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final keys = ref.read(keysProvider.notifier);
   final settings = identitiesChanged(ref);
   final stored = isStoredKey(k.path);
@@ -175,7 +175,7 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
     if (name == widget.k.name) return Navigator.pop(context);
     setState(() => _busy = true);
     final r = await ref
-        .read(openWardProvider)
+        .read(vaelikProvider)
         .renameKey(path: widget.k.path, name: name);
     if (!mounted) return;
     if (r.failure case final f?) {
@@ -267,7 +267,7 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
     }
     setState(() => _busy = true);
     final failure = await ref
-        .read(openWardProvider)
+        .read(vaelikProvider)
         .changeKeyPassphrase(
           path: widget.k.path,
           old: widget.k.encrypted ? _old.text : null,
@@ -362,7 +362,7 @@ Future<void> storeKeyInVault(
 ) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final keys = ref.read(keysProvider.notifier);
   final phrase = TextEditingController();
   bool remove = false;

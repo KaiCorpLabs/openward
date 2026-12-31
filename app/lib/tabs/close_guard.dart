@@ -148,7 +148,7 @@ Future<bool> _confirmQuit(ProviderContainer app) async {
       .length;
   // Paused transfers too: the queue does not outlive the app. Nor does what
   // a failed one knows: which file it left half written on the server.
-  final work = app.read(openWardProvider).liveWork();
+  final work = app.read(vaelikProvider).liveWork();
   final what = [
     if (sessions > 0) l.quitSessions(sessions),
     if (work.transfers > 0) l.quitTransfers(work.transfers),

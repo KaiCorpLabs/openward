@@ -18,10 +18,10 @@ import 'open_safety.dart';
 import 'transfers.dart';
 
 /// How the folders of the copies start, in the system's temporary folder.
-const openCopiesPrefix = 'openward-open-';
+const openCopiesPrefix = 'vaelik-open-';
 
 /// Held while its folder is in use: a later start leaves it alone.
-const _lockName = '.openward-lock';
+const _lockName = '.vaelik-lock';
 
 /// The folders this run made: its own lock does not keep them from it.
 final _ours = <String>{};
@@ -128,7 +128,7 @@ typedef ChangedThere = Future<bool> Function(RemoteEdit edit);
 class RemoteEdits extends ChangeNotifier {
   RemoteEdits({required this.app, required this.browser, required this.queue});
 
-  final OpenWard app;
+  final Vaelik app;
   final SftpBrowser browser;
   final TransferQueue queue;
 
@@ -455,7 +455,7 @@ Future<String> keepCopy(RemoteEdit e, String dir) async {
 /// Deletes the copies an earlier run left in `temp` (the system's
 /// temporary folder): those whose lock is free, as the run that held it
 /// ended however it ended; and those of a version before the lock, a day
-/// on. Another OpenWard that is open keeps its own. Only folders: a link
+/// on. Another Vaelik that is open keeps its own. Only folders: a link
 /// of that name is not followed.
 Future<void> cleanStaleOpenCopies({Directory? temp, DateTime? now}) async {
   final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 1));

@@ -9,18 +9,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/sftp/sftp_view.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart' show ConflictView;
-import 'package:openward/src/rust/frb_generated.dart';
 import 'package:path/path.dart' as p;
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/sftp/sftp_view.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart' show ConflictView;
+import 'package:vaelik/src/rust/frb_generated.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
 import 'sftp_fakes.dart';
 
-const _files = MethodChannel('openward/files');
+const _files = MethodChannel('vaelik/files');
 const _paths = MethodChannel('plugins.flutter.io/path_provider');
 
 /// The system's picker, answered.
@@ -67,7 +67,7 @@ void main() {
           ..setMockMethodCallHandler(_files, null);
       });
       Device.debugMobile = true;
-      final ref = phoneContainer(SftpOpenWard());
+      final ref = phoneContainer(SftpVaelik());
       final c = openSftpTab(ref);
       await startPhone(
         tester,
@@ -133,7 +133,7 @@ void main() {
     tester,
   ) async {
     Device.debugMobile = true;
-    final app = SftpOpenWard()
+    final app = SftpVaelik()
       ..server.write('/home/demo/notas.txt', 'x')
       ..server.write('/var/www/site/index.html', 'x');
     final ref = phoneContainer(app);
@@ -184,7 +184,7 @@ void main() {
     addTearDown(() => FileSelectorPlatform.instance = was);
     own(tester, here.path);
     Device.debugMobile = true;
-    final ref = phoneContainer(SftpOpenWard());
+    final ref = phoneContainer(SftpVaelik());
     final c = openSftpTab(ref);
     await startPhone(
       tester,
@@ -223,7 +223,7 @@ void main() {
   ) async {
     own(tester, '/home/me');
     Device.debugMobile = true;
-    final app = SftpOpenWard();
+    final app = SftpVaelik();
     app.server
       ..write('/home/demo/notas.txt', 'x')
       ..looking = Completer()
@@ -262,7 +262,7 @@ void main() {
 
   testWidgets('the server\'s names have room', (tester) async {
     Device.debugMobile = true;
-    final app = SftpOpenWard()
+    final app = SftpVaelik()
       ..server.write('/home/demo/copia-de-seguridad.tar.gz', 'x');
     final ref = phoneContainer(app);
     final c = openSftpTab(ref);
@@ -284,7 +284,7 @@ void main() {
     tester,
   ) async {
     Device.debugMobile = true;
-    final core = SftpOpenWard();
+    final core = SftpVaelik();
     final ref = phoneContainer(core);
     final c = openSftpTab(ref);
     await startPhone(

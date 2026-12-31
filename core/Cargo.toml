@@ -1,32 +1,32 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/openward-app",
-    "crates/openward-crypto",
-    "crates/openward-ffi",
-    "crates/openward-fido",
-    "crates/openward-ghostty",
-    "crates/openward-import",
-    "crates/openward-limits",
-    "crates/openward-measure",
-    "crates/openward-proto",
-    "crates/openward-pty",
-    "crates/openward-serial",
-    "crates/openward-sftp",
-    "crates/openward-ssh",
-    "crates/openward-telnet",
-    "crates/openward-term",
-    "crates/openward-vault",
+    "crates/vaelik-app",
+    "crates/vaelik-crypto",
+    "crates/vaelik-ffi",
+    "crates/vaelik-fido",
+    "crates/vaelik-ghostty",
+    "crates/vaelik-import",
+    "crates/vaelik-limits",
+    "crates/vaelik-measure",
+    "crates/vaelik-proto",
+    "crates/vaelik-pty",
+    "crates/vaelik-serial",
+    "crates/vaelik-sftp",
+    "crates/vaelik-ssh",
+    "crates/vaelik-telnet",
+    "crates/vaelik-term",
+    "crates/vaelik-vault",
 ]
-# Its own workspace: regenerates openward-ghostty's bindings, needs libclang.
-exclude = ["crates/openward-ghostty/bindgen-gen"]
+# Its own workspace: regenerates vaelik-ghostty's bindings, needs libclang.
+exclude = ["crates/vaelik-ghostty/bindgen-gen"]
 
 [workspace.package]
 version = "0.4.0-beta.10"
 edition = "2024"
 rust-version = "1.99"
-license = "LicenseRef-OpenWard-Proprietary"
-repository = "https://github.com/KaiCorpLabs/openward"
+license = "LicenseRef-Vaelik-Proprietary"
+repository = "https://github.com/hesperialabs/vaelik"
 # Not on crates.io: the app and the CLI ship as binaries.
 publish = false
 

@@ -5,8 +5,8 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use openward_term::{FrameEncoder, Size, TermEngine};
 use serde_json::json;
+use vaelik_term::{FrameEncoder, Size, TermEngine};
 
 use crate::{Opts, cast, make_engine, rss};
 
@@ -277,7 +277,7 @@ pub fn mem(o: &Opts) -> Result<(), String> {
         "ghostty" => {
             let mut tabs = Vec::with_capacity(o.tabs);
             for tab in 0..o.tabs {
-                let mut e = openward_ghostty::GhosttyEngine::new(size, o.scrollback);
+                let mut e = vaelik_ghostty::GhosttyEngine::new(size, o.scrollback);
                 fill(&mut e, tab);
                 tabs.push(e);
             }

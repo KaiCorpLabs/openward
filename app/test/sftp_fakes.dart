@@ -8,17 +8,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:openward/core/errors.dart' show appMessenger, appNavigator;
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/sftp/sftp_controller.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart' show ProtocolKind;
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tabs.dart';
+import 'package:vaelik/core/errors.dart' show appMessenger, appNavigator;
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/sftp/sftp_controller.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart' show ProtocolKind;
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tabs.dart';
 import 'package:flutter_test/flutter_test.dart' show Fake;
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -378,7 +378,7 @@ class FakeServer extends Fake implements SftpBrowser {
   bool get isDisposed => _gone;
 }
 
-class SftpOpenWard extends FakeOpenWard {
+class SftpVaelik extends FakeVaelik {
   final server = FakeServer();
 
   /// Done once the next copy is queued.

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/hosts/editors.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/hosts/editors.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/ui/themes.dart';
 
 /// An editor in its panel: one field, saved or not.
 class _Editor extends StatefulWidget {

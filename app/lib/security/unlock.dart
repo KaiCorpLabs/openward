@@ -128,7 +128,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
       error = null;
       cause = null;
     });
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     try {
       if (app.vaultNeedsPassword()) {
         await app.unlockDeviceVault();
@@ -154,7 +154,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
 
   /// Says why, aloud too, and gives the keyboard back to the field: the
   /// button or a click elsewhere took it, and the next key is another try.
-  void _fail(OpenWard app, Object failure, {required bool native}) {
+  void _fail(Vaelik app, Object failure, {required bool native}) {
     final why = _why(app, failure, native: native);
     setState(() {
       error =
@@ -168,7 +168,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
   /// What the vault said: a password that is not the right one is not data
   /// that is damaged, and neither is a system that does not hand its key.
   /// Null if it is none of what this screen knows.
-  String? _why(OpenWard app, Object failure, {required bool native}) {
+  String? _why(Vaelik app, Object failure, {required bool native}) {
     final l = context.l10n;
     final kind = failure is VaultError ? failure.kind : null;
     switch (kind) {
@@ -199,7 +199,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
     final view = ref.watch(securityProvider);
     final busy = pending || view.phase == VaultPhase.changing;
     final paused = view.phase == VaultPhase.legacyPaused;
-    final deviceOnly = ref.read(openWardProvider).vaultNeedsPassword();
+    final deviceOnly = ref.read(vaelikProvider).vaultNeedsPassword();
     final topBar = customTitleBar && !ref.watch(fullScreenProvider);
     return Material(
       color: c.surface,
@@ -228,7 +228,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                             Semantics(
                               header: true,
                               child: Text(
-                                'OpenWard',
+                                'Vaelik',
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context)
                                     .textTheme
@@ -245,7 +245,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                             if (paused)
                               FilledButton(
                                 onPressed: () => ref
-                                    .read(openWardProvider)
+                                    .read(vaelikProvider)
                                     .resumeLegacyVault(),
                                 child: Text(l.vaultResume),
                               )
@@ -330,7 +330,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                                     nativeLabel(
                                       l,
                                       ref
-                                          .read(openWardProvider)
+                                          .read(vaelikProvider)
                                           .nativeProtection(),
                                     ),
                                   ),

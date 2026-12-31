@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/match.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/src/rust/api/vault.dart';
+import 'package:vaelik/core/match.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
 
 HostView _host(
   String id,

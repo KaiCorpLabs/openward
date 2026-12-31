@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/keys/keys.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/session.dart';
+import 'package:vaelik/keys/keys.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/session.dart';
 
 void main() {
   test('new keys get a name no file has, _sk ones on a security key', () {

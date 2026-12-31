@@ -35,7 +35,7 @@ class _SerialOpenState extends ConsumerState<_SerialOpen> {
     super.initState();
     unawaited(
       ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .serialPorts()
           // Without permission to list them, the port is typed.
           .catchError((_) => const <SerialPortView>[])

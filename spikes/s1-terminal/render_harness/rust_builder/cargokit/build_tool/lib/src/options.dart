@@ -49,7 +49,7 @@ class SourceSpanException implements Exception {
 
 
 class CargoBuildOptions {
-  // OpenWard patch: any rustup toolchain name ("stable", "nightly" or an
+  // Vaelik patch: any rustup toolchain name ("stable", "nightly" or an
   // exact version such as "1.99.0"), so Flutter builds use the pinned Rust.
   final String toolchain;
   final List<String> flags;

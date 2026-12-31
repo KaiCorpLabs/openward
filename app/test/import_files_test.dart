@@ -5,10 +5,10 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/sftp/files.dart';
-import 'package:openward/sftp/import_files.dart';
-import 'package:openward/src/rust/api/sftp.dart';
 import 'package:path/path.dart' as p;
+import 'package:vaelik/sftp/files.dart';
+import 'package:vaelik/sftp/import_files.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
 
 /// The disk, with the core's rule: a rename never goes over something.
 class _Disk extends Fake implements FileSystem {

@@ -4,9 +4,9 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/terminal_pane.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
 
 import 'measure.dart';
 import 'phone.dart';

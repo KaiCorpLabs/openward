@@ -6,13 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/security/recovery.dart';
-import 'package:openward/security/settings.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/security/recovery.dart';
+import 'package:vaelik/security/settings.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -25,7 +25,7 @@ class _Save extends FileSelectorPlatform {
   }) async => const FileSaveLocation('/synthetic/kit.pdf');
 }
 
-class RecoveryCore extends FakeOpenWard {
+class RecoveryCore extends FakeVaelik {
   /// Whatever its length, the core finds it easy to guess.
   bool weak = false;
   @override
@@ -133,7 +133,7 @@ class RecoveryCore extends FakeOpenWard {
 }
 
 Widget harness(RecoveryCore core, Widget child) => ProviderScope(
-  overrides: [openWardProvider.overrideWithValue(core)],
+  overrides: [vaelikProvider.overrideWithValue(core)],
   child: MaterialApp(
     theme: materialTheme(OwThemes.grafito),
     locale: const Locale('en'),

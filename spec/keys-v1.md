@@ -1,6 +1,6 @@
 # Jerarquía y registros de claves v1
 
-D3, ADR-004. Implementación Rust en `openward-crypto`; no se exportan claves
+D3, ADR-004. Implementación Rust en `vaelik-crypto`; no se exportan claves
 ni texto descifrado a Dart. La activación en la app corresponde a D4, y el kit,
 el cambio de contraseña y el paquete remoto de cuenta, a D5.
 
@@ -76,7 +76,7 @@ tomaba los bytes tal como se teclearon: para abrirla se prueban, en este orden y
 sin repetir, lo tecleado, su NFC y su NFD. Una contraseña ASCII cuesta siempre una
 sola derivación. Lo que no es UTF-8 (la clave aleatoria del modo sin contraseña)
 no se toca. Un cambio de parámetros conserva la versión y los bytes que la abrieron,
-para que una OpenWard anterior la siga abriendo; un cambio de contraseña escribe
+para que una versión anterior la siga abriendo; un cambio de contraseña escribe
 la 2, que la 0.4.0-beta.5 y anteriores rechazan como versión más nueva.
 La UI de D4 aplica la política de fuerza sobre la forma normalizada. OWKB usa
 XChaCha20-Poly1305 con nonce aleatorio y el dominio `openward local key box v1\0`

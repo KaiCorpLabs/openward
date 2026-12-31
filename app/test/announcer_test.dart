@@ -2,14 +2,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/app_localizations.dart';
-import 'package:openward/src/rust/api/logs.dart' show LogStop;
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/tabs/messages.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/tunnels/tunnels.dart';
-import 'package:openward/ui/announcer.dart';
+import 'package:vaelik/l10n/app_localizations.dart';
+import 'package:vaelik/src/rust/api/logs.dart' show LogStop;
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/tabs/messages.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/tunnels/tunnels.dart';
+import 'package:vaelik/ui/announcer.dart';
 
 import 'fakes.dart';
 import 'phone.dart';

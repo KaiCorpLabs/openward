@@ -14,7 +14,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aboutVersion(String version) {
-    return 'OpenWard $version';
+    return 'Vaelik $version';
   }
 
   @override
@@ -368,7 +368,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get certCriticalOptions =>
-      'it sets conditions that OpenWard does not know';
+      'it sets conditions that Vaelik does not know';
 
   @override
   String checkingCopy(int count) {
@@ -690,7 +690,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandHistoryHelp(String keys) {
-    return 'What you run in terminals is kept on this computer (never in the vault), to find and run again with $keys. What the screen does not show, like a password, is never kept, nor what starts with a space. Inside tmux, GNU Screen or Mosh there is no history: OpenWard cannot follow what you type there.';
+    return 'What you run in terminals is kept on this computer (never in the vault), to find and run again with $keys. What the screen does not show, like a password, is never kept, nor what starts with a space. Inside tmux, GNU Screen or Mosh there is no history: Vaelik cannot follow what you type there.';
   }
 
   @override
@@ -1433,20 +1433,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errInternal =>
-      'something failed inside OpenWard (more in “Details”)';
+      'something failed inside Vaelik (more in “Details”)';
 
   @override
   String get errInvalid => 'what it says does not fit together';
 
   @override
   String get errNewerFormat =>
-      'your data was written by a newer version of OpenWard';
+      'your data was written by a newer version of Vaelik';
 
   @override
   String get errNotFound => 'it no longer exists';
 
   @override
-  String get errOpenElsewhere => 'another OpenWard has this data open';
+  String get errOpenElsewhere => 'another Vaelik has this data open';
 
   @override
   String get errStorage => 'the disk did not take it';
@@ -1479,7 +1479,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String failureAuthKeyUnread(String user, String host, String path) {
-    return '$user@$host could not sign in, and the key $path was not used: OpenWard could not read it.';
+    return '$user@$host could not sign in, and the key $path was not used: Vaelik could not read it.';
   }
 
   @override
@@ -1489,7 +1489,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String path,
     String what,
   ) {
-    return '$user@$host could not sign in, and the key $path was not used: it is made or protected with $what, which OpenWard does not support.';
+    return '$user@$host could not sign in, and the key $path was not used: it is made or protected with $what, which Vaelik does not support.';
   }
 
   @override
@@ -1853,7 +1853,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get forgetKeyBody => 'OpenWard stops trusting this key.';
+  String get forgetKeyBody => 'Vaelik stops trusting this key.';
 
   @override
   String get forgetKeyThen =>
@@ -2077,7 +2077,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hostKeyOtherTypeBody(String where, String known, String offered) {
-    return 'OpenWard knows $where by its $known key, but it now offers a $offered key that OpenWard does not know. The server may have changed its keys, or another machine may be posing as it: trust it only if you know why it changed.';
+    return 'Vaelik knows $where by its $known key, but it now offers a $offered key that Vaelik does not know. The server may have changed its keys, or another machine may be posing as it: trust it only if you know why it changed.';
   }
 
   @override
@@ -2087,7 +2087,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hostKeyUnknownBody(String where) {
-    return 'OpenWard does not know the key of $where yet. Compare the fingerprint with the one the server\'s administrator gives you before trusting it.';
+    return 'Vaelik does not know the key of $where yet. Compare the fingerprint with the one the server\'s administrator gives you before trusting it.';
   }
 
   @override
@@ -2306,7 +2306,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importKeepsFile =>
-      'The file is left as it is, and keys stay where they are: OpenWard keeps the path, never the key.';
+      'The file is left as it is, and keys stay where they are: Vaelik keeps the path, never the key.';
 
   @override
   String get importKey => 'Import a key';
@@ -2699,7 +2699,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keyInKnownHosts => 'in ~/.ssh/known_hosts';
 
   @override
-  String get keyInOpenWard => 'saved in OpenWard';
+  String get keyInVaelik => 'saved in Vaelik';
 
   @override
   String get keyMissing => 'Not on this computer';
@@ -2736,7 +2736,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keyNotReadable =>
-      'That is not a private key OpenWard can read (OpenSSH, PEM or PuTTY).';
+      'That is not a private key Vaelik can read (OpenSSH, PEM or PuTTY).';
 
   @override
   String keyNow(String algorithm) {
@@ -2807,7 +2807,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String keyUnsupported(String what) {
-    return 'This key is made or protected with $what, which OpenWard does not support. If that is its cipher, save it in OpenSSH\'s format with the program that made it.';
+    return 'This key is made or protected with $what, which Vaelik does not support. If that is its cipher, save it in OpenSSH\'s format with the program that made it.';
   }
 
   @override
@@ -2815,7 +2815,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keysHelp =>
-      'One path per line. OpenWard keeps the path, never the key.';
+      'One path per line. Vaelik keeps the path, never the key.';
 
   @override
   String get keysInOrder => 'Tried in this order; drag to change it.';
@@ -2851,7 +2851,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String knownHostsIntro(String file) {
-    return 'The server keys you trust. Connecting looks at OpenWard\'s and those in $file; new ones are kept in OpenWard.';
+    return 'The server keys you trust. Connecting looks at Vaelik\'s and those in $file; new ones are kept in Vaelik.';
   }
 
   @override
@@ -2991,7 +2991,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keepLocalTerminalsHelp =>
-      'New local terminals keep running when you quit Openward and reopen when you return. Closing their tab or pane ends the session. They run in GNU Screen, which takes over the whole terminal: what you type is not kept in the command history, and there are no suggestions or highlighting. If you keep the log, it can be played back, but not searched or exported as text.';
+      'New local terminals keep running when you quit Vaelik and reopen when you return. Closing their tab or pane ends the session. They run in GNU Screen, which takes over the whole terminal: what you type is not kept in the command history, and there are no suggestions or highlighting. If you keep the log, it can be played back, but not searched or exported as text.';
 
   @override
   String get keepLocalTerminalsMissing =>
@@ -3094,7 +3094,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logIncomplete =>
-      'It stops before the end: OpenWard closed suddenly.';
+      'It stops before the end: Vaelik closed suddenly.';
 
   @override
   String get logMarkBack => 'Connection back';
@@ -3287,7 +3287,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String logsAppQuitAt(String time) {
-    return 'OpenWard closed at $time without ending the session. This is the last that was kept.';
+    return 'Vaelik closed at $time without ending the session. This is the last that was kept.';
   }
 
   @override
@@ -3881,7 +3881,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netUnreachableMac =>
-      'the host cannot be reached. If it is on your local network, check that OpenWard is allowed in System Settings › Privacy & Security › Local Network.';
+      'the host cannot be reached. If it is on your local network, check that Vaelik is allowed in System Settings › Privacy & Security › Local Network.';
 
   @override
   String get newEllipsis => 'New…';
@@ -4001,7 +4001,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsKeysBody =>
-      'Make Ed25519, ECDSA or RSA keys, import yours, see their fingerprints and put them on a server without leaving OpenWard, as ssh-copy-id does.';
+      'Make Ed25519, ECDSA or RSA keys, import yours, see their fingerprints and put them on a server without leaving Vaelik, as ssh-copy-id does.';
 
   @override
   String get newsKeysTitle => 'Keys';
@@ -4422,7 +4422,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String openSshStillWarns(String command) {
-    return 'OpenWard does not change ~/.ssh/known_hosts: ssh will keep warning until you remove the old key from there ($command).';
+    return 'Vaelik does not change ~/.ssh/known_hosts: ssh will keep warning until you remove the old key from there ($command).';
   }
 
   @override
@@ -4592,7 +4592,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passwordsNever =>
-      'Passwords never come along: OpenWard asks for them when connecting.';
+      'Passwords never come along: Vaelik asks for them when connecting.';
 
   @override
   String get paste => 'Paste';
@@ -4717,7 +4717,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get persistentOff => 'No';
 
   @override
-  String get persistentOn => 'Yes, resume in tmux when Openward reopens';
+  String get persistentOn => 'Yes, resume in tmux when Vaelik reopens';
 
   @override
   String get persistentSession => 'Persistent session';
@@ -4890,8 +4890,8 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'The $count saved passwords and passphrases do not come along: OpenWard asks for them when connecting.',
-      one: 'The saved password or passphrase does not come along: OpenWard asks for it when connecting.',
+          'The $count saved passwords and passphrases do not come along: Vaelik asks for them when connecting.',
+      one: 'The saved password or passphrase does not come along: Vaelik asks for it when connecting.',
     );
     return '$_temp0';
   }
@@ -5089,7 +5089,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get quitTitle => 'Quit OpenWard?';
+  String get quitTitle => 'Quit Vaelik?';
 
   @override
   String quitTransfers(int count) {
@@ -5150,7 +5150,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readTermiusKeychain =>
-      'The system did not let OpenWard use Termius’s key from the keychain. Try again and choose “Allow”.';
+      'The system did not let Vaelik use Termius’s key from the keychain. Try again and choose “Allow”.';
 
   @override
   String get readTermiusKeychainOther =>
@@ -5174,7 +5174,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readTermiusTooBig =>
-      'Termius’s data is larger than OpenWard can read at once. Nothing was imported.';
+      'Termius’s data is larger than Vaelik can read at once. Nothing was imported.';
 
   @override
   String get readTermiusWrongKey =>
@@ -6079,7 +6079,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sidebarHelp =>
-      'Remembered when OpenWard closes. Hidden, it shows when the pointer rests on the window\'s left edge.';
+      'Remembered when Vaelik closes. Hidden, it shows when the pointer rests on the window\'s left edge.';
 
   @override
   String get sidebarHidden => 'Hidden';
@@ -6120,11 +6120,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get skNoAccess =>
-      'Windows does not let OpenWard talk to the key: use Windows\' OpenSSH agent (ssh-add) for security keys';
+      'Windows does not let Vaelik talk to the key: use Windows\' OpenSSH agent (ssh-add) for security keys';
 
   @override
   String get skNoAccessLinux =>
-      'Linux does not let OpenWard open the key: the udev rule that gives access to /dev/hidraw* is missing (the libfido2 or u2f-udev packages install it)';
+      'Linux does not let Vaelik open the key: the udev rule that gives access to /dev/hidraw* is missing (the libfido2 or u2f-udev packages install it)';
 
   @override
   String get skNoKey => 'no security key is plugged in';
@@ -6292,28 +6292,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String startupElsewhereBody(String folder) {
-    return 'Another OpenWard has this data open (another copy of the app, or a development build). Quit it and open this one again; nothing was changed in $folder.';
+    return 'Another Vaelik has this data open (another copy of the app, or a development build). Quit it and open this one again; nothing was changed in $folder.';
   }
 
   @override
   String startupErrorBody(String folder) {
-    return 'They may have been written by a newer version of OpenWard, the folder may lack permissions, or the file may be damaged. Nothing in $folder was deleted or changed.';
+    return 'They may have been written by a newer version of Vaelik, the folder may lack permissions, or the file may be damaged. Nothing in $folder was deleted or changed.';
   }
 
   @override
   String get startupErrorDetails => 'Details';
 
   @override
-  String get startupErrorTitle => 'OpenWard could not open its data';
+  String get startupErrorTitle => 'Vaelik could not open its data';
 
   @override
   String startupNewerBody(String folder) {
-    return 'Your data was saved by a newer version of OpenWard. Open it with that version again: nothing was deleted or changed in $folder.';
+    return 'Your data was saved by a newer version of Vaelik. Open it with that version again: nothing was deleted or changed in $folder.';
   }
 
   @override
   String get startupNoFolderBody =>
-      'OpenWard could not find or create the folder where it keeps its data. Your home folder may lack permissions. Nothing was deleted or changed.';
+      'Vaelik could not find or create the folder where it keeps its data. Your home folder may lack permissions. Nothing was deleted or changed.';
 
   @override
   String get startupQuit => 'Quit';
@@ -6538,11 +6538,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get termiusIntroLinux =>
-      'Termius keeps your hosts encrypted on this computer, with the key in the system keyring. If the keyring is locked, it will ask for its password; if it is open, it hands the key over without asking. OpenWard only reads it if you choose “Continue”.';
+      'Termius keeps your hosts encrypted on this computer, with the key in the system keyring. If the keyring is locked, it will ask for its password; if it is open, it hands the key over without asking. Vaelik only reads it if you choose “Continue”.';
 
   @override
   String get termiusIntroWindows =>
-      'Termius keeps your hosts encrypted on this computer, with the key in Windows Credential Manager. Windows hands it over without asking: OpenWard only reads it if you choose “Continue”.';
+      'Termius keeps your hosts encrypted on this computer, with the key in Windows Credential Manager. Windows hands it over without asking: Vaelik only reads it if you choose “Continue”.';
 
   @override
   String get termiusLeaves => 'Does not come along';
@@ -6570,7 +6570,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get termiusUnofficial =>
-      'This is not a Termius feature: OpenWard understands its format, and a new version of Termius may change it. If something is not understood, you are told which hosts come in incomplete, and you can complete them by importing again.';
+      'This is not a Termius feature: Vaelik understands its format, and a new version of Termius may change it. If something is not understood, you are told which hosts come in incomplete, and you can complete them by importing again.';
 
   @override
   String get textSize => 'Text size';
@@ -6750,7 +6750,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tunnelOutOfFiles =>
-      'OpenWard cannot have any more files or connections open: new ones wait or are cut off. Close something you have open.';
+      'Vaelik cannot have any more files or connections open: new ones wait or are cut off. Close something you have open.';
 
   @override
   String tunnelPortBusy(int port) {
@@ -6839,7 +6839,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tunnelsKeepConnection =>
-      'An open tunnel keeps its host\'s connection even if you close the tab. It closes when you close it here or quit OpenWard.';
+      'An open tunnel keeps its host\'s connection even if you close the tab. It closes when you close it here or quit Vaelik.';
 
   @override
   String tunnelsOf(String host) {
@@ -6907,8 +6907,8 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count items were saved by a newer version of OpenWard: they do not show here, but they stay in your data as they are.',
-      one: 'One item was saved by a newer version of OpenWard: it does not show here, but it stays in your data as it is.',
+          '$count items were saved by a newer version of Vaelik: they do not show here, but they stay in your data as they are.',
+      one: 'One item was saved by a newer version of Vaelik: it does not show here, but it stays in your data as it is.',
     );
     return '$_temp0';
   }
@@ -7031,7 +7031,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get verifyRequiredNote =>
-      'The key itself will demand it. The ones you made this way with OpenWard 0.4.0-beta.7 or earlier only say so in their file: make them again.';
+      'The key itself will demand it. The ones you made this way with version 0.4.0-beta.7 or earlier only say so in their file: make them again.';
 
   @override
   String via(String hops) {
@@ -7105,7 +7105,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnMatch(String at) {
-    return 'Match block$at: OpenWard does not evaluate it, and its lines were skipped.';
+    return 'Match block$at: Vaelik does not evaluate it, and its lines were skipped.';
   }
 
   @override
@@ -7147,7 +7147,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnStartupCommand(String host) {
-    return '$host ran a command on connect; OpenWard does not do that on its own yet.';
+    return '$host ran a command on connect; Vaelik does not do that on its own yet.';
   }
 
   @override
@@ -7209,7 +7209,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'We found no hosts in ~/.ssh/config. You can add them by hand in a moment.';
 
   @override
-  String get welcomeTitle => 'Welcome to OpenWard';
+  String get welcomeTitle => 'Welcome to Vaelik';
 
   @override
   String get whatsNew => 'What\'s new';
@@ -7363,7 +7363,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultKitWarning =>
-      'Save this kit outside OpenWard. Anyone holding it can open this vault copy. If you lose your password, kit and all devices, we cannot recover your data.';
+      'Save this kit outside Vaelik. Anyone holding it can open this vault copy. If you lose your password, kit and all devices, we cannot recover your data.';
 
   @override
   String get vaultSaved => 'I saved the kit in a safe place';
@@ -7438,7 +7438,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultScope =>
-      'An encrypted vault protects its items, saved secrets and OpenWard history, recents and logs. External SSH files are copied into the vault only on request.';
+      'An encrypted vault protects its items, saved secrets and Vaelik history, recents and logs. External SSH files are copied into the vault only on request.';
 
   @override
   String get vaultCloseSessions =>
@@ -7558,7 +7558,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultExportKeyWarning =>
-      'A private key file will be created outside the vault. Protect it; OpenWard locking will no longer protect that copy.';
+      'A private key file will be created outside the vault. Protect it; Vaelik locking will no longer protect that copy.';
 
   @override
   String get vaultSavedCredentials => 'Saved credentials';
@@ -7670,7 +7670,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupKitOnlyExplain =>
-      'No one can try passwords on it. Without the kit it does not open, and OpenWard 0.4.0-beta.5 and earlier do not open it.';
+      'No one can try passwords on it. Without the kit it does not open, and version 0.4.0-beta.5 and earlier do not open it.';
 
   @override
   String get backupExportedKitOnly =>
@@ -7689,7 +7689,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'There is already a file with that name, and it was not replaced. Choose another name.';
 
   @override
-  String get restoreCopy => 'Restore an OpenWard backup…';
+  String get restoreCopy => 'Restore a Vaelik backup…';
 
   @override
   String get restoreCopySetup =>
@@ -7711,7 +7711,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startOverBody =>
-      'When you open OpenWard again, this vault will be set aside whole in a folder, with its history, recent connections and logs. Nothing is deleted. Then you will create an empty one, with its own password and kit, and can restore a backup into it.';
+      'When you open Vaelik again, this vault will be set aside whole in a folder, with its history, recent connections and logs. Nothing is deleted. Then you will create an empty one, with its own password and kit, and can restore a backup into it.';
 
   @override
   String get startOverExposed =>
@@ -7728,10 +7728,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startOverPending =>
-      'The next time you open OpenWard you will start with a new vault. Quit the app and open it again.';
+      'The next time you open Vaelik you will start with a new vault. Quit the app and open it again.';
 
   @override
-  String get startOverQuit => 'Quit OpenWard';
+  String get startOverQuit => 'Quit Vaelik';
 
   @override
   String get startOverCancel => 'Keep this vault';
@@ -7877,7 +7877,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsReturnBody =>
-      'OpenWard keeps trying for hours while there is no network, and at once when it returns. A host that asks something to log in asks once for all its panes; if you only had a tunnel, it waits until you connect to it.';
+      'Vaelik keeps trying for hours while there is no network, and at once when it returns. A host that asks something to log in asks once for all its panes; if you only had a tunnel, it waits until you connect to it.';
 
   @override
   String get newsRsaTitle => 'RSA keys, without SHA-1';
@@ -7950,7 +7950,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsPasswordBody =>
-      'A password with accented letters opens the vault even if another system types them differently. In exchange, a vault protected here, or whose password was changed here, does not open in OpenWard 0.4.0-beta.5 or earlier.';
+      'A password with accented letters opens the vault even if another system types them differently. In exchange, a vault protected here, or whose password was changed here, does not open in version 0.4.0-beta.5 or earlier.';
 
   @override
   String get newsKitCopyTitle => 'Backups only the kit opens';
@@ -7986,14 +7986,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsDamagedBody =>
-      'OpenWard sets aside what is damaged, says what it is and opens the rest. You will find it in Settings › Security.';
+      'Vaelik sets aside what is damaged, says what it is and opens the rest. You will find it in Settings › Security.';
 
   @override
   String get newsCopiesTitle => 'Copies and edits over SFTP';
 
   @override
   String get newsCopiesBody =>
-      'A folder with a broken link is copied, and says what was left out. If you close with changes to a remote file not uploaded yet, OpenWard asks before discarding them.';
+      'A folder with a broken link is copied, and says what was left out. If you close with changes to a remote file not uploaded yet, Vaelik asks before discarding them.';
 
   @override
   String get newsAwaitTitle => 'Reconnecting and the local terminal';
@@ -8165,7 +8165,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Import from an exported file (PuTTY, MobaXterm, SecureCRT, CSV…)';
 
   @override
-  String get errDamaged => 'it is damaged and OpenWard has set it aside';
+  String get errDamaged => 'it is damaged and Vaelik has set it aside';
 
   @override
   String get errCredential => 'the password or the kit is not right';
@@ -8206,11 +8206,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quarantineBody =>
-      'OpenWard cannot open them with this vault’s keys. They stay on disk just as they were: they are not used, deleted or changed. If you have a sound copy of the files, put it in place and try again.';
+      'Vaelik cannot open them with this vault’s keys. They stay on disk just as they were: they are not used, deleted or changed. If you have a sound copy of the files, put it in place and try again.';
 
   @override
   String get quarantineHostKeys =>
-      'A damaged record could be the key of a host, or its revocation. While there is any, OpenWard asks before trusting a key you have not accepted here.';
+      'A damaged record could be the key of a host, or its revocation. While there is any, Vaelik asks before trusting a key you have not accepted here.';
 
   @override
   String get quarantineRecord => 'Vault record';
@@ -8285,7 +8285,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quarantineDiscardRecords =>
-      'There is no telling what a damaged record held. If it was the known or revoked key of a host, OpenWard will treat that host as new: check its fingerprint the next time you connect.';
+      'There is no telling what a damaged record held. If it was the known or revoked key of a host, Vaelik will treat that host as new: check its fingerprint the next time you connect.';
 
   @override
   String get quarantineNone => 'No damaged items';
@@ -8342,7 +8342,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hostKeyInDoubtBody(String where) {
-    return 'The vault has damaged records, and one of them could be the key of $where or its revocation. OpenWard cannot tell whether this key is the usual one: compare the fingerprint with the one the server’s administrator gives you.';
+    return 'The vault has damaged records, and one of them could be the key of $where or its revocation. Vaelik cannot tell whether this key is the usual one: compare the fingerprint with the one the server’s administrator gives you.';
   }
 
   @override
@@ -8376,7 +8376,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errNotABackup =>
-      'the file is not an OpenWard backup, or it is damaged';
+      'the file is not a Vaelik backup, or it is damaged';
 
   @override
   String get errBackupChanged => 'the backup is no longer the one you checked';
@@ -8459,7 +8459,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String vaultKitHelp(String fingerprint) {
-    return 'It opens the vault if you forget the password. Fingerprint of the current kit: $fingerprint; compare it with the one on your sheet (those from OpenWard 0.4.0-beta.5 and earlier do not have it).';
+    return 'It opens the vault if you forget the password. Fingerprint of the current kit: $fingerprint; compare it with the one on your sheet (those from version 0.4.0-beta.5 and earlier do not have it).';
   }
 
   @override
@@ -8514,7 +8514,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hostKeyInDoubtNewerBody(String where) {
-    return 'The vault has records of a newer version of OpenWard that this one cannot read, and one of them could be the key of $where or its revocation. Update OpenWard, or compare the fingerprint with the one the server’s administrator gives you.';
+    return 'The vault has records of a newer version of Vaelik that this one cannot read, and one of them could be the key of $where or its revocation. Update Vaelik, or compare the fingerprint with the one the server’s administrator gives you.';
   }
 
   @override
@@ -8529,7 +8529,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultNativeUnsupported =>
-      'This device offers no protection that OpenWard can use.';
+      'This device offers no protection that Vaelik can use.';
 
   @override
   String togetherAnswer(int count) {

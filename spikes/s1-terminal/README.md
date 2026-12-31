@@ -1,6 +1,6 @@
 # S1 · Motor de terminal
 
-Plan, hipótesis, puerta y datos: [docs/spikes/S1-terminal.md](../../docs/spikes/S1-terminal.md). Resultados y decisión (gana `libghostty-vt`): [S1-terminal-resultados.md](../../docs/spikes/S1-terminal-resultados.md). El motor ya vive en el núcleo: `core/crates/openward-ghostty`.
+Plan, hipótesis, puerta y datos: [docs/spikes/S1-terminal.md](../../docs/spikes/S1-terminal.md). Resultados y decisión (gana `libghostty-vt`): [S1-terminal-resultados.md](../../docs/spikes/S1-terminal-resultados.md). El motor ya vive en el núcleo: `core/crates/vaelik-ghostty`.
 
 | Ruta | Contenido |
 |---|---|

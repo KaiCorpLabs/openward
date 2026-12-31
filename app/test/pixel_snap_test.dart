@@ -6,10 +6,10 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/terminal/frame.dart';
-import 'package:openward/terminal/palette.dart';
-import 'package:openward/terminal/pixel_snap.dart';
-import 'package:openward/terminal/renderer.dart';
+import 'package:vaelik/terminal/frame.dart';
+import 'package:vaelik/terminal/palette.dart';
+import 'package:vaelik/terminal/pixel_snap.dart';
+import 'package:vaelik/terminal/renderer.dart';
 
 void main() {
   Widget at(Offset origin, Widget child) => Directionality(

@@ -1,19 +1,19 @@
 import 'dart:io';
 
-import 'package:openward/core/local_documents.dart';
+import 'package:vaelik/core/local_documents.dart';
 
 import 'local_documents_fake.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/home/recent.dart';
-import 'package:openward/home/start_page.dart';
-import 'package:openward/palette/command_palette.dart';
-import 'package:openward/tabs/latency.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/window/shortcuts.dart';
-import 'package:openward/window/sidebar_state.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/home/recent.dart';
+import 'package:vaelik/home/start_page.dart';
+import 'package:vaelik/palette/command_palette.dart';
+import 'package:vaelik/tabs/latency.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/window/shortcuts.dart';
+import 'package:vaelik/window/sidebar_state.dart';
 
 void main() {
   group('the sidebar shown', () {

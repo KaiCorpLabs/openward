@@ -116,12 +116,12 @@ class Packages(unittest.TestCase):
         self.package("Linux", name="bundle/lib/other.so")
         code, out = self.run_main("Linux")
         self.assertEqual(code, 1)
-        self.assertIn("libopenward_ffi.so in OpenWard-0.4.0-linux-x64.tar.gz: 0 found", out)
+        self.assertIn("libvaelik_ffi.so in Vaelik-0.4.0-linux-x64.tar.gz: 0 found", out)
 
     def test_two_packages_fail(self):
         self.package("Linux")
         self.assertEqual(self.run_main("Linux")[0], 0)
-        self.file("app/build/OpenWard-0.3.0-linux-x64.tar.gz")
+        self.file("app/build/Vaelik-0.3.0-linux-x64.tar.gz")
         code, out = self.run_main("Linux")
         self.assertEqual(code, 1)
         self.assertIn("2 found", out)
@@ -131,7 +131,7 @@ class Packages(unittest.TestCase):
         for prepare in [
             lambda: None,
             lambda: self.package(platform, core=2000),
-            lambda: self.file("app/build/OpenWard-0.4.0-linux-x86_64.tar.gz", 10),
+            lambda: self.file("app/build/Vaelik-0.4.0-linux-x86_64.tar.gz", 10),
         ]:
             prepare()
             code, out = self.run_main(platform, "--warn")

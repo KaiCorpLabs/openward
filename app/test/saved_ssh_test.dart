@@ -2,21 +2,21 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/local_documents.dart';
-import 'package:openward/core/recent_errors.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tabs.dart';
+import 'package:vaelik/core/local_documents.dart';
+import 'package:vaelik/core/recent_errors.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tabs.dart';
 
 import 'fakes.dart';
 import 'sftp_fakes.dart';
 
 /// A core whose hosts keep their sessions in tmux.
-class _Core extends FakeOpenWard {
+class _Core extends FakeVaelik {
   _Core() {
     hostList = [_host('web'), _host('db')];
   }
@@ -24,7 +24,7 @@ class _Core extends FakeOpenWard {
   /// The setting of its hosts.
   bool keeps = true;
 
-  final files = SftpOpenWard();
+  final files = SftpVaelik();
 
   @override
   SftpBrowser sftp() => files.sftp();

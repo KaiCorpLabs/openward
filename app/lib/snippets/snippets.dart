@@ -20,11 +20,10 @@ import '../ui/widgets.dart';
 /// The saved snippets, by name.
 class SnippetsNotifier extends Notifier<List<SnippetView>> {
   @override
-  List<SnippetView> build() =>
-      ref.read(openWardProvider).snippetsForExecution();
+  List<SnippetView> build() => ref.read(vaelikProvider).snippetsForExecution();
 
   void refresh() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     if (vaultOpen(app)) state = app.snippetsForExecution();
   }
 }

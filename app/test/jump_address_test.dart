@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/address.dart';
-import 'package:openward/src/rust/api/vault.dart';
+import 'package:vaelik/core/address.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
 
 void main() {
   test('jump addresses', () {

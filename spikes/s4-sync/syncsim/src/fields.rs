@@ -91,7 +91,7 @@ pub fn unflatten(fields: &Fields) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use openward_proto::{Body, Data, Extra, Host, Jump, Route, Settings};
+    use vaelik_proto::{Body, Data, Extra, Host, Jump, Route, Settings};
 
     fn body() -> Body {
         let mut env = BTreeMap::new();

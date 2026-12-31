@@ -30,7 +30,7 @@ Future<String?> saveWorkspaceDialog(BuildContext context, WidgetRef ref) async {
   final saved = await runAction(
     context,
     () => ref
-        .read(openWardProvider)
+        .read(vaelikProvider)
         .createWorkspace(spec: captureWorkspace(state, name)),
   );
   workspaces.refresh();
@@ -200,7 +200,7 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     final workspaces = ref.read(workspacesProvider.notifier);
     try {
       await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .updateWorkspace(
             id: w.id,
             rev: w.rev,
@@ -227,7 +227,7 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     final workspaces = ref.read(workspacesProvider.notifier);
     try {
       await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .renameWorkspace(id: w.id, rev: w.rev, name: name);
       workspaces.refresh();
     } catch (e) {
@@ -249,7 +249,7 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     final workspaces = ref.read(workspacesProvider.notifier);
     await runAction(
       context,
-      () => ref.read(openWardProvider).delete(id: w.id),
+      () => ref.read(vaelikProvider).delete(id: w.id),
       failed: (l, e) => l.deleteFailed(errorReason(l, e)),
     );
     workspaces.refresh();

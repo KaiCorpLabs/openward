@@ -3,7 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/local_documents.dart';
+import 'package:vaelik/core/local_documents.dart';
 
 import 'fakes.dart';
 
@@ -11,7 +11,7 @@ void main() {
   // Each wait holds a worker of the bridge, and there are few.
   test('a disk that does not answer holds one wait for a document, however '
       'many times it is saved', () async {
-    final core = FakeOpenWard();
+    final core = FakeVaelik();
     final first = core.disk = Completer();
     final store = fakeContainer(core).read(localDocumentsProvider);
     int waits() => core.counts['flushLocalDocument'] ?? 0;
@@ -43,7 +43,7 @@ void main() {
   });
 
   test('one that fails is told, and the next one asks again', () async {
-    final core = FakeOpenWard();
+    final core = FakeVaelik();
     final disk = core.disk = Completer();
     core.diskFailure = StateError('full');
     final store = fakeContainer(core).read(localDocumentsProvider);

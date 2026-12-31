@@ -20,14 +20,14 @@ import 'backups.dart';
 /// read again when the user changes it.
 class StartsOver extends Notifier<bool> {
   @override
-  bool build() => ref.read(openWardProvider).startsOver();
+  bool build() => ref.read(vaelikProvider).startsOver();
   Future<void> prepare() async {
-    await ref.read(openWardProvider).startOver();
+    await ref.read(vaelikProvider).startOver();
     state = true;
   }
 
   Future<void> cancel() async {
-    await ref.read(openWardProvider).cancelStartOver();
+    await ref.read(vaelikProvider).cancelStartOver();
     state = false;
   }
 }
@@ -179,7 +179,7 @@ class _StartOverSectionState extends ConsumerState<StartOverSection> {
   Future<void> delete(PreviousVaultView previous, String date) async {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     if (!await confirmDestructive(
       context,
       title: l.previousVaultDeleteTitle(date),
@@ -202,7 +202,7 @@ class _StartOverSectionState extends ConsumerState<StartOverSection> {
     final l = context.l10n;
     final c = owOf(context).colors;
     final muted = TextStyle(color: c.textMuted);
-    final previous = ref.read(openWardProvider).previousVaults();
+    final previous = ref.read(vaelikProvider).previousVaults();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

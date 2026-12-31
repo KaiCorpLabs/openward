@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'platform.dart';
 
-const _channel = MethodChannel('openward/files');
+const _channel = MethodChannel('vaelik/files');
 
 /// Where a file the app makes (a backup, the recovery kit, a key, a log)
 /// is written: what the user chose on the desktop; on a phone, a copy of
@@ -54,7 +54,7 @@ class SaveTarget {
   }
 }
 
-/// `openward-2026-12-23-1745.owvault`: a name the folder does not have yet,
+/// `vaelik-2026-12-23-1745.owvault`: a name the folder does not have yet,
 /// and that says which copy is the last one.
 String datedName(String base, String extension, {DateTime? now}) {
   final t = now ?? DateTime.now();

@@ -1,4 +1,4 @@
-# The licenses of the crates the app ships (openward-ffi and what it pulls
+# The licenses of the crates the app ships (vaelik-ffi and what it pulls
 # in), for its list of licenses: `tool/licenses.sh` writes them out. The
 # same list cargo-deny allows (deny.toml).
 accepted = [

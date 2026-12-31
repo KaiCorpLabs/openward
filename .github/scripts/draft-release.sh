@@ -16,7 +16,7 @@ dist="${2:?usage: draft-release.sh <tag> <folder> [--dry-run]}"
 dry=false
 [[ "${3:-}" == --dry-run ]] && dry=true
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-repo="${GITHUB_REPOSITORY:-KaiCorpLabs/openward}"
+repo="${GITHUB_REPOSITORY:-hesperialabs/vaelik}"
 fail() { echo "::error title=Draft release::$1" >&2; exit 1; }
 
 [[ "$tag" == v[0-9]* ]] || fail "$tag is not a version tag"
@@ -34,10 +34,10 @@ trap 'rm -rf "$out"' EXIT
 # commit (+abc1234) was not built from the tag. Linux's come from the
 # container (linux-packages.yml), whose older glibc runs on more systems.
 packages=(
-  "OpenWard-$version-macos.dmg"
-  "OpenWard-$version-windows-x64.zip"
-  "OpenWard-$version-linux-x86_64.tar.gz"
-  "OpenWard-$version-linux-aarch64.tar.gz"
+  "Vaelik-$version-macos.dmg"
+  "Vaelik-$version-windows-x64.zip"
+  "Vaelik-$version-linux-x86_64.tar.gz"
+  "Vaelik-$version-linux-aarch64.tar.gz"
 )
 for name in "${packages[@]}"; do
   found="$(find "$dist" -type f -name "$name")"
@@ -52,7 +52,7 @@ cat "$out/SHA256SUMS"
 # page: point them at the tagged files.
 sed "s#](\.\./#](https://github.com/$repo/blob/$tag/docs/#g" "$notes" > "$out/notes.md"
 files=("${packages[@]/#/$out/}" "$out/SHA256SUMS")
-args=(--draft --verify-tag --title "OpenWard $version" --notes-file "$out/notes.md")
+args=(--draft --verify-tag --title "Vaelik $version" --notes-file "$out/notes.md")
 [[ "$version" == *-* ]] && args+=(--prerelease)
 
 if $dry; then

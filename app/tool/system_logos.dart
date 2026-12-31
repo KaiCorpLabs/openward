@@ -12,7 +12,7 @@ import 'dart:io';
 
 const version = '16.34.0';
 
-/// The system's code (openward-app::system) and its Simple Icons slug.
+/// The system's code (vaelik-app::system) and its Simple Icons slug.
 const slugs = {
   'deb': 'debian',
   'rpi': 'raspberrypi',

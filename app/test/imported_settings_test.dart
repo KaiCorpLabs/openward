@@ -5,12 +5,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/hosts/editor/form.dart';
-import 'package:openward/hosts/editor/settings_fields.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/hosts/editor/form.dart';
+import 'package:vaelik/hosts/editor/settings_fields.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 import 'lock_fakes.dart';

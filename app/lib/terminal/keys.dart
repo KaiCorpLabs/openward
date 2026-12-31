@@ -3,7 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show ShortcutActivator;
 
-/// libghostty-vt modifier bits (`openward_ghostty::mods`).
+/// libghostty-vt modifier bits (`vaelik_ghostty::mods`).
 abstract final class Mods {
   static const shift = 1;
   static const ctrl = 2;

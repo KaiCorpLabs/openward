@@ -265,7 +265,7 @@ class _WhatsNew extends StatelessWidget {
               const UmbralMark(size: 18),
               const SizedBox(width: 8),
               Text(
-                'OpenWard $appVersion',
+                'Vaelik $appVersion',
                 style: TextStyle(
                   fontSize: OwText.small,
                   fontWeight: FontWeight.w600,

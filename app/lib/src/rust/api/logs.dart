@@ -17,7 +17,7 @@ abstract class LogPlayer implements RustOpaqueInterface {
   /// Lets go of the recording, for good: a jump going on gives up.
   void close();
 
-  /// False when it stops short (OpenWard closed suddenly).
+  /// False when it stops short (Vaelik closed suddenly).
   bool complete();
 
   double duration();
@@ -57,7 +57,7 @@ enum LogEnd {
   /// The connection went away and did not come back.
   lost,
 
-  /// OpenWard closed without ending it.
+  /// Vaelik closed without ending it.
   appQuit,
 }
 

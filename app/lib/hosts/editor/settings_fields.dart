@@ -268,7 +268,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   /// Asks the core, which waits for the vault: once for each build and each
   /// change of the form, not for each field that needs it.
   void _resolve() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     // Drawn behind the lock (a new size, another theme): as it was.
     if (!vaultOpen(app)) return;
     _base = app.inherited(
@@ -1175,7 +1175,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                   isExpanded: true,
                   items: [
                     for (final c in {
-                      ...ref.read(openWardProvider).charsets(),
+                      ...ref.read(vaelikProvider).charsets(),
                       ?f.encoding,
                     })
                       DropdownMenuItem(value: c, child: Text(charsetLabel(c))),

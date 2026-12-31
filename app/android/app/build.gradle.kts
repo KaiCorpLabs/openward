@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.openward.openward"
+    namespace = "com.hesperialabs.vaelik"
     // What androidx.biometric 1.4 asks for. Flutter's own is 36: back to
     // flutter.compileSdkVersion once that is newer than this.
     compileSdk {
@@ -23,7 +23,7 @@ android {
     defaultConfig {
         // Final before the first upload to a store: it cannot change after
         // (docs/plan/movil.md, «Revisar después»).
-        applicationId = "dev.openward.openward"
+        applicationId = "com.hesperialabs.vaelik"
         // Android 9: BiometricPrompt and keys bound to it in the Keystore.
         minSdk = 28
         targetSdk = flutter.targetSdkVersion

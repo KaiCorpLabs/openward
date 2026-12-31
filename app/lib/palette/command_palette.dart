@@ -465,7 +465,7 @@ class _PaletteState extends ConsumerState<_Palette> {
           keys: macShortcuts ? '⌘L' : 'Ctrl+Alt+L',
           run: (_) async {
             home.read(historyProvider.notifier).flush();
-            await home.read(openWardProvider).lockVault();
+            await home.read(vaelikProvider).lockVault();
           },
         ),
       action(

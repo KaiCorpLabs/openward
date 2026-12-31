@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/app_localizations_en.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/window/shortcuts.dart';
+import 'package:vaelik/l10n/app_localizations_en.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/window/shortcuts.dart';
 
 List<String> _keys(List<ShortcutGroup> groups) => [
   for (final g in groups)

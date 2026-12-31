@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/vault.dart' show ProtocolKind;
-import 'package:openward/tabs/messages.dart';
-import 'package:openward/terminal/controller.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/vault.dart' show ProtocolKind;
+import 'package:vaelik/tabs/messages.dart';
+import 'package:vaelik/terminal/controller.dart';
 
 import 'fakes.dart';
 
@@ -67,11 +67,11 @@ HealthView _rtt(int ms) =>
     HealthView(stalled: false, silentMs: BigInt.zero, rttMs: ms);
 
 void main() {
-  late FakeOpenWard app;
+  late FakeVaelik app;
   late TerminalController c;
 
   setUp(() {
-    app = FakeOpenWard();
+    app = FakeVaelik();
     c = TerminalController(app: app, label: 'web-1', hostId: 'h1');
     addTearDown(c.dispose);
   });

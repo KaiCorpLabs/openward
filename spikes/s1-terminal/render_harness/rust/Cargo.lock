@@ -1383,38 +1383,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "openward-ghostty"
-version = "0.3.4-beta.4"
-dependencies = [
- "openward-term",
-]
-
-[[package]]
-name = "openward-ssh"
-version = "0.3.4-beta.4"
-dependencies = [
- "anyhow",
- "data-encoding",
- "hmac",
- "md5",
- "pkcs8",
- "russh",
- "sha1",
- "signature",
- "ssh-key",
- "thiserror 2.0.21",
- "tokio",
- "zeroize",
-]
-
-[[package]]
-name = "openward-term"
-version = "0.3.4-beta.4"
-dependencies = [
- "alacritty_terminal",
-]
-
-[[package]]
 name = "oslog"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1793,13 +1761,13 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
- "openward-ghostty",
- "openward-ssh",
- "openward-term",
  "portable-pty",
  "s1-corpus",
  "serde_json",
  "tokio",
+ "vaelik-ghostty",
+ "vaelik-ssh",
+ "vaelik-term",
 ]
 
 [[package]]
@@ -2423,6 +2391,38 @@ name = "untrusted"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
+
+[[package]]
+name = "vaelik-ghostty"
+version = "0.3.4-beta.4"
+dependencies = [
+ "vaelik-term",
+]
+
+[[package]]
+name = "vaelik-ssh"
+version = "0.3.4-beta.4"
+dependencies = [
+ "anyhow",
+ "data-encoding",
+ "hmac",
+ "md5",
+ "pkcs8",
+ "russh",
+ "sha1",
+ "signature",
+ "ssh-key",
+ "thiserror 2.0.21",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "vaelik-term"
+version = "0.3.4-beta.4"
+dependencies = [
+ "alacritty_terminal",
+]
 
 [[package]]
 name = "version_check"

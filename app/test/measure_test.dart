@@ -6,17 +6,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/app.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/hosts/editor/form.dart' show SettingsForm;
-import 'package:openward/hosts/editor/settings_fields.dart';
-import 'package:openward/hosts/editors.dart';
-import 'package:openward/hosts/hosts_page.dart';
-import 'package:openward/src/rust/api/local_data.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/welcome/whats_new.dart';
+import 'package:vaelik/app.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/hosts/editor/form.dart' show SettingsForm;
+import 'package:vaelik/hosts/editor/settings_fields.dart';
+import 'package:vaelik/hosts/editors.dart';
+import 'package:vaelik/hosts/hosts_page.dart';
+import 'package:vaelik/src/rust/api/local_data.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
 import 'measure.dart';
@@ -276,9 +276,9 @@ void main() {
             .update((s) => s.copyWith(terminalPadding: i.toDouble()));
         await tester.pump();
       }
-      final app = builds['$OpenWardApp'] ?? 0;
+      final app = builds['$VaelikApp'] ?? 0;
       final material = builds['$MaterialApp'] ?? 0;
-      measured('UI-166', 'OpenWardApp builds in $changes changes', app);
+      measured('UI-166', 'VaelikApp builds in $changes changes', app);
       measured('UI-166', 'MaterialApp builds in $changes changes', material);
       // The changes did arrive.
       expect(container.read(settingsProvider).terminalPadding, changes - 1);

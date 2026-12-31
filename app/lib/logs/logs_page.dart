@@ -19,7 +19,7 @@ import '../l10n/l10n.dart';
 import '../security/state.dart';
 import '../settings/settings_page.dart' show SettingsSection, openSettings;
 import '../sftp/format.dart' show formatSize;
-import '../src/rust/api/app.dart' show OpenWard;
+import '../src/rust/api/app.dart' show Vaelik;
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 import '../terminal/keys.dart';
@@ -60,7 +60,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   String _searched = '';
   List<LogFound> _found = const [];
   bool _searching = false;
-  late final OpenWard _app = ref.read(openWardProvider);
+  late final Vaelik _app = ref.read(vaelikProvider);
 
   /// The days, and the sessions of each, as the list has them.
   _Rows? _rows;
@@ -321,7 +321,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   Widget _header(BuildContext context, List<LogEntry> entries) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final usage = app.logsUsage();
     final config = ref.watch(logsConfigProvider);
     final size = formatSize(l, usage.bytes.toInt());
@@ -1020,7 +1020,7 @@ class _PreviewState extends ConsumerState<_Preview> {
   @override
   void initState() {
     super.initState();
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final e = widget.entry;
     if (!e.recorded) return;
     // One of the two: each goes over the whole recording.

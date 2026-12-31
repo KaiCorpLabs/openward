@@ -15,7 +15,7 @@ Future<void> main() => integrationDriver(
     final shots = data?['screenshots'];
     if (shots is! Map) return;
     final dir = Directory(
-      Platform.environment['OPENWARD_SHOTS'] ?? 'build/shots',
+      Platform.environment['VAELIK_SHOTS'] ?? 'build/shots',
     );
     for (final MapEntry(:key, :value) in shots.entries) {
       final file = File('${dir.path}/$key.png');

@@ -7,16 +7,16 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/app.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/startup.dart';
-import 'package:openward/startup_error.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/welcome/whats_new.dart';
+import 'package:vaelik/app.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/startup.dart';
+import 'package:vaelik/startup_error.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
 import 'measure.dart';
@@ -25,7 +25,7 @@ void main() {
   setUpAll(() => RustLib.initMock(api: LockApi()));
 
   late Directory dir;
-  setUp(() => dir = Directory.systemTemp.createTempSync('openward-start-'));
+  setUp(() => dir = Directory.systemTemp.createTempSync('vaelik-start-'));
   tearDown(() => dir.deleteSync(recursive: true));
 
   void settings(String json) =>
@@ -34,7 +34,7 @@ void main() {
   /// The window, up to where it waits for `open`.
   Future<void> start(
     WidgetTester tester,
-    Future<OpenWard> Function(String dir) open,
+    Future<Vaelik> Function(String dir) open,
   ) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
@@ -51,7 +51,7 @@ void main() {
   }
 
   final background = find.byType(ColoredBox);
-  final name = find.text('OpenWard');
+  final name = find.text('Vaelik');
   final line = find.byType(LinearProgressIndicator);
 
   testWidgets('UI-133: the background at once, the name if it takes a while', (
@@ -65,7 +65,7 @@ void main() {
       if (tester.binding.sendFramesToEngine) {
         painted = background.evaluate().length;
       }
-      return Completer<OpenWard>().future;
+      return Completer<Vaelik>().future;
     });
     measured('UI-133', 'on screen as the core starts to open', painted);
     expect(painted, 1);
@@ -85,7 +85,7 @@ void main() {
 
   testWidgets('with motion reduced the line is still', (tester) async {
     settings('{"motion": "reduce"}');
-    await start(tester, (_) => Completer<OpenWard>().future);
+    await start(tester, (_) => Completer<Vaelik>().future);
     await tester.pump(const Duration(milliseconds: 310));
     expect(tester.widget<LinearProgressIndicator>(line).value, 1);
   });
@@ -97,7 +97,7 @@ void main() {
     await tester.pumpWidget(
       Startup(
         dataDir: () => folder.future,
-        open: (_) => Completer<OpenWard>().future,
+        open: (_) => Completer<Vaelik>().future,
       ),
     );
     await tester.pump();
@@ -115,7 +115,7 @@ void main() {
     settings('{"welcomed": true, "seen_news": "$newsVersion"}');
     // No time passes: neither the name nor the line had theirs.
     await start(tester, (_) async => LockCore());
-    expect(find.byType(OpenWardApp), findsOneWidget);
+    expect(find.byType(VaelikApp), findsOneWidget);
     await tester.pumpAndSettle();
     await end(tester);
   });
@@ -124,7 +124,7 @@ void main() {
     tester,
   ) async {
     settings('{"welcomed": true, "seen_news": "$newsVersion"}');
-    const security = MethodChannel('openward/security');
+    const security = MethodChannel('vaelik/security');
     final messenger = tester.binding.defaultBinaryMessenger;
     final told = <String>[];
     messenger.setMockMethodCallHandler(security, (call) async {
@@ -133,7 +133,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(security, null));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    final opening = Completer<OpenWard>();
+    final opening = Completer<Vaelik>();
     var opened = false;
     await start(tester, (_) {
       opened = true;
@@ -145,14 +145,14 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
     opening.complete(LockCore());
     await tester.pump();
-    expect(find.byType(OpenWardApp), findsOneWidget);
+    expect(find.byType(VaelikApp), findsOneWidget);
     expect(told, contains('ready'));
     // And it draws as any other once it is shown.
     tester.binding
       ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
       ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.byType(OpenWardApp), findsOneWidget);
+    expect(find.byType(VaelikApp), findsOneWidget);
     await end(tester);
   });
 
@@ -162,7 +162,7 @@ void main() {
     settings(
       '{"welcomed": true, "seen_news": "$newsVersion", "language": "es"}',
     );
-    const security = MethodChannel('openward/security');
+    const security = MethodChannel('vaelik/security');
     final messenger = tester.binding.defaultBinaryMessenger;
     final told = <String>[];
     // As the runners do: it is kept until the app says it is ready.
@@ -181,7 +181,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(security, null));
     final core = LockCore();
-    final opening = Completer<OpenWard>();
+    final opening = Completer<Vaelik>();
     await start(tester, (_) => opening.future);
     await tester.pump(const Duration(seconds: 1));
     expect(told, isEmpty, reason: 'there is nothing to lock yet');
@@ -209,16 +209,13 @@ void main() {
           dataDir: () async => throw const FileSystemException('no home'),
           open: (_) {
             opened = true;
-            return Completer<OpenWard>().future;
+            return Completer<Vaelik>().future;
           },
         ),
       );
       await tester.pumpAndSettle();
       expect(tester.binding.sendFramesToEngine, isTrue);
-      expect(
-        find.text('OpenWard no ha podido abrir sus datos'),
-        findsOneWidget,
-      );
+      expect(find.text('Vaelik no ha podido abrir sus datos'), findsOneWidget);
       expect(
         find.textContaining('encontrar ni crear la carpeta'),
         findsOneWidget,

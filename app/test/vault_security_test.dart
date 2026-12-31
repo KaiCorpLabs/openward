@@ -7,24 +7,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/security/backups.dart';
-import 'package:openward/security/boundary.dart';
-import 'package:openward/security/settings.dart';
-import 'package:openward/security/onboarding.dart';
-import 'package:openward/security/start_over.dart';
-import 'package:openward/security/credentials.dart';
-import 'package:openward/src/rust/api/credentials.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/ui/umbral.dart';
-import 'package:openward/window/chrome.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/security/backups.dart';
+import 'package:vaelik/security/boundary.dart';
+import 'package:vaelik/security/settings.dart';
+import 'package:vaelik/security/onboarding.dart';
+import 'package:vaelik/security/start_over.dart';
+import 'package:vaelik/security/credentials.dart';
+import 'package:vaelik/src/rust/api/credentials.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/umbral.dart';
+import 'package:vaelik/window/chrome.dart';
 
 import 'fakes.dart';
 
-class Core extends FakeOpenWard {
+class Core extends FakeVaelik {
   /// What the core says to a password or a kit that is not the right one.
   static const wrongCredential = VaultError(
     kind: VaultErrorKind.credential,
@@ -143,7 +143,7 @@ class _PrivateViewState extends State<PrivateView> {
 }
 
 Widget harness(Core core, {Widget home = const PrivateView()}) => ProviderScope(
-  overrides: [openWardProvider.overrideWithValue(core)],
+  overrides: [vaelikProvider.overrideWithValue(core)],
   child: MaterialApp(
     theme: materialTheme(OwThemes.grafito),
     localizationsDelegates: const [
@@ -167,7 +167,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            openWardProvider.overrideWithValue(core),
+            vaelikProvider.overrideWithValue(core),
             savedCredentialsProvider.overrideWith(
               (ref) async => [
                 const SavedCredential(
@@ -266,7 +266,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [openWardProvider.overrideWithValue(core)],
+          overrides: [vaelikProvider.overrideWithValue(core)],
           child: MaterialApp(
             localizationsDelegates: const [
               AppLocalizations.delegate,
@@ -411,7 +411,7 @@ void main() {
       core.preparation = Completer<String>();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [openWardProvider.overrideWithValue(core)],
+          overrides: [vaelikProvider.overrideWithValue(core)],
           child: MaterialApp(
             localizationsDelegates: const [
               AppLocalizations.delegate,
@@ -550,7 +550,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('vault.unlock')));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('another OpenWard has this data open'),
+      find.textContaining('another Vaelik has this data open'),
       findsOneWidget,
     );
     await tester.tap(find.text('Details'));
@@ -561,7 +561,7 @@ void main() {
     // It goes with what it was about.
     await tester.tap(find.text('Use recovery kit'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('another OpenWard'), findsNothing);
+    expect(find.textContaining('another Vaelik'), findsNothing);
     expect(find.text('Details'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await core.securityEvents.close();
@@ -652,7 +652,7 @@ void main() {
     await tester.pumpAndSettle();
     final codec = const StandardMethodCodec();
     await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-      'openward/security',
+      'vaelik/security',
       codec.encodeMethodCall(const MethodCall('suspend')),
       (_) {},
     );
@@ -676,7 +676,7 @@ void main() {
       late bool chromeButtons;
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [openWardProvider.overrideWithValue(core)],
+          overrides: [vaelikProvider.overrideWithValue(core)],
           child: MaterialApp(
             theme: materialTheme(OwThemes.papel),
             localizationsDelegates: const [
@@ -808,7 +808,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            openWardProvider.overrideWithValue(core),
+            vaelikProvider.overrideWithValue(core),
             savedCredentialsProvider.overrideWith((ref) async => const []),
           ],
           child: MaterialApp(

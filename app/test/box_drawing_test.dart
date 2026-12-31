@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/terminal/box_drawing.dart';
+import 'package:vaelik/terminal/box_drawing.dart';
 
 const _w = 16;
 const _h = 32;

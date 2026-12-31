@@ -406,7 +406,7 @@ class ImportPreview {
   /// Imported before: importing again leaves it as it is.
   final bool existing;
 
-  /// Tunnels (its forwards) it would bring that are not in OpenWard yet.
+  /// Tunnels (its forwards) it would bring that are not in Vaelik yet.
   final int tunnels;
 
   /// It would forward the agent: its server could use the user's keys.
@@ -990,10 +990,10 @@ enum VaultErrorKind {
   /// What was asked does not hold together (a field missing, a wrong id).
   invalid,
 
-  /// Written by a newer version of OpenWard.
+  /// Written by a newer version of Vaelik.
   newerFormat,
 
-  /// Another OpenWard has it open.
+  /// Another Vaelik has it open.
   openElsewhere,
 
   /// A file that was shown changed before the change (`known_hosts`).
@@ -1024,7 +1024,7 @@ enum VaultErrorKind {
   /// The system does not give the key it keeps.
   systemKey,
 
-  /// The file is not a copy of OpenWard's, or it is damaged.
+  /// The file is not a copy of Vaelik's, or it is damaged.
   notABackup,
 
   /// It is not the copy that was looked at.

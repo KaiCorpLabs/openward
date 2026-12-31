@@ -35,7 +35,7 @@ Future<bool> showHostEditor(
   HostSpec? draft,
   String? field,
 }) async {
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   if (id != null && !_opens(context, () => app.host(id: id))) return false;
   return showSidePanel(
     context,
@@ -67,7 +67,7 @@ Future<bool> showGroupEditor(
   String? parentId,
   String? field,
 }) async {
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   if (id != null &&
       !_opens(context, () {
         app.inherited(
@@ -164,7 +164,7 @@ class _HostEditor extends ConsumerStatefulWidget {
 class _HostEditorState extends ConsumerState<_HostEditor> {
   late final HostDetail? _detail = widget.id == null
       ? null
-      : ref.read(openWardProvider).host(id: widget.id!);
+      : ref.read(vaelikProvider).host(id: widget.id!);
   late final HostSpec _spec =
       _detail?.spec ??
       widget.draft ??
@@ -249,7 +249,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
       favorite: _favorite,
       systemCode: _systemCode,
     );
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final library = ref.read(libraryProvider.notifier);
     try {
       final d = _detail;
@@ -285,7 +285,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
   /// protocol, or its group's. Behind the lock, where a new size or theme
   /// still draws it, as it was.
   ProtocolKind get _protocol {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     if (vaultOpen(app)) {
       _fromGroup = app
           .inherited(groupId: _group, identity: null, identityId: '')
@@ -426,7 +426,7 @@ class _GroupEditor extends ConsumerStatefulWidget {
 class _GroupEditorState extends ConsumerState<_GroupEditor> {
   late final GroupDetail? _detail = widget.id == null
       ? null
-      : ref.read(openWardProvider).group(id: widget.id!);
+      : ref.read(vaelikProvider).group(id: widget.id!);
   late final GroupSpec _spec =
       _detail?.spec ?? GroupSpec(name: '', parentId: widget.parentId);
   late final _name = TextEditingController(text: _spec.name);
@@ -455,7 +455,7 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
 
   Future<void> _save() async {
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final name = _name.text.trim();
     // Locked, saving is what says so.
     final from = vaultOpen(app)

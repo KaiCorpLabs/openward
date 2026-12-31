@@ -226,7 +226,7 @@ class _LogChipState extends ConsumerState<LogChip> {
     final c = context.ow.colors;
     final s = widget.controller;
     final id = s.logId;
-    final entry = id == null ? null : ref.read(openWardProvider).log(id: id);
+    final entry = id == null ? null : ref.read(vaelikProvider).log(id: id);
     final String title;
     final String sub;
     if (s.logStopped case final stopped?) {
@@ -325,7 +325,7 @@ class _LogChipState extends ConsumerState<LogChip> {
     if (host == null) return null;
     final HostDetail detail;
     try {
-      detail = ref.read(openWardProvider).host(id: hostId);
+      detail = ref.read(vaelikProvider).host(id: hostId);
     } on VaultError {
       // Its group or identity is damaged: there is nothing to edit.
       return null;

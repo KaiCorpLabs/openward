@@ -13,13 +13,13 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 class KnownHostRow {
   final KnownSourceKind source;
 
-  /// The vault item, for OpenWard's.
+  /// The vault item, for Vaelik's.
   final String id;
 
   /// The line, from 1, for the file's.
   final int line;
 
-  /// When OpenWard trusted it (ms since the epoch).
+  /// When Vaelik trusted it (ms since the epoch).
   final PlatformInt64? addedMs;
 
   /// As written; pass it back to `forget_known_host`.
@@ -90,7 +90,7 @@ class KnownHostRow {
 enum KnownMarkerKind { certAuthority, revoked }
 
 enum KnownSourceKind {
-  openWard,
+  vaelik,
 
   /// `~/.ssh/known_hosts`.
   file,

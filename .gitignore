@@ -39,7 +39,7 @@ authorized_keys
 .ssh/
 *.log
 # …except the importers' fixtures, which hold made-up data only.
-!core/crates/openward-import/tests/fixtures/**
+!core/crates/vaelik-import/tests/fixtures/**
 .local/
 
 # Local assistant notes

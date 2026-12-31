@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/terminal/cells.dart';
-import 'package:openward/terminal/frame.dart';
-import 'package:openward/terminal/highlight.dart';
+import 'package:vaelik/terminal/cells.dart';
+import 'package:vaelik/terminal/frame.dart';
+import 'package:vaelik/terminal/highlight.dart';
 
 import 'measure.dart';
 import 'rule_fakes.dart';

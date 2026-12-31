@@ -8,31 +8,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/errors.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/home.dart';
-import 'package:openward/hosts/editors.dart';
-import 'package:openward/import/programs.dart';
-import 'package:openward/keys/key_dialogs.dart';
-import 'package:openward/keys/keys.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/logs/log_viewer.dart';
-import 'package:openward/logs/logs.dart';
-import 'package:openward/logs/logs_page.dart';
-import 'package:openward/security/backups.dart';
-import 'package:openward/security/recovery.dart';
-import 'package:openward/security/settings.dart';
-import 'package:openward/settings/settings_page.dart';
-import 'package:openward/src/rust/api/backups.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/prompt_card.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/terminal_pane.dart';
-import 'package:openward/welcome/first_run.dart';
+import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/home.dart';
+import 'package:vaelik/hosts/editors.dart';
+import 'package:vaelik/import/programs.dart';
+import 'package:vaelik/keys/key_dialogs.dart';
+import 'package:vaelik/keys/keys.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/logs/log_viewer.dart';
+import 'package:vaelik/logs/logs.dart';
+import 'package:vaelik/logs/logs_page.dart';
+import 'package:vaelik/security/backups.dart';
+import 'package:vaelik/security/recovery.dart';
+import 'package:vaelik/security/settings.dart';
+import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/src/rust/api/backups.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/prompt_card.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/welcome/first_run.dart';
 
 import 'fakes.dart';
 import 'lock_fakes.dart';
@@ -254,7 +254,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(field('host.label'), 'otro');
       await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-        'openward/security',
+        'vaelik/security',
         const StandardMethodCodec().encodeMethodCall(
           const MethodCall('suspend'),
         ),
@@ -843,7 +843,7 @@ void main() {
     Future<void> tell(String method) async {
       unawaited(
         tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-          'openward/security',
+          'vaelik/security',
           const StandardMethodCodec().encodeMethodCall(MethodCall(method)),
           (_) {},
         ),
@@ -888,7 +888,7 @@ void main() {
       var answered = false;
       unawaited(
         tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-          'openward/security',
+          'vaelik/security',
           const StandardMethodCodec().encodeMethodCall(
             const MethodCall('resume'),
           ),
@@ -926,7 +926,7 @@ void main() {
     var answered = false;
     unawaited(
       tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-        'openward/security',
+        'vaelik/security',
         const StandardMethodCodec().encodeMethodCall(
           const MethodCall('resume'),
         ),
@@ -956,7 +956,7 @@ void main() {
     core.security = securityView(VaultPhase.locked);
     expect(core.hosts(), isEmpty);
     expect(core.transfersSince(revision: BigInt.zero), isNull);
-    expect(FakeOpenWard().transfersSince(revision: BigInt.zero)!.jobs, isEmpty);
+    expect(FakeVaelik().transfersSince(revision: BigInt.zero)!.jobs, isEmpty);
     expect(appNavigator, isNotNull);
   });
 }

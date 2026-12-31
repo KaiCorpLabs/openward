@@ -1,6 +1,6 @@
 # Política de seguridad
 
-OpenWard gestiona credenciales SSH, así que nos tomamos en serio cualquier vulnerabilidad, incluso en esta fase temprana.
+Vaelik gestiona credenciales SSH, así que nos tomamos en serio cualquier vulnerabilidad, incluso en esta fase temprana.
 
 ## Cómo reportar
 
@@ -18,7 +18,7 @@ Incluye, si puedes:
 - Coordinación de la divulgación: publicamos el aviso cuando hay una corrección disponible, o a los 90 días si no la hay, salvo acuerdo distinto.
 - Te mencionamos en el aviso si quieres.
 
-**Si ya se está aprovechando, o crees que alguien ha alterado OpenWard o sus descargas, dilo en la primera línea.** Esos casos se miran en cuanto se leen y no esperan a los plazos de arriba: avisamos a los usuarios aunque no haya corrección y, si procede, a las autoridades ([procedimiento](docs/dev/avisos-de-vulnerabilidades.md)).
+**Si ya se está aprovechando, o crees que alguien ha alterado Vaelik o sus descargas, dilo en la primera línea.** Esos casos se miran en cuanto se leen y no esperan a los plazos de arriba: avisamos a los usuarios aunque no haya corrección y, si procede, a las autoridades ([procedimiento](docs/dev/avisos-de-vulnerabilidades.md)).
 
 ## Versiones con soporte
 
@@ -27,11 +27,11 @@ Incluye, si puedes:
 | La última beta publicada (hoy, 0.4.0-beta.10) | Sí, en la beta siguiente |
 | Las anteriores, incluida la serie 0.3 | No: actualiza |
 
-No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores.
+No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores. Vaelik se llamaba OpenWard hasta la 0.4.0-beta.10: esta política cubre también esas versiones.
 
 ## Estado actual
 
-OpenWard está en **beta** (0.4.0-beta.10) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de OpenWard. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege OpenWard, de quién y con qué condiciones.
+Vaelik está en **beta** (0.4.0-beta.10) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de Vaelik. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege Vaelik, de quién y con qué condiciones.
 
 **El cifrado lo eliges tú.** Al crear un perfil, o al abrir uno de la 0.3, hay tres opciones ([contrato](spec/vault-onboarding-v1.md)):
 
@@ -48,7 +48,7 @@ OpenWard está en **beta** (0.4.0-beta.10) y **no tiene auditoría externa**. La
 
 **Qué no hace cambiar la contraseña o el kit.** No cambia las claves del vault: quien tenga una copia antigua, y la contraseña o el kit de entonces, puede leer también una reciente. Si crees que alguien ha entrado, empieza con un vault nuevo desde **Ajustes → Seguridad** y cambia en los servidores las claves y contraseñas que guardaba.
 
-**Si algo está dañado.** Un registro del vault o un archivo local cifrado que no supera la comprobación se aparta: no se usa, no se borra y no se cambia, y lo demás se abre. Mientras haya registros apartados, OpenWard pregunta antes de confiar en una clave de host que no esté aceptada en la app, y las copias se hacen sin ellos y lo dicen. Una cabecera dañada sigue cerrando el vault ([registros](spec/vault-sqlite-v2.md#rows-set-aside), [archivos](spec/protected-local-v1.md#files-set-aside)).
+**Si algo está dañado.** Un registro del vault o un archivo local cifrado que no supera la comprobación se aparta: no se usa, no se borra y no se cambia, y lo demás se abre. Mientras haya registros apartados, Vaelik pregunta antes de confiar en una clave de host que no esté aceptada en la app, y las copias se hacen sin ellos y lo dicen. Una cabecera dañada sigue cerrando el vault ([registros](spec/vault-sqlite-v2.md#rows-set-aside), [archivos](spec/protected-local-v1.md#files-set-aside)).
 
 **Qué secretos guarda.** Claves privadas SSH, contraseñas y frases de paso, solo cuando lo pides y solo en un vault cifrado: uno sin cifrar los rechaza. Por defecto las claves se usan desde su archivo y las contraseñas se preguntan. Los PIN y los códigos de un solo uso no se guardan nunca. De una clave de Secure Enclave o de una llave FIDO2 solo hay una referencia ([Secure Enclave](spec/secure-enclave-ssh-v1.md)).
 

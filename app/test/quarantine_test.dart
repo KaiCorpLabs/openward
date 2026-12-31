@@ -3,24 +3,24 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/address.dart';
-import 'package:openward/core/connection.dart';
-import 'package:openward/core/errors.dart';
-import 'package:openward/core/local_documents.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/history/history.dart';
-import 'package:openward/home/recent.dart';
-import 'package:openward/hosts/editors.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/security/quarantine.dart';
-import 'package:openward/src/rust/api/quarantine.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/address.dart';
+import 'package:vaelik/core/connection.dart';
+import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/core/local_documents.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/history/history.dart';
+import 'package:vaelik/home/recent.dart';
+import 'package:vaelik/hosts/editors.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/security/quarantine.dart';
+import 'package:vaelik/src/rust/api/quarantine.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -30,7 +30,7 @@ const _refused = VaultError(
 );
 
 /// A core with things that did not open; `mended` ones do at the next try.
-class Core extends FakeOpenWard {
+class Core extends FakeVaelik {
   Core() {
     damaged = [
       const QuarantineView(
@@ -173,7 +173,7 @@ void main() {
   ProviderContainer container() {
     final c = ProviderContainer(
       overrides: [
-        openWardProvider.overrideWithValue(core),
+        vaelikProvider.overrideWithValue(core),
         settingsFileProvider.overrideWithValue(
           File('${dir.path}/settings.json'),
         ),
@@ -185,7 +185,7 @@ void main() {
 
   Widget app(Widget home) => ProviderScope(
     overrides: [
-      openWardProvider.overrideWithValue(core),
+      vaelikProvider.overrideWithValue(core),
       settingsFileProvider.overrideWithValue(File('${dir.path}/settings.json')),
     ],
     child: MaterialApp(
@@ -364,12 +364,12 @@ void main() {
         ),
       }
       ..documents[LocalDocument.sshSessions] =
-          '{"openward-1":"gone","openward-2":"web"}';
+          '{"vaelik-1":"gone","vaelik-2":"web"}';
     final c = container();
     c.listen(tabsProvider, (_, _) {});
     c.read(tabsProvider.notifier).restoreSshSessions();
     expect(c.read(tabsProvider).sessions, isEmpty);
-    expect(core.documents[LocalDocument.sshSessions], '{"openward-2":"web"}');
+    expect(core.documents[LocalDocument.sshSessions], '{"vaelik-2":"web"}');
 
     // It opens at another try: so does its session.
     core
@@ -379,7 +379,7 @@ void main() {
     c.read(libraryProvider.notifier).refresh();
     await c.read(quarantineProvider.notifier).retry();
     expect(c.read(tabsProvider).sessions.map((s) => s.hostId), ['web']);
-    expect(core.calls, ['resume web openward-2']);
+    expect(core.calls, ['resume web vaelik-2']);
   });
 
   testWidgets('a host that depends on a damaged record is not edited', (

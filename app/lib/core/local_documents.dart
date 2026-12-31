@@ -28,7 +28,7 @@ abstract interface class LocalDocuments {
 /// none to open a recording.
 class DocumentFlushes {
   DocumentFlushes(this.app);
-  final OpenWard app;
+  final Vaelik app;
   final _running = <LocalDocument, Future<void>>{};
   final _next = <LocalDocument, Future<void>>{};
 
@@ -61,12 +61,12 @@ class DocumentFlushes {
 
 /// One for the app: what is on its way outlives a lock.
 final _flushesProvider = Provider<DocumentFlushes>(
-  (ref) => DocumentFlushes(ref.read(openWardProvider)),
+  (ref) => DocumentFlushes(ref.read(vaelikProvider)),
 );
 
 class NativeLocalDocuments implements LocalDocuments {
   NativeLocalDocuments(this.app, this.visible, this._flushes);
-  final OpenWard app;
+  final Vaelik app;
   final DocumentFlushes _flushes;
   @override
   final bool visible;
@@ -95,7 +95,7 @@ class NativeLocalDocuments implements LocalDocuments {
 
 final localDocumentsProvider = Provider<LocalDocuments>(
   (ref) => NativeLocalDocuments(
-    ref.read(openWardProvider),
+    ref.read(vaelikProvider),
     vaultVisible(ref.watch(securityProvider)),
     ref.read(_flushesProvider),
   ),

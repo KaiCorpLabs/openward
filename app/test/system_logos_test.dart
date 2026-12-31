@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/environment.dart';
-import 'package:openward/ui/svg_path.dart';
-import 'package:openward/ui/system_logos.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/environment.dart';
+import 'package:vaelik/ui/svg_path.dart';
+import 'package:vaelik/ui/system_logos.dart';
+import 'package:vaelik/ui/themes.dart';
 
 /// The outline's bounds, measured along it (getBounds counts the curves'
 /// control points).

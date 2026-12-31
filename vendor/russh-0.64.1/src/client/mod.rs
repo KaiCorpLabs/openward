@@ -96,7 +96,7 @@ pub struct Session {
     target_window_size: u32,
     pending_reads: Vec<Vec<u8>>,
     pending_len: u32,
-    /// OpenWard: channels that get no more until their readers catch up, and
+    /// Vaelik: channels that get no more until their readers catch up, and
     /// when to look at them next.
     behind: Vec<ChannelId>,
     look_behind: Option<tokio::time::Instant>,
@@ -108,7 +108,7 @@ pub struct Session {
     server_sig_algs: Option<Vec<Algorithm>>,
 }
 
-/// OpenWard: how often it looks whether the reader of a channel caught up.
+/// Vaelik: how often it looks whether the reader of a channel caught up.
 const LOOK_BEHIND: Duration = Duration::from_millis(20);
 
 impl Drop for Session {
@@ -330,7 +330,7 @@ pub enum DisconnectReason<E: From<crate::Error> + Send> {
 /// the request/response cycle.
 pub struct Handle<H: Handler> {
     sender: Sender<Msg>,
-    /// OpenWard: to close a channel that came for nobody, from a drop.
+    /// Vaelik: to close a channel that came for nobody, from a drop.
     priority_sender: UnboundedSender<Msg>,
     receiver: UnboundedReceiver<Reply>,
     join: russh_util::runtime::JoinHandle<Result<(), H::Error>>,
@@ -343,7 +343,7 @@ impl<H: Handler> Drop for Handle<H> {
     }
 }
 
-/// OpenWard: a channel that whoever opened it may stop waiting for, with its
+/// Vaelik: a channel that whoever opened it may stop waiting for, with its
 /// confirmation already here. It is closed then: left open, it would count
 /// against the server's `MaxSessions` for as long as the connection lasts.
 struct Unclaimed<'a> {
@@ -370,7 +370,7 @@ impl<H: Handler> Handle<H> {
         self.sender.is_closed()
     }
 
-    /// OpenWard: waits until `is_closed`.
+    /// Vaelik: waits until `is_closed`.
     pub async fn closed(&self) {
         self.sender.closed().await;
     }
@@ -1462,7 +1462,7 @@ impl Session {
             let rekey_timer =
                 crate::future_or_pending(self.rekey_time_remaining(), tokio::time::sleep);
             pin!(rekey_timer);
-            // OpenWard: to see whether those who read a channel caught up.
+            // Vaelik: to see whether those who read a channel caught up.
             let behind_timer =
                 crate::future_or_pending(self.look_behind, tokio::time::sleep_until);
             pin!(behind_timer);
@@ -1623,7 +1623,7 @@ impl Session {
         result
     }
 
-    /// OpenWard: counts `data` that came for `channel`. More is asked for
+    /// Vaelik: counts `data` that came for `channel`. More is asked for
     /// only while its reader keeps up: what waits for it is bounded by the
     /// window, and does not stop what comes for the others. Whether more was
     /// asked for.
@@ -1645,7 +1645,7 @@ impl Session {
         Ok(false)
     }
 
-    /// OpenWard: asks for more for the channels whose readers caught up.
+    /// Vaelik: asks for more for the channels whose readers caught up.
     fn caught_up(&mut self) -> Result<(), crate::Error> {
         let target = self.common.config.window_size;
         for channel in std::mem::take(&mut self.behind) {
@@ -3239,7 +3239,7 @@ pub trait Handler: Sized + Send {
     }
 
     /// Called when the server answers a global request, before it is told apart
-    /// by the order they were made in (OPENWARD_PATCH.md).
+    /// by the order they were made in (VAELIK_PATCH.md).
     fn global_request_answered(&mut self) {}
 
     /// Called when the server sent a disconnect message

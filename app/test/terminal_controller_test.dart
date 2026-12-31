@@ -3,13 +3,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/src/rust/api/session.dart' show TerminalSession;
-import 'package:openward/src/rust/api/session.dart' as core show TermFrame;
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/frame.dart';
-import 'package:openward/terminal/highlight.dart';
-import 'package:openward/terminal/palette.dart';
-import 'package:openward/terminal/renderer.dart';
+import 'package:vaelik/src/rust/api/session.dart' show TerminalSession;
+import 'package:vaelik/src/rust/api/session.dart' as core show TermFrame;
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/frame.dart';
+import 'package:vaelik/terminal/highlight.dart';
+import 'package:vaelik/terminal/palette.dart';
+import 'package:vaelik/terminal/renderer.dart';
 
 import 'measure.dart';
 import 'phone.dart';

@@ -19,7 +19,7 @@ class TunnelBoard extends ChangeNotifier {
     refresh();
   }
 
-  final OpenWard app;
+  final Vaelik app;
   List<TunnelView> tunnels = const [];
   StreamSubscription<bool>? _changes;
 
@@ -87,7 +87,7 @@ String listenText(TunnelView t) {
 }
 
 final tunnelBoardProvider = Provider<TunnelBoard>((ref) {
-  final board = TunnelBoard(ref.watch(openWardProvider));
+  final board = TunnelBoard(ref.watch(vaelikProvider));
   ref.onDispose(board.dispose);
   return board;
 });
@@ -118,7 +118,7 @@ Future<void> openTunnel(
   final navigator = Navigator.of(context, rootNavigator: true);
   final c = _Opening(
     tunnel.id,
-    app: ref.read(openWardProvider),
+    app: ref.read(vaelikProvider),
     label: tunnel.hostLabel,
   );
   // Done when it connected (and listens) or gave up.

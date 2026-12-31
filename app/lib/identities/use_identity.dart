@@ -45,7 +45,7 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
   /// Who would use it, as chosen now. Drawn behind the lock (a new size,
   /// another theme), as it was.
   List<IdentityUseRow> _rows() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     if (!vaultOpen(app)) return _last;
     return _last = app.identityUse(
       identityId: widget.identity.id,
@@ -65,7 +65,7 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
     final changed = identitiesChanged(ref);
     try {
       await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .useIdentity(
             identityId: widget.identity.id,
             choosers: [..._choosers],

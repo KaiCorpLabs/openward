@@ -58,7 +58,7 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
     final c = owOf(context).colors;
     final view = ref.watch(securityProvider);
     final pending = busy != null || view.phase == VaultPhase.changing;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final linux = app.nativeProtection() == NativeProtection.sessionKeyring;
     final topBar = customTitleBar && !ref.watch(fullScreenProvider);
     return Material(
@@ -103,7 +103,7 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
                                 onPressed: pending
                                     ? null
                                     : () => ref
-                                          .read(openWardProvider)
+                                          .read(vaelikProvider)
                                           .resumeLegacyVault(),
                                 child: Text(l.vaultResume),
                               )

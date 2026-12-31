@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds OpenWard for Linux in a container (podman or docker), from the
+# Builds Vaelik for Linux in a container (podman or docker), from the
 # working tree as it is, and packs the bundle:
 #
-#   app/tool/package-linux.sh   # → app/build/OpenWard-<version>[+<commit>]-linux-<arch>.tar.gz
+#   app/tool/package-linux.sh   # → app/build/Vaelik-<version>[+<commit>]-linux-<arch>.tar.gz
 #
 # The architecture is the machine's (x86_64, or aarch64 on Apple silicon);
 # ARCH=x86_64 on another asks for an emulated container, which works but
-# takes long. Unsigned, a tar.gz of Flutter's bundle: run `openward` in it.
+# takes long. Unsigned, a tar.gz of Flutter's bundle: run `vaelik` in it.
 # Downloads, the first time, what the image needs (Flutter, Rust, Zig) and
 # Ghostty's sources; both stay in the image and in a volume for the next.
 set -euo pipefail
@@ -37,7 +37,7 @@ platform=()
 rust="$(sed -n 's/^channel = "\(.*\)"/\1/p' core/rust-toolchain.toml)"
 flutter="$(jq -r .flutter .fvmrc)"
 zig=0.17.1
-image="openward-linux-build:flutter-$flutter-rust-$rust-zig-$zig-$arch"
+image="vaelik-linux-build:flutter-$flutter-rust-$rust-zig-$zig-$arch"
 context="$tmp/context"
 mkdir -p "$context"
 cp app/tool/linux/Containerfile app/tool/linux/install-tools.sh app/tool/linux/toolchain-pins.sh "$context/"
@@ -59,15 +59,15 @@ git ls-files -z --cached --others --exclude-standard | tar --null -T - -czf "$tm
 # SELinux (Fedora) would keep the container from reading the tree it is
 # handed: this one container goes unlabeled.
 "$runtime" run --rm ${platform[@]+"${platform[@]}"} --security-opt label=disable -v "$tmp:/io" \
-  -v "openward-linux-cache-$arch:/root/.cache" \
-  -v "openward-linux-cargo-$arch:/root/.cargo/registry" \
+  -v "vaelik-linux-cache-$arch:/root/.cache" \
+  -v "vaelik-linux-cargo-$arch:/root/.cargo/registry" \
   "$image" bash -euc '
     mkdir /src && tar -xzf /io/src.tgz -C /src && cd /src
-    core/crates/openward-ghostty/build-libghostty.sh
+    core/crates/vaelik-ghostty/build-libghostty.sh
     cd app && flutter pub get --enforce-lockfile && flutter build linux --release
     bundle="$(ls -d build/linux/*/release/bundle)"
-    tar -czf /io/out.tgz -C "$(dirname "$bundle")" --transform "s,^bundle,OpenWard," bundle'
+    tar -czf /io/out.tgz -C "$(dirname "$bundle")" --transform "s,^bundle,Vaelik," bundle'
 mkdir -p app/build
-out="app/build/OpenWard-$name-linux-$arch.tar.gz"
+out="app/build/Vaelik-$name-linux-$arch.tar.gz"
 mv "$tmp/out.tgz" "$out"
 echo "$out"

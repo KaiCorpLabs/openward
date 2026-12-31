@@ -2,12 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/terminal/palette.dart';
-import 'package:openward/terminal/schemes.dart';
-import 'package:openward/ui/environment.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/ui/tokens.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/terminal/palette.dart';
+import 'package:vaelik/terminal/schemes.dart';
+import 'package:vaelik/ui/environment.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/tokens.dart';
 
 /// WCAG 2 contrast ratio.
 double _contrast(Color a, Color b) {

@@ -6,13 +6,13 @@ use std::time::Instant;
 
 use ciborium::Value;
 use ed25519_dalek::{Signature, SigningKey};
-use openward_proto::{
-    Body, Data, Environment, EnvironmentMark, Extra, Host, Jump, Route, Settings, System,
-    SystemSource, envelope as v0,
-};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::Serialize;
+use vaelik_proto::{
+    Body, Data, Environment, EnvironmentMark, Extra, Host, Jump, Route, Settings, System,
+    SystemSource, envelope as v0,
+};
 
 use crate::cbor;
 use crate::dag::{self, Entries, Entry, Model};
@@ -104,7 +104,7 @@ fn header(i: usize, parents: usize) -> Header {
 
 #[derive(Debug, Serialize)]
 pub struct Sizes {
-    /// The body's CBOR, as `openward-proto` writes it.
+    /// The body's CBOR, as `vaelik-proto` writes it.
     pub body: usize,
     pub v0: usize,
     pub v1_three_way: usize,
