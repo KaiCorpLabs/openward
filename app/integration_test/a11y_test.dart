@@ -48,6 +48,8 @@ import 'package:openward/terminal/controller.dart';
 import 'package:openward/terminal/keys.dart';
 import 'package:openward/window/sidebar_state.dart';
 
+import '../test/core_folder.dart';
+
 final _frame = GlobalKey();
 
 /// The repository, found up from the test app's executable.
@@ -353,7 +355,6 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
   final l = lookupAppLocalizations(Locale(look.language));
   {
     final dir = await Directory.systemTemp.createTemp('openward-a11y-');
-    addTearDown(() => dir.delete(recursive: true));
     final ssh = Directory('${dir.path}/ssh')..createSync();
     const key =
         'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILg+ccEU+buKk8f5ORMPyzCAzWM04Omv+MOaI8CvGd7f';
@@ -362,6 +363,7 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       dataDir: '${dir.path}/data',
       sshDir: ssh.path,
     );
+    addTearDown(() => deleteCoreFolder(dir, core: app));
     final group = await app.createGroup(spec: const GroupSpec(name: 'prod'));
     final web = await app.createHost(
       spec: HostSpec(label: 'web', address: 'web.example.com', groupId: group),

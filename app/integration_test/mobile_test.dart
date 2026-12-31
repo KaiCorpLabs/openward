@@ -38,6 +38,8 @@ import 'package:openward/terminal/keys.dart';
 import 'package:openward/ui/tokens.dart';
 import 'package:openward/welcome/whats_new.dart';
 
+import '../test/core_folder.dart';
+
 /// pumpAndSettle with a short limit, as in ui_test.dart.
 Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(
   const Duration(milliseconds: 100),
@@ -117,7 +119,7 @@ void main() {
   });
   tearDown(() async {
     Device.debugMobile = null;
-    await dir.delete(recursive: true);
+    await deleteCoreFolder(dir, core: app);
   });
 
   /// The app at a phone's size (an iPhone 17 Pro's points).
@@ -379,11 +381,11 @@ void main() {
       return;
     }
     final fresh = await Directory.systemTemp.createTemp('openward-vault-');
-    addTearDown(() => fresh.delete(recursive: true));
     final vault = await OpenWard.open(
       dataDir: '${fresh.path}/data',
       requireOnboarding: true,
     );
+    addTearDown(() => deleteCoreFolder(fresh, core: vault));
     expect(vault.vaultOnboardingRequired(), isTrue);
     // Keychain on iOS; the Keystore, through VaultKeystore.kt, on Android.
     await vault.deferVaultSetup(linuxAck: false);
