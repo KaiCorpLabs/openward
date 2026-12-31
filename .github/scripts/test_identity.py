@@ -1,0 +1,41 @@
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+HOLDER = "José Manuel Cotarelo Linares (Hesperia Labs)"
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+class Identity(unittest.TestCase):
+    """Who Vaelik is from, and the names its data is kept under (ADR-011)."""
+
+    def test_the_data_folder_of_windows(self):
+        """path_provider makes it %APPDATA%\\CompanyName\\ProductName: with
+        another of either, the app starts empty and the data is left behind."""
+        values = dict(re.findall(r'^\s*VALUE "(\w+)", "([^"]*)"', read("app/windows/runner/Runner.rc"), re.M))
+        self.assertEqual((values["CompanyName"], values["ProductName"]), ("Hesperia Labs", "Vaelik"))
+
+    def test_the_data_folder_elsewhere(self):
+        for path, line in [
+            ("app/macos/Runner/Configs/AppInfo.xcconfig", "PRODUCT_BUNDLE_IDENTIFIER = com.hesperialabs.vaelik\n"),
+            ("app/linux/CMakeLists.txt", 'set(APPLICATION_ID "com.hesperialabs.vaelik")\n'),
+            ("app/android/app/build.gradle.kts", 'applicationId = "com.hesperialabs.vaelik"\n'),
+            ("app/ios/Runner.xcodeproj/project.pbxproj", "PRODUCT_BUNDLE_IDENTIFIER = com.hesperialabs.vaelik;\n"),
+        ]:
+            with self.subTest(path=path):
+                self.assertIn(line, read(path))
+
+    def test_the_holder(self):
+        for path, times in [("LICENSE", 2), ("NOTICE", 1), ("app/macos/Runner/Configs/AppInfo.xcconfig", 1)]:
+            with self.subTest(path=path):
+                self.assertEqual(re.findall(r"Copyright © \d+ (.*?\))", read(path)), [HOLDER] * times)
+        # Without the accent: the resource is compiled as ASCII.
+        self.assertIn(HOLDER.replace("é", "e"), read("app/windows/runner/Runner.rc"))
+
+
+if __name__ == "__main__":
+    unittest.main()

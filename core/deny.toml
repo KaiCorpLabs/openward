@@ -49,8 +49,7 @@ allow = [
     "Zlib",
     "Unicode-3.0",
     "Unlicense",
-    # File-level copyleft: fine in a larger work under any license, the
-    # GPL-3.0 the client gets at launch included.
+    # File-level copyleft: fine in a larger work under any license.
     # Allowed with inventory (expected: hpke-rs, serialport).
     "MPL-2.0",
 ]

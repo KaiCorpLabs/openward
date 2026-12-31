@@ -163,8 +163,8 @@ Con los cambios del hito Q2, el 2026-12-23: 4 de 4 en el simulador de iPhone (iO
 - [ ] Modo agente, `tmux -CC` y avisos push (fase 3, [ARCHITECTURE §3.7](../ARCHITECTURE.md#37-móvil)).
 
 **Distribución y cuentas (con aprobación aparte; sin gasto ni publicación en esta PR):**
-- [ ] Identificadores finales antes de subir nada: `dev.openward.openward` (Android) y `dev.openward.OpenWard` (iOS, el mismo que macOS). No se pueden cambiar después.
-- [ ] Cuentas de Apple Developer y de Google Play (gasto), firma de release, TestFlight y la prueba interna de Google Play. F-Droid y el APK en GitHub, en #41.
+- [x] Identificadores finales antes de subir nada: `com.hesperialabs.vaelik` en Android y en iOS, el mismo que macOS ([ADR-011](../adr/ADR-011-nombre-y-marca.md)). No se pueden cambiar después.
+- [ ] Cuentas de Apple Developer y de Google Play (gasto), firma de release, TestFlight y la prueba interna de Google Play. El APK en GitHub, en #41; F-Droid pide código abierto, y abrirlo no está decidido.
 - [ ] Declaraciones de las tiendas: cifrado para la exportación (`ITSAppUsesNonExemptEncryption`), etiquetas de privacidad y seguridad de los datos.
 - [ ] La CI de iOS en Actions con un runner de macOS, y las pruebas en un dispositivo real.
 

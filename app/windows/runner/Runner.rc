@@ -89,11 +89,14 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Vaelik contributors" "\0"
+            // CompanyName and ProductName name the data folder
+            // (%APPDATA%\Hesperia Labs\Vaelik): change either and the
+            // data of everyone is left behind (ADR-011).
+            VALUE "CompanyName", "Hesperia Labs" "\0"
             VALUE "FileDescription", "Vaelik" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "vaelik" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Jose Manuel Cotarelo Linares (KaiCorp Labs). All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Jose Manuel Cotarelo Linares (Hesperia Labs). All rights reserved." "\0"
             VALUE "OriginalFilename", "vaelik.exe" "\0"
             VALUE "ProductName", "Vaelik" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

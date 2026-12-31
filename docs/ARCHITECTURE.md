@@ -1,8 +1,8 @@
 # Arquitectura y stack de Vaelik
 
-**Estado:** documento vivo: lo hecho y lo que falta van marcados donde importa (la columna «Estado» de los crates, las listas de seguridad y distribución) · **Revisado:** 2026-11-14 ([ADR-010](adr/ADR-010-monorepo-go-supabase.md): monorepo, Go mínimo, Supabase gestionado y beta de pago); antes, 2026-11-13 (§1.1, §6.2, §7, §12, §13 y §15: toda la sync, de pago y alojada, y el servidor, privado); antes, 2026-11-10 (§4.2, §5 y §6.1, con S4, S6 y D0) · [ADRs](adr/)
+**Estado:** documento vivo: lo hecho y lo que falta van marcados donde importa (la columna «Estado» de los crates, las listas de seguridad y distribución) · **Revisado:** 2026-11-14 ([ADR-010](adr/ADR-010-monorepo-go-supabase.md): monorepo, Go mínimo, Supabase gestionado y beta de pago); antes, 2026-11-13 (§1.1, §6.2, §7, §12, §13 y §15: toda la sync, de pago y alojada, y el servidor, privado); antes, 2026-11-10 (§4.2, §5 y §6.1, con S4, S6 y D0); el nombre y las licencias (§0, §1.3, §3.7, §12 y §13), el 2026-12-31 ([ADR-011](adr/ADR-011-nombre-y-marca.md)) · [ADRs](adr/)
 
-Vaelik es un cliente SSH open-core para Windows, macOS, Linux, iOS y Android. Es local-first y su vault de hosts y credenciales tiene formato abierto. La edición gratuita, la Community, es el cliente completo funcionando en local y sin cuenta. La sincronización está cifrada de extremo a extremo (E2EE) y es el servicio de pago: va con una cuenta, en el servicio alojado de Vaelik. No hay sincronización con el almacenamiento del usuario ni servidor autoalojable ([ADR-006](adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)). El dinero sale de servicios con coste real en el servidor: sincronización, equipos y funciones enterprise. La licencia actual mantiene todos los derechos reservados; el plan de apertura del cliente requiere su revisión de lanzamiento. El [estado verificable](plan/estado.md) distingue implementación integrada y objetivos pendientes.
+Vaelik es un cliente SSH para Windows, macOS, Linux, iOS y Android. Es local-first y su vault de hosts y credenciales tiene formato documentado. La edición gratuita, la Community, es el cliente completo funcionando en local y sin cuenta. La sincronización está cifrada de extremo a extremo (E2EE) y es el servicio de pago: va con una cuenta, en el servicio alojado de Vaelik. No hay sincronización con el almacenamiento del usuario ni servidor autoalojable ([ADR-006](adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)). El dinero sale de servicios con coste real en el servidor: sincronización, equipos y funciones enterprise. Todos los derechos están reservados y abrir el código no está decidido (§12). El [estado verificable](plan/estado.md) distingue implementación integrada y objetivos pendientes.
 
 ---
 
@@ -16,7 +16,8 @@ Vaelik es un cliente SSH open-core para Windows, macOS, Linux, iOS y Android. Es
 | Vault | **Aceptado.** Cifrado por ítem (XChaCha20-Poly1305) sobre SQLite. Jerarquía de claves con HPKE (X-Wing, `hpke-rs` y libcrux) y kit de recuperación obligatorio. | [ADR-004](adr/ADR-004-vault-y-jerarquia-de-claves.md) |
 | Sync | **Aceptado, revisado el 2026-11-13** (la segunda parte de S4 puede reabrirlo). Registros inmutables por dispositivo, firmados y cifrados, con merge por relojes de campo. Su único backend es el relay del servicio alojado; no hay backends de almacenamiento propio. | [ADR-005](adr/ADR-005-sync-por-registros-de-dispositivo.md) |
 | Servidor | **Decisión vigente:** Go mínimo en el monorepo con Flutter/Rust, Supabase gestionado para Auth/datos y un proyecto de producción por ahora. Edge Functions secundaria. Sync alojada: 4,99 €/mes o 49 €/año, 14 días sin tarjeta. Runtime el proveedor de alojamiento previsto, sin desplegar. | [ADR-010](adr/ADR-010-monorepo-go-supabase.md) |
-| Licencias | **Aceptado, revisado el 2026-11-10 y el 2026-11-13.** Hasta el lanzamiento de la Community, todo con todos los derechos reservados. Al lanzar: cliente y núcleo con GPL-3.0 y **CLA en todo el repositorio**. La licencia/publicación del Go en monorepo requiere conciliación antes de publicar código ([ADR-010](adr/ADR-010-monorepo-go-supabase.md)); no cambia LICENSE. | [ADR-007](adr/ADR-007-licencias-y-contribuciones.md) |
+| Licencias | **Revisado el 2026-12-31.** Todos los derechos reservados en todo el repositorio. Abrir el código del cliente, que las revisiones de noviembre daban por hecho al lanzar la Community, no está decidido. La licencia/publicación del Go en monorepo requiere conciliación antes de publicar código ([ADR-010](adr/ADR-010-monorepo-go-supabase.md)); no cambia LICENSE. | [ADR-007](adr/ADR-007-licencias-y-contribuciones.md) y [ADR-011](adr/ADR-011-nombre-y-marca.md) |
+| Nombre y marca | El producto se llama **Vaelik** y la marca que lo publica es **Hesperia Labs**. Identificador `com.hesperialabs.vaelik` en todas las plataformas. | [ADR-011](adr/ADR-011-nombre-y-marca.md) |
 | IA | Servidor MCP local ("el agente usa SSH, pero nunca ve la clave") y modelos BYOK o locales. No pagamos inferencia. | [ADR-008](adr/ADR-008-ia-mcp-y-byok.md) |
 | Mosh | Implementación clean-room en Rust: no se enlaza mosh porque es GPLv3. Hasta entonces se usan SSH + tmux con reconexión automática. | [ADR-009](adr/ADR-009-mosh-clean-room.md) |
 
@@ -54,7 +55,7 @@ Vaelik es un cliente SSH open-core para Windows, macOS, Linux, iOS y Android. Es
 
 - **Equipo de 1 a 3 personas**, con experiencia demostrada en Rust, Flutter (con `flutter_rust_bridge`) y Go (Arveil). El stack prioriza lo que ya se domina y lo que tiene una sola implementación por capa.
 - **Salida vigente:** beta con pago activo cuando se cierre #67/#42, incluida validación móvil. La secuencia anterior escritorio → móvil → cobro es historia; la base Android/iOS ya está integrada por #69, sin firma/tiendas ni validación física completas.
-- **Presupuesto fijo** para firma y distribución: Apple US$99/año, firma para Windows (SignPath gratis para OSS o Azure Trusted Signing) y dominios.
+- **Presupuesto fijo** para firma y distribución: Apple US$99/año, firma para Windows (de pago, como Azure Trusted Signing: SignPath solo firma gratis código abierto) y dominios.
 - **Calidad de ejecución como prioridad:** móvil desde el principio, builds firmadas, auditoría externa, integraciones e importadores.
 
 ---
@@ -210,7 +211,7 @@ Primera implementación en #68: la misma app y el mismo núcleo, con la interfaz
   - botones de respuesta rápida;
   - **tmux control mode** (`tmux -CC`): los paneles se renderizan de forma nativa y el scroll es local (resuelve las quejas de scroll con tmux);
   - avisos opcionales mediante un *hook* en el servidor que envía un evento E2EE al relay y de ahí una notificación push.
-- **Distribución Android:** Google Play, F-Droid (usa UnifiedPush en lugar de FCM) y APK en GitHub.
+- **Distribución Android:** Google Play y APK en GitHub. F-Droid solo publica código abierto, así que depende de abrir el cliente (con UnifiedPush en lugar de FCM).
 
 ---
 
@@ -431,21 +432,21 @@ Hay que ser honestos con el cliente: la grabación hecha en el cliente es una at
 
 ## 12. Repositorio y licencias
 
-Hasta el lanzamiento de la Community, todo el repositorio tiene todos los derechos reservados ([LICENSE](../LICENSE)). Las licencias de abajo son las del lanzamiento ([ADR-007](adr/ADR-007-licencias-y-contribuciones.md#revisión-del-2026-11-10)).
+Todo el repositorio tiene todos los derechos reservados ([LICENSE](../LICENSE)), a nombre de José Manuel Cotarelo Linares (Hesperia Labs).
 
 ```
 vaelik/
-├── core/         Rust (workspace)          GPL-3.0      CLA
-├── app/          Flutter                   GPL-3.0      CLA
-├── spec/         Formato del vault, sync y API   CC-BY-4.0   CLA
-├── spikes/       Prototipos de la fase 0 (no es producto)   GPL-3.0   CLA
-└── docs/         Arquitectura, ADRs, amenazas, operación   CC-BY-4.0   CLA
+├── core/         Rust (workspace)
+├── app/          Flutter
+├── spec/         Formato del vault, sync y API
+├── spikes/       Prototipos de la fase 0 (no es producto)
+└── docs/         Arquitectura, ADRs, amenazas, operación
 ```
 
 - **Servidor previsto en el mismo monorepo:** su código local aún no está integrado en main. La licencia/publicación se debe conciliar antes de publicar código ([ADR-010](adr/ADR-010-monorepo-go-supabase.md)); esta decisión no cambia LICENSE. El árbol de arriba enumera las rutas presentes en main.
-- **Desde el lanzamiento, el cliente es completamente open source (GPL-3.0):** el SSO del cliente es un flujo OIDC o SAML estándar del navegador y las políticas son configuración firmada. Eso permite firmar las builds de Windows gratis con SignPath (que exige una licencia OSI y que no haya componentes propietarios).
-- **CLA en todo el repositorio**, para poder ofrecer el cliente también con otra licencia (la App Store no admite la GPL de terceros).
-- **Lista pública de "siempre gratis"**, en borrador desde la v0.1, cambiada el 2026-11-13 y en vigor desde el lanzamiento: el cliente completo en local y sin cuenta, con el vault cifrado, su recuperación y sus copias de seguridad, y la exportación completa. La sync no está en la lista. Desde el lanzamiento no se recortará: recortar lo que ya era gratis es lo que rompe la confianza de una comunidad open source.
+- **Abrir el código del cliente no está decidido** ([ADR-011](adr/ADR-011-nombre-y-marca.md)). El plan de noviembre era publicarlo con GPL-3.0 al lanzar la Community ([ADR-007](adr/ADR-007-licencias-y-contribuciones.md#revisión-del-2026-11-13)). Mientras no se abra, no valen los canales que lo exigen: la firma gratis de SignPath en Windows y F-Droid.
+- **Contribuciones de fuera:** no se aceptan. Si algún día se aceptan, con CLA en todo el repositorio, para poder ofrecer el cliente con la licencia que haga falta.
+- **Lista pública de "siempre gratis"**, en borrador desde la v0.1, cambiada el 2026-11-13 y en vigor desde el lanzamiento: el cliente completo en local y sin cuenta, con el vault cifrado, su recuperación y sus copias de seguridad, y la exportación completa. La sync no está en la lista. Desde el lanzamiento no se recortará: recortar lo que ya era gratis es lo que rompe la confianza. Que sea gratis no significa que su código sea abierto.
 
 ---
 
@@ -457,7 +458,7 @@ vaelik/
 | Windows | MSIX/MSI firmados, winget, Scoop | WinSparkle o MSIX App Installer | Un zip sin firmar, cuando se empaqueta; lo demás, pendiente |
 | Linux | Flatpak (Flathub), AppImage, .deb y .rpm | Del propio gestor de paquetes / AppImageUpdate | Un tar.gz (`make package-linux`); lo demás, pendiente |
 | iOS | App Store, TestFlight | App Store | Builds de depuración para el simulador; firma y tiendas, pendientes ([plan móvil](plan/movil.md)) |
-| Android | Google Play, F-Droid y APK en GitHub | Tienda / F-Droid | APK de depuración (CI); firma y tiendas, pendientes ([plan móvil](plan/movil.md)) |
+| Android | Google Play y APK en GitHub (F-Droid, solo si se abre el código) | Tienda | APK de depuración (CI); firma y tiendas, pendientes ([plan móvil](plan/movil.md)) |
 | Servidor | No se distribuye: solo corre como servicio alojado (2026-11-13) | Migraciones automáticas con copia de seguridad previa | Pendiente |
 
 Se reutilizan los documentos de Arveil `CLIENT_RELEASES.md`, `CLIENT_UPDATES.md` y ADR-010.
