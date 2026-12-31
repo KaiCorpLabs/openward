@@ -7835,6 +7835,38 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsKnownTitle => 'Una clave cambiada ya no parece nueva';
+
+  @override
+  String get newsKnownBody =>
+      'Un known_hosts con un acento de un editor antiguo se leía como vacío, y la clave cambiada de un servidor se preguntaba como la de uno nuevo. Ya no. Si el archivo no se puede leer, salvo por falta de permiso, la conexión falla y lo dice.';
+
+  @override
+  String get newsTunnelRoomTitle => 'Túneles que esperan a tener sitio';
+
+  @override
+  String get newsTunnelRoomBody =>
+      'Con cientos de conexiones a la vez, un túnel que no puede abrir más lo dice y espera, en lugar de cerrarse con las que ya iban.';
+
+  @override
+  String get newsTunnelRoomMac =>
+      'En macOS caben muchas más: la app puede tener abiertos 10.240 archivos y conexiones, y no 256.';
+
+  @override
+  String get newsDialogTitle => 'Un diálogo abierto se queda con el teclado';
+
+  @override
+  String get newsDialogBody =>
+      'Si el terminal se reconecta por debajo, lo que escribas sigue yendo al diálogo, y no al servidor.';
+
+  @override
+  String get newsAgentTitle => 'El agente SSH de Windows, siempre a mano';
+
+  @override
+  String get newsAgentBody =>
+      'Si está ocupado un instante, se le espera. Reenviado a un servidor, ya no deja de contestar tras muchos usos en la misma conexión.';
+
+  @override
   String get newsNoWaitTitle => 'La ventana ya no espera';
 
   @override

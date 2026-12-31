@@ -862,7 +862,7 @@ Salió al cerrar Q5 y no es uno de los 378 hallazgos. Una app abierta desde el F
 - **El túnel sin sitio** lo dice en su ficha, no intenta aceptar hasta que puede abrir otro archivo y no se da por perdido.
 - **Un `known_hosts` que no se pudo abrir** hace fallar la conexión y dice por qué. Uno que no existe, o sin permiso, sigue contando como vacío, igual que en OpenSSH.
 
-**Lo que salió al revisarlo, antes de la beta 10:**
+**Lo que salió al revisarlo, antes de la beta 10.** Sale con lo de arriba en la 0.4.0-beta.10; quedan sus pruebas a mano ([lo nuevo de la beta 10](prueba-v0.4.md#lo-nuevo-de-la-beta-10)).
 - **Un solo byte que no es UTF-8 vaciaba `known_hosts` entero.** Bastaba un comentario con un acento en Latin-1. Una clave cambiada se preguntaba como la de un host nuevo, y una línea `@revoked` no contaba. Venía de antes de Q5. Ahora ese byte no estropea nada más, la pantalla de claves enseña todas las líneas y olvidar una deja las demás byte a byte.
 - **Cualquier otro fallo al leerlo** (un disco que falla, un archivo bloqueado por otro programa) hace fallar la conexión, como la falta de archivos. Solo cuenta como vacío lo que no existe, no es un archivo o no tiene permiso.
 - **Quedarse sin archivos al reconectar ya no es el final.** La pestaña, el SFTP o el túnel lo vuelven a intentar, como cuando falla la red. El mensaje dice «no se ha podido leer known_hosts», no que haya fallado la red. En la pestaña y en el SFTP, «Detalles» dice qué archivo es; un túnel solo dice «Reconectando…» mientras lo intenta.
