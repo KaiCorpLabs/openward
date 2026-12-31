@@ -456,7 +456,7 @@ fn what_an_interrupted_installation_left_goes_when_the_vault_opens() {
     let others = [
         "vaelik-encrypted-a1.tmp",
         ".vaelik-encrypted-a1.tmp.keep",
-        ".vaelik-encrypted-.owvault",
+        ".vaelik-encrypted-.vaelik",
     ];
     for name in others {
         put(name);

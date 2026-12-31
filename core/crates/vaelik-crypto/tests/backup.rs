@@ -40,8 +40,8 @@ fn a_kit_only_copy_has_nothing_to_try_a_password_against() {
     assert_eq!(Opens::of(&both), Ok(Opens::PasswordOrKit));
     assert_eq!(Opens::of(&only), Ok(Opens::KitOnly));
     let has = |bytes: &[u8], what: &[u8]| bytes.windows(what.len()).any(|w| w == what);
-    assert!(has(&both, b"OWKB") && has(&both, b"OWVH"));
-    assert!(!has(&only, b"OWKB") && !has(&only, b"OWVH"));
+    assert!(has(&both, b"VKKB") && has(&both, b"VKVH"));
+    assert!(!has(&only, b"VKKB") && !has(&only, b"VKVH"));
     let kit = kit.text();
     for copy in [&both, &only] {
         assert_eq!(*open(copy, kit.as_bytes(), true).unwrap(), b"items");

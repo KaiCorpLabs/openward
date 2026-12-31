@@ -51,7 +51,7 @@ D6 runs before the unlocked state is published. There is no downgrade path.
 
 A new random key per recording is wrapped by a device-local key derived using
 HKDF-Expand-SHA256 from the random vault key, with info
-`openward protected local data v1\0 || vault_uuid16 || device_uuid16`.
+`vaelik protected local data v1\0 || vault_uuid16 || device_uuid16`.
 Changing password or recovery kit does not change that vault key or invalidate
 local data. Local data does not sync; the source vault header/identity and each
 recording's wrapper must accompany a backup if that backup includes recordings.
@@ -111,10 +111,10 @@ What still leaves the app locked is what says that the keys are the right ones:
 the header and the private metadata, in [vault format2](vault-sqlite-v2.md).
 Items of the vault have [their own rule](vault-sqlite-v2.md#rows-set-aside).
 
-## OWLD1 documents and key wrappers
+## VKLD1 documents and key wrappers
 
-`OWLD || 01 || nonce24 || ciphertext || tag16`, XChaCha20-Poly1305. Nonces are
-random per write; AAD is `openward local blob v1\0 || first29bytes || label`.
+`VKLD || 01 || nonce24 || ciphertext || tag16`, XChaCha20-Poly1305. Nonces are
+random per write; AAD is `vaelik local blob v1\0 || first29bytes || label`.
 Plaintext and label limits are 16 MiB and 512 bytes; lengths/magic are checked
 before decoding/decryption. History/recent labels are `history` and `recent`.
 The filename is fixed by a closed enum, not supplied as an arbitrary path.
@@ -126,7 +126,7 @@ Filenames, sizes, timestamps, public SQLite IDs and non-sensitive settings remai
 observable. JSON documents are authenticated before parsing, never treated as
 legacy after an authentication failure.
 
-`ssh_sessions` is one object, from the name of a tmux session (`ow-` and 32
+`ssh_sessions` is one object, from the name of a tmux session (`vk-` and 32
 hexadecimal digits) to what is to be done with it on this device:
 
 - `"<host id>"`: it is of an open tab, and opens again with the app.
@@ -142,7 +142,9 @@ comes back.
 
 Any other value is passed over. Up to 0.4.0-beta.7 only the first kind was
 known: those versions pass over the second, and drop it when they next write the
-document, which leaves the session on the server as they always did.
+document, which leaves the session on the server as they always did. The names of
+0.4 began [otherwise](README.md#los-nombres-de-la-04), and are taken for one
+version, 0.5.
 
 A document is sealed as soon as it is saved, and a thread writes it: whoever
 saves it and a lock do not wait for the disk. Of what is waiting only the newest
@@ -154,10 +156,10 @@ whoever asks whether that document is on disk. Quitting asks, for four seconds
 at most: with a disk that does not answer, or if the app is killed, what was
 waiting is lost and the file stays as it was.
 
-## OWLF1 streaming recordings
+## VKLF1 streaming recordings
 
-Cast/text gzip bytes are streamed into `OWLF || 01 || random_stream_id16`.
-Each frame is `ciphertext_length_u32_be || OWLD1_blob`. The blob label is
+Cast/text gzip bytes are streamed into `VKLF || 01 || random_stream_id16`.
+Each frame is `ciphertext_length_u32_be || VKLD1_blob`. The blob label is
 `filename_utf8 || stream_header21 || sequence_u64_be`, starting at zero. A data
 frame's plaintext is `00 || data` (at most 64 KiB); an authenticated terminal
 frame is `01` with no payload. Filename, stream identity and ordering prevent
@@ -212,8 +214,8 @@ retry, discard and a deletion that fails half way,
 transaction failure preserving a key source and references, phrase changes,
 secret redaction/persistence/deletion and format3 reopening. Real SSH fixtures
 exercise consent, failed answers, password/PAM reuse, forgetting and vault-key
-passphrase reuse. A data folder written by the code of the 0.4.0-beta.5 tag, with
-its history and a recording, is kept in
+passphrase reuse. A data folder written by the code of the 0.4.0-beta.5 tag (with
+the names of today), its history and a recording, is kept in
 `vaelik-app/tests/fixtures` and opened as it is by `released_files.rs`; `make.sh`
 there says how it was made. The generated FFI integration exercises key creation/import/
 copy/move/export, ciphertext files, blocked handles, recovery/password change

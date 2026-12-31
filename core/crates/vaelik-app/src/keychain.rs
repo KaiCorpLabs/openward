@@ -121,7 +121,7 @@ fn looks_like_key(f: &Path) -> bool {
     };
     if name.starts_with('.')
         || name.ends_with(".pub")
-        || name.ends_with(private_file::HALF)
+        || private_file::HALVES.iter().any(|h| name.ends_with(h))
         || NOT_KEYS.contains(&name)
     {
         return false;
@@ -309,7 +309,7 @@ fn new_path(local: &Local, name: &str) -> Result<PathBuf, KeyError> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@'))
         && !name.ends_with(".pub")
-        && !name.ends_with(private_file::HALF)
+        && !private_file::HALVES.iter().any(|h| name.ends_with(h))
         && !NOT_KEYS.contains(&name);
     if !ok {
         return Err(KeyError::BadName(name.to_owned()));
@@ -354,7 +354,7 @@ const COMPANIONS: &[&str] = &[".pub", "-cert.pub"];
 pub fn delete(local: &Local, path: &str) -> Result<(), KeyError> {
     let file = key_file(local, path)?;
     fs::remove_file(&file).map_err(io)?;
-    for suffix in COMPANIONS.iter().chain([&private_file::HALF]) {
+    for suffix in COMPANIONS.iter().chain(&private_file::HALVES) {
         let _ = fs::remove_file(with_suffix(&file, suffix));
     }
     Ok(())
@@ -942,7 +942,7 @@ mod tests {
         let made = [at("id_demo"), at("id_demo.pub"), local.ssh_dir.clone()];
         assert_eq!(synced::take(), made);
         change_passphrase(&local, "~/.ssh/id_demo", None, Some("frase")).unwrap();
-        let changed = [at("id_demo.ow-new"), local.ssh_dir.clone()];
+        let changed = [at("id_demo.vk-new"), local.ssh_dir.clone()];
         assert_eq!(synced::take(), changed);
     }
 
@@ -985,22 +985,31 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let local = local(dir.path());
         generate(&local, "id_demo", NewKey::Ed25519, "", None, Users::new).unwrap();
-        let half = local.ssh_dir.join("id_demo.ow-new");
-        fs::copy(local.ssh_dir.join("id_demo"), &half).unwrap();
+        // The second one is of 0.4.
+        let halves = ["id_demo.vk-new", "id_demo.ow-new"].map(|n| local.ssh_dir.join(n));
+        let cut = || {
+            for half in &halves {
+                fs::copy(local.ssh_dir.join("id_demo"), half).unwrap();
+            }
+        };
+        let left = || halves.iter().filter(|half| half.exists()).count();
+        cut();
         let names = |l: &Local| -> Vec<String> {
             let keys = list(l, &Users::new());
             keys.into_iter().map(|k| k.name).collect()
         };
         assert_eq!(names(&local), ["id_demo"]);
-        assert_eq!(
-            generate(&local, "id_x.ow-new", NewKey::Ed25519, "", None, Users::new),
-            Err(KeyError::BadName("id_x.ow-new".into()))
-        );
+        for name in ["id_x.vk-new", "id_x.ow-new"] {
+            assert_eq!(
+                generate(&local, name, NewKey::Ed25519, "", None, Users::new),
+                Err(KeyError::BadName(name.into()))
+            );
+        }
         change_passphrase(&local, "~/.ssh/id_demo", None, Some("frase")).unwrap();
-        assert!(!half.exists());
-        fs::copy(local.ssh_dir.join("id_demo"), &half).unwrap();
+        assert_eq!(left(), 0);
+        cut();
         delete(&local, "~/.ssh/id_demo").unwrap();
-        assert!(!half.exists(), "a copy of a deleted key stayed");
+        assert_eq!(left(), 0, "a copy of a deleted key stayed");
     }
 
     /// A key from `vaelik-ssh`'s fixtures: ECDSA P-256 made by
@@ -1266,7 +1275,7 @@ mod tests {
         );
         change_passphrase(&local, "~/.ssh/id_web", Some("frase"), None).unwrap();
         assert!(!listed("id_web").encrypted);
-        assert!(!local.ssh_dir.join("id_web.ow-new").exists());
+        assert!(!local.ssh_dir.join("id_web.vk-new").exists());
 
         // Deleted, with what goes with it; nothing that is not a key.
         delete(&local, "~/.ssh/id_web").unwrap();

@@ -24,14 +24,14 @@ HISTORY = (
     "spikes/s1-terminal/results/",
 )
 
-# Files that are about the old name: this check, and the makers of vaults of
-# past versions, which run in the tree of their tag.
+# Files that are about the old name: this check, and the makers of what past
+# versions wrote, which run in the tree of their tag.
 FILES = (
     ".github/scripts/check_old_name.py",
     ".github/scripts/test_check_old_name.py",
     "core/crates/vaelik-app/tests/fixtures/gen-protected-0.4.0.rs",
     "core/crates/vaelik-app/tests/fixtures/make.sh",
-    "core/crates/vaelik-vault/tests/fixtures/D5-README.md",
+    "core/crates/vaelik-crypto/tests/vectors/new-names.py",
     "core/crates/vaelik-vault/tests/fixtures/D7-README.md",
     "core/crates/vaelik-vault/tests/fixtures/gen-0.3.0.rs",
     "core/crates/vaelik-vault/tests/fixtures/gen-0.3.1.rs",
@@ -39,35 +39,20 @@ FILES = (
     "core/crates/vaelik-vault/tests/fixtures/gen-0.4.0-device.rs",
     "core/crates/vaelik-vault/tests/fixtures/gen-0.4.0.rs",
     "core/crates/vaelik-vault/tests/fixtures/gen-d5-recovery.rs",
-    "core/crates/vaelik-vault/tests/fixtures/gen-d7-backup.rs",
+    "core/crates/vaelik-vault/tests/fixtures/gen-d7.rs",
     "core/crates/vaelik-vault/tests/fixtures/items-0.3.4.rs",
     "core/crates/vaelik-vault/tests/fixtures/make.sh",
+    "core/crates/vaelik-vault/tests/fixtures/new-formats.sh",
 )
 
-# Labels inside the data, which change on their own, with the formats: until
-# then what 0.4 wrote has to open. Gone from here when they do.
-FORMATS = tuple(
-    re.compile(p)
-    for p in (
-        r"openward vault backup v[12]\b",
-        r"openward envelope v1 (signature|revision)\b",
-        r"openward device certificate v1\b",
-        r"openward vault generation v1\b",
-        r"openward private metadata v1\b",
-        r"openward protected local data v1\b",
-        r"openward local blob v1\b",
-        r"openward local key box v[12]\b",
-        r"openward calibration probe\b",
-        r"openward remote account package v[12]\b",
-        r"openward local recovery cache (identity )?v1\b",
-        r"openward alternate local unlock v[12]\b",
-        r"openward recovery kit (checksum|fingerprint) v1\b",
-        r"openward Hello local KEK v1\b",
-        r"dev\.openward\.(ssh\.secure-enclave|local-unlock|device-only)\.v1\b",
-        # Of a copy in JSON: in quotes, and not the crate of that name.
-        r"\"openward-vault\\?\"(?!\s*=)(?<!name = \"openward-vault\")",
-        r"format `openward-vault`",
-    )
+# What the app says of data that 0.4 encrypted.
+OF_0_4 = r"OpenWard, (el nombre de Vaelik hasta la 0\.4|Vaelik(\\)?'s name until 0\.4)|(con|with) OpenWard"
+L10N = (
+    "app_en.arb",
+    "app_es.arb",
+    "app_localizations.dart",
+    "app_localizations_en.dart",
+    "app_localizations_es.dart",
 )
 
 # The rest that has a reason, only in its place.
@@ -79,6 +64,14 @@ PLACES = tuple(
         ("SECURITY.md", r"se llamaba OpenWard hasta la 0\.4\.0-beta\.10"),
         ("docs/dev/avisos-de-vulnerabilidades.md", r"OpenWard hasta la 0\.4\.0-beta\.10"),
         ("docs/dev/avisos-de-vulnerabilidades.md", r"`openward-v…` hasta la 0\.4\.0-beta\.10"),
+        # The formats of 0.4: what they were, the copy in JSON that is read
+        # for one version, 0.5, and what is said of the rest.
+        ("spec/README.md", r"OpenWard|`openward(-vault| vault backup v1)`|`dev\.openward\.….v1`"),
+        ("core/crates/vaelik-vault/src/backup.rs", r"\"openward(-vault\")?"),
+        ("core/crates/vaelik-vault/src/lib.rs", r"OpenWard, Vaelik's name until 0\.4"),
+        ("core/crates/vaelik-vault/tests/backup_portability.rs", r"As 0\.4 wrote it, when the app was OpenWard"),
+        ("core/crates/vaelik-vault/tests/fixtures/vault-d7-0.4.json", r"\"format\": \"openward-vault\""),
+        *((f"app/lib/l10n/{name}", OF_0_4) for name in L10N),
         # What an installation of 0.4 that was cut short left beside the vault.
         ("core/crates/vaelik-vault/src/migration.rs", r"\.openward-encrypted-"),
         ("core/crates/vaelik-vault/src/migration/tests.rs", r"\.openward-encrypted-"),
@@ -94,7 +87,7 @@ PLACES = tuple(
 )
 
 
-def check(files, history=HISTORY, exempt=FILES, formats=FORMATS, places=PLACES):
+def check(files, history=HISTORY, exempt=FILES, places=PLACES):
     """The problems in `files`, pairs of a path and its text (None: binary)."""
     problems, used = [], set()
     for path, text in files:
@@ -106,16 +99,15 @@ def check(files, history=HISTORY, exempt=FILES, formats=FORMATS, places=PLACES):
             continue
         if OLD.search(path):
             problems.append(f"{path}: the old name in the path")
-        here = [(p, p) for p in formats] + [((at, p), p) for at, p in places if at == path]
+        here = [p for at, p in places if at == path]
         for number, line in enumerate((text or "").splitlines(), 1):
-            for key, allowed in here:
+            for allowed in here:
                 line, times = allowed.subn("", line)
                 if times:
-                    used.add(key)
+                    used.add((path, allowed))
             if OLD.search(line):
                 problems.append(f"{path}:{number}: {line.strip()[:120]}")
     problems += [f"{p}: allowed here, and no longer needs it" for p in exempt if p not in used]
-    problems += [f"{p.pattern}: allowed here, and no longer in use" for p in formats if p not in used]
     problems += [f"{at}: allows {p.pattern}, and no longer has it" for at, p in places if (at, p) not in used]
     return problems
 

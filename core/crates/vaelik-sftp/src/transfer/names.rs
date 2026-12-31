@@ -16,9 +16,9 @@ pub fn part_path(dest: &str, source: &str, size: u64, modified: Option<i64>) -> 
     format!("{dir}{}", part_name(file, source, size, modified))
 }
 
-/// The name `file` is written under until it is whole: `file.ow-<id>.part`,
+/// The name `file` is written under until it is whole: `file.vk-<id>.part`,
 /// the id naming the source as it is. Where that would be too long,
-/// `.ow-<id>.part`, the id naming `file` too: two of them in a folder are
+/// `.vk-<id>.part`, the id naming `file` too: two of them in a folder are
 /// not taken for one.
 pub(super) fn part_name(file: &str, source: &str, size: u64, modified: Option<i64>) -> String {
     let copied = source
@@ -26,12 +26,12 @@ pub(super) fn part_name(file: &str, source: &str, size: u64, modified: Option<i6
         .chain(size.to_le_bytes())
         .chain(modified.unwrap_or(i64::MIN).to_le_bytes());
     let h = fnv(copied.clone());
-    let name = format!("{file}.ow-{:08x}{PART}", (h ^ (h >> 32)) as u32);
+    let name = format!("{file}.vk-{:08x}{PART}", (h ^ (h >> 32)) as u32);
     if name.len() <= NAME_MAX {
         return name;
     }
     format!(
-        ".ow-{:016x}{PART}",
+        ".vk-{:016x}{PART}",
         fnv(file.bytes().chain([0]).chain(copied))
     )
 }
@@ -207,12 +207,12 @@ mod tests {
         let part = |source, size, modified| part_path("/srv/big.bin", source, size, modified);
         let mine = part("/home/me/big.bin", 10, Some(1_700_000_000));
         assert_eq!(mine, part("/home/me/big.bin", 10, Some(1_700_000_000)));
-        assert!(mine.starts_with("/srv/big.bin.ow-") && mine.ends_with(PART));
+        assert!(mine.starts_with("/srv/big.bin.vk-") && mine.ends_with(PART));
         assert_ne!(mine, part("/home/me/big.bin", 11, Some(1_700_000_000)));
         assert_ne!(mine, part("/home/me/big.bin", 10, Some(1_700_000_001)));
         assert_ne!(mine, part("/home/you/big.bin", 10, Some(1_700_000_000)));
         assert_ne!(mine, part("/home/me/big.bin", 10, None));
-        assert_eq!(part_path("", "a", 1, None), ".ow-3a363c90.part");
+        assert_eq!(part_path("", "a", 1, None), ".vk-3a363c90.part");
     }
 
     /// A name that leaves no room for the suffix is written under a short
@@ -222,14 +222,14 @@ mod tests {
         let part = |file: &str| part_path(&format!("/srv/{file}"), "/home/me/x", 10, None);
         let (fits, long) = ("n".repeat(238), "n".repeat(239));
         assert_eq!(part(&fits).len(), "/srv/".len() + NAME_MAX);
-        assert!(part(&fits).starts_with(&format!("/srv/{fits}.ow-")));
+        assert!(part(&fits).starts_with(&format!("/srv/{fits}.vk-")));
         let short = part(&long);
-        assert_eq!(short.len(), "/srv/.ow-0123456789abcdef.part".len());
-        assert!(short.starts_with("/srv/.ow-") && short.ends_with(PART));
+        assert_eq!(short.len(), "/srv/.vk-0123456789abcdef.part".len());
+        assert!(short.starts_with("/srv/.vk-") && short.ends_with(PART));
         assert_eq!(short, part(&long));
         assert_ne!(short, part(&format!("{long}n")));
         // Bytes count, not characters.
-        assert!(part(&"ñ".repeat(120)).starts_with("/srv/.ow-"));
+        assert!(part(&"ñ".repeat(120)).starts_with("/srv/.vk-"));
     }
 
     #[test]

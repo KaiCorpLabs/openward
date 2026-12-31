@@ -1187,7 +1187,7 @@ pub(crate) fn no_answer(silent: Duration) -> String {
 
 /// A distinct session per pane, including panes on the same host.
 fn tmux_session_name() -> String {
-    format!("ow-{:032x}", rand::random::<u128>())
+    format!("vk-{:032x}", rand::random::<u128>())
 }
 
 /// What asking a server about tmux tells.

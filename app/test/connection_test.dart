@@ -409,7 +409,7 @@ void main() {
     Future<void> tmux(PersistenceKind state) => send(
       event(
         SessionEventKind.persistent,
-        persistent: PersistentView(session: 'ow-1', state: state),
+        persistent: PersistentView(session: 'vk-1', state: state),
       ),
     );
     await tmux(PersistenceKind.resumed);
@@ -429,7 +429,7 @@ void main() {
     expect(c.persistent?.inTmux, isTrue, reason: 'it says the work is kept');
     await send(event(SessionEventKind.connected, connected: _overMosh));
     expect(c.persistent, isNull);
-    expect(c.leftTmux, 'ow-1');
+    expect(c.leftTmux, 'vk-1');
     await send(event(SessionEventKind.moshUp));
     expect(app.sessions.single.sentTexts, ['startup\n']);
 

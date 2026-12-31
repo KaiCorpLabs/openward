@@ -1053,7 +1053,7 @@ fn a_connection_s_events_begin_mark_and_end_its_log() {
     let send = |e: crate::Event| crate::EventSink::send(&*sink, e);
     // Nothing before the shell is up.
     send(crate::Event::Persistent {
-        session: "ow-1".into(),
+        session: "vk-1".into(),
         state: crate::events::Persistence::Resumed,
     });
     assert!(logs.list().is_empty() && term.log_state().is_none());
@@ -1140,7 +1140,7 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
         for step in steps {
             match step {
                 Tmux(state) => send(crate::Event::Persistent {
-                    session: "ow-1".into(),
+                    session: "vk-1".into(),
                     state,
                 }),
                 Up { mosh } => {

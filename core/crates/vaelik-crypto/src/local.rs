@@ -23,7 +23,7 @@ impl LocalKey {
         hkdf::Hkdf::<Sha256>::from_prk(vault.secret())
             .map_err(|_| Error::Authentication)?
             .expand(
-                &[b"openward protected local data v1\0".as_slice(), context].concat(),
+                &[b"vaelik protected local data v1\0".as_slice(), context].concat(),
                 k.as_mut(),
             )
             .map_err(|_| Error::Authentication)?;
@@ -39,7 +39,7 @@ impl LocalKey {
         if label.len() > 512 || clear.len() > MAX_LOCAL_BYTES {
             return Err(Error::Limit);
         }
-        let mut b = b"OWLD\x01".to_vec();
+        let mut b = b"VKLD\x01".to_vec();
         let mut nonce = [0; 24];
         getrandom::fill(&mut nonce).map_err(|_| Error::Randomness)?;
         b.extend(nonce);
@@ -48,7 +48,7 @@ impl LocalKey {
                 &XNonce::from(nonce),
                 Payload {
                     msg: clear,
-                    aad: &[b"openward local blob v1\0".as_slice(), &b, label].concat(),
+                    aad: &[b"vaelik local blob v1\0".as_slice(), &b, label].concat(),
                 },
             )
             .map_err(|_| Error::Authentication)?;
@@ -59,7 +59,7 @@ impl LocalKey {
         if label.len() > 512 || b.len() > MAX_LOCAL_BYTES + 45 {
             return Err(Error::Limit);
         }
-        if b.len() < 45 || !b.starts_with(b"OWLD\x01") {
+        if b.len() < 45 || !b.starts_with(b"VKLD\x01") {
             return Err(Error::Encoding);
         }
         let nonce: [u8; 24] = b[5..29].try_into().unwrap();
@@ -68,7 +68,7 @@ impl LocalKey {
                 &XNonce::from(nonce),
                 Payload {
                     msg: &b[29..],
-                    aad: &[b"openward local blob v1\0".as_slice(), &b[..29], label].concat(),
+                    aad: &[b"vaelik local blob v1\0".as_slice(), &b[..29], label].concat(),
                 },
             )
             .map(Zeroizing::new)

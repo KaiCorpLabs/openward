@@ -16,7 +16,7 @@ The STRICT `meta(key TEXT PRIMARY KEY, value BLOB NOT NULL)` and
 tables keep their column names. Required columns remain NOT NULL.
 
 - `vault_id` and `device_id`: public 16-byte UUIDs.
-- `crypto_header_v1`: local OWVH1 header, at most 16 KiB; see [keys-v1](keys-v1.md).
+- `crypto_header_v1`: local VKVH1 header, at most 16 KiB; see [keys-v1](keys-v1.md).
 - `private_metadata_v1`: envelope v1 under a separate metadata key. Its item UUID
   is zero; the key separation prevents substitution with an actual zero-UUID item.
 - Items contain only authenticated envelope v1 bytes, with vault/item/generation
@@ -24,9 +24,17 @@ tables keep their column names. Required columns remain NOT NULL.
   Local reads authenticate AEAD; migration verifies the device signatures before
   installation, as S4 requires. Remote ingress/certificate authorization is v0.5.
 
+Envelope v1 is a canonical CBOR map, with definite lengths and its keys by length
+and then by bytes: `v` = 1, `ct`, `sig`, `item`, `nonce`, `vault`, `device`,
+`key_gen` and `parents`, an array of up to 64 revisions in ascending order. `ct` is
+the plaintext under XChaCha20-Poly1305 with the 24-byte `nonce`; its AAD is the same
+map without `ct`, `sig` and `nonce`. `sig` is Ed25519 over
+`vaelik envelope v1 signature\0` and the map without `sig`. The revision is SHA-256
+of `vaelik envelope v1 revision\0` and those same map bytes.
+
 The metadata key is HKDF-SHA256 Expand from the uniform random vault key used as
-PRK, with info `openward private metadata v1`, output 32 bytes. The encrypted
-metadata packet is `OWPM` + byte 1 + u32 entry count, followed by entries in UTF-8
+PRK, with info `vaelik private metadata v1`, output 32 bytes. The encrypted
+metadata packet is `VKPM` + byte 1 + u32 entry count, followed by entries in UTF-8
 lexical name order: u32 name length, name, u32 value length, value. Integers are
 big endian. The packet is at most 64 MiB, with at most 65,536 entries and 4,096
 bytes per name. No duplicate/trailing entries are accepted. Every old metadata
@@ -197,7 +205,7 @@ release mode to measure another machine. Argon2 calibration is described in
 ## D6 format3 compatibility barrier
 
 [Protected local data v1](protected-local-v1.md) adds user_version3 with the same
-tables, OWVH1 header and v1 envelopes. It is durably installed before encrypting
+tables, VKVH1 header and v1 envelopes. It is durably installed before encrypting
 auxiliary files (or atomically with the first Secret item). D3–D5 readers reject
 it instead of rewriting those files in cleartext. Current readers accept both
 2 and 3; legacy migration still stages format2. There is no downgrade.

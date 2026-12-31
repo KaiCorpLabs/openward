@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Nothing goes to Google's backups or to another phone: the vault would
      travel without the Keystore key that opens it «Later», and the copies of
-     the vault are the app's own (.owvault). docs/plan/movil.md. -->
+     the vault are the app's own (.vaelik). docs/plan/movil.md. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="."/>

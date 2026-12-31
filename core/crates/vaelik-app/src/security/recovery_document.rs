@@ -125,7 +125,7 @@ pub(super) fn pdf(
             kit.fingerprint()
         ),
     );
-    line(&mut stream, "F2", 16, 668, "OWRK1-");
+    line(&mut stream, "F2", 16, 668, "VKRK1-");
     for (i, row) in groups[1..17].chunks(4).enumerate() {
         let mut row_text = Zeroizing::new(String::new());
         for group in row {
@@ -134,7 +134,7 @@ pub(super) fn pdf(
         line(&mut stream, "F2", 18, 636 - i as u32 * 28, &row_text);
     }
     line(&mut stream, "F2", 12, 520, groups[17]);
-    // QR contains the exact complete OWRK1 string, not a URL. White quiet zone.
+    // QR contains the exact complete VKRK1 string, not a URL. White quiet zone.
     let n = qr.size();
     let scale = 4;
     let x = (595 - n * scale) / 2;
@@ -234,6 +234,6 @@ mod tests {
         let other = RecoveryKit::from_secret(Zeroizing::new([43; 32]));
         assert_ne!(kit().fingerprint(), other.fingerprint());
         assert!(!kit().text().contains(&kit().fingerprint()));
-        assert_eq!(kit().fingerprint(), "ADBF-CC91");
+        assert_eq!(kit().fingerprint(), "1AE1-2194");
     }
 }

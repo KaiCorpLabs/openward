@@ -22,7 +22,7 @@ La versión3 del almacén bloquea clientes antiguos antes de cifrar datos auxili
 Una grabación activa retiene solo su clave propia y continúa con la app bloqueada.
 Una migración incompleta o corrupta conserva datos y deja la app bloqueada.
 
-[D7](../spec/vault-backup-v1.md) añade copias `.owvault` autenticadas, abiertas
+[D7](../spec/vault-backup-v1.md) añade copias `.vaelik` autenticadas, abiertas
 por contraseña o kit, o solo por el kit, y JSON en claro solo con aviso y contraseña actual.
 La restauración requiere un destino cifrado vacío, conserva sus propias claves
 y credenciales y rechaza conflictos, archivos alterados y cambios tras la vista
@@ -100,14 +100,14 @@ En la carpeta de datos de la app (en macOS, `~/Library/Application Support/com.h
 | Archivo | Qué guarda | Permisos | En 0.4.0-beta.1 | Contrato |
 |---|---|---|---|---|
 | `vault.db` (con `-wal`, `-shm` y `.lock`) | Hosts y grupos (etiquetas, direcciones, usuarios, notas, el texto con el que se detectó el sistema), identidades y secretos guardados explícitamente, claves de host de confianza, snippets, túneles y espacios de trabajo | 0600 | En claro si se elige; cifrado por ítem si se activa la protección | D3–D8 |
-| `history.json` | Cada orden, dónde y cuándo se ejecutó (hasta 2000) | 0600, carpeta 0700 | OWLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 |
-| `recent.json` | Las conexiones: a dónde, etiqueta y cuándo | 0600, carpeta 0700 | OWLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 (D0-2) |
-| `logs/` (`.json`, `.cast.gz`, `.txt.gz`) | Cada sesión (quién, a dónde, cuándo) y, si se graba, lo que se vio | 0700 y 0600 | Metadatos OWLD1 y flujos OWLF1, clave por sesión | Implementado D6 (D0-2); legado en claro hasta activar |
+| `history.json` | Cada orden, dónde y cuándo se ejecutó (hasta 2000) | 0600, carpeta 0700 | VKLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 |
+| `recent.json` | Las conexiones: a dónde, etiqueta y cuándo | 0600, carpeta 0700 | VKLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 (D0-2) |
+| `logs/` (`.json`, `.cast.gz`, `.txt.gz`) | Cada sesión (quién, a dónde, cuándo) y, si se graba, lo que se vio | 0700 y 0600 | Metadatos VKLD1 y flujos VKLF1, clave por sesión | Implementado D6 (D0-2); legado en claro hasta activar |
 | `settings.json` | Aspecto, reglas de resaltado y el programa de «Abrir con…»; no nombra hosts | 0644 | En claro | Igual |
 | `~/.ssh/<clave>` | Las claves que genera o importa la app; las de una llave FIDO2 solo dicen qué llave usar | 0600 (`.pub` 0644) | Cifradas si tienen frase de paso | Opción explícita de archivo o Secret cifrado con referencia opaca (D6) |
 | `~/.ssh/known_hosts` | Se lee al conectar. Solo se escribe al olvidar una línea, con una copia en `known_hosts.old` | Los que tenía | — | Igual |
 | `<temporal>/vaelik-open-*` | Copias de archivos remotos abiertos aquí («Abrir», «Abrir con…») | 0700; la copia, sin bit de ejecución y con la marca de origen | En claro. Se borran al cerrar la pestaña, y las que queden, al arrancar otra vez ([AM-6](#9-hallazgos-de-d0)) | Igual |
-| `<destino>.ow-*.part` (o `.ow-*.part` si el nombre es muy largo) | Transferencias a medias, que se quedan para reanudar | 0600 y los bits del servidor; en un disco sin permisos (FAT, exFAT), tan abiertas como el disco, igual que la copia acabada | En claro | Igual |
+| `<destino>.vk-*.part` (o `.vk-*.part` si el nombre es muy largo) | Transferencias a medias, que se quedan para reanudar | 0600 y los bits del servidor; en un disco sin permisos (FAT, exFAT), tan abiertas como el disco, igual que la copia acabada | En claro | Igual |
 | Llavero del sistema | Factor nativo opcional o clave aleatoria del modo temporal, con servicios distintos | Política del SO | Solo referencia opaca en SQLite; no se copia con el vault | D4, D8 |
 
 Las contraseñas y frases de paso pueden guardarse con consentimiento explícito y autenticación correcta; por defecto se preguntan. Los PIN y códigos 2FA no se guardan. Las claves privadas pueden permanecer por ruta o guardarse cifradas por elección. Al núcleo llegan en `Zeroizing`, aunque después quedan copias sin borrar ([AM-4](#9-hallazgos-de-d0)). En Dart solo se vacía el campo, porque una cadena de Dart no se puede borrar de la memoria.
@@ -123,11 +123,11 @@ Las contraseñas y frases de paso pueden guardarse con consentimiento explícito
 - **Bloqueada, el núcleo no tiene nada del vault en claro.** Las sesiones abiertas siguen vivas, con sus claves de sesión en memoria, pero no se ven ni se escribe en ellas.
   - La interfaz sí conserva en memoria, sin mostrarlo, lo que ya había leído para dibujarse: nombres, direcciones, usuarios y etiquetas de los hosts, snippets, túneles, y lo que se estuviera editando. Nunca contraseñas, claves ni el contenido de los registros. Es lo que permite que un editor a medias siga ahí al desbloquear ([UI-107](plan/auditoria-0.4.md#q2--vault-cifrado-y-móvil-41-jornadas)).
 - **Sin la contraseña, con el kit:** el kit (256 bits) lo abre en cualquier equipo. Quien tenga el kit tiene el vault: se guarda como la contraseña, no junto al equipo.
-- **Una copia `.owvault` es tan fuerte como lo que la abre** ([SG-106](plan/auditoria-0.4-hallazgos.md#sg-106)):
+- **Una copia `.vaelik` es tan fuerte como lo que la abre** ([SG-106](plan/auditoria-0.4-hallazgos.md#sg-106)):
   - la normal lleva la caja que depende solo de la contraseña. Quien la saque de una nube o de un correo puede probar contraseñas sin conexión y sin límite, al coste de Argon2id con el que se cerró. La app lo dice al exportar;
   - la «solo kit» no lleva nada que dependa de la contraseña: sin el kit no hay nada que probar. Es la que se recomienda para lo que sale del equipo.
 - **Cambiar la contraseña o el kit no echa a quien ya entró** ([SG-110](plan/auditoria-0.4-hallazgos.md#sg-110)): se vuelven a envolver las mismas claves.
-  - Quien tenga una copia antigua de `vault.db` o un `.owvault`, y la contraseña o el kit de entonces, saca de ahí la clave del vault, que es la de hoy, y con ella abre también una copia reciente.
+  - Quien tenga una copia antigua de `vault.db` o un `.vaelik`, y la contraseña o el kit de entonces, saca de ahí la clave del vault, que es la de hoy, y con ella abre también una copia reciente.
   - No hay rotación de claves todavía. Lo que hay es empezar con un vault nuevo, que tiene otras, y restaurar en él una copia; la app guía ese camino y lo dice en los diálogos de contraseña y de kit.
   - Ni eso protege lo que ya se leyó: las claves SSH y las contraseñas que guardaba el vault se cambian en los servidores.
   - El vault anterior se queda en el disco, apartado y cifrado como estaba, hasta que se elimina desde la app.

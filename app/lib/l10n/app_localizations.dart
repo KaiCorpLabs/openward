@@ -9607,6 +9607,12 @@ abstract class AppLocalizations {
   /// **'Tus datos los guardó una versión más nueva de Vaelik. Vuelve a abrirlos con esa versión: no se ha borrado ni cambiado nada en {folder}.'**
   String startupNewerBody(String folder);
 
+  /// No description provided for @startupBeforeRenameBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Estos datos los cifró OpenWard, el nombre de Vaelik hasta la 0.4, y Vaelik no los abre. Ábrelos con OpenWard y exporta una copia en JSON desde Ajustes → Seguridad (si el vault no tiene contraseña, pulsa antes allí «Crear contraseña y kit»). Después mueve a otro sitio todo lo que hay en {folder}, menos settings.json, abre Vaelik y restaura la copia. No se ha borrado ni cambiado nada.'**
+  String startupBeforeRenameBody(String folder);
+
   /// No description provided for @startupNoFolderBody.
   ///
   /// In es, this message translates to:
@@ -11560,7 +11566,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupExportEncrypted.
   ///
   /// In es, this message translates to:
-  /// **'Exportar .owvault'**
+  /// **'Exportar .vaelik'**
   String get backupExportEncrypted;
 
   /// No description provided for @backupExportJson.
@@ -11668,7 +11674,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupKitOnlyExplain.
   ///
   /// In es, this message translates to:
-  /// **'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y la versión 0.4.0-beta.5 y las anteriores no la abren.'**
+  /// **'Nadie podrá probar contraseñas con ella. Sin el kit no se abre.'**
   String get backupKitOnlyExplain;
 
   /// No description provided for @backupExportedKitOnly.
@@ -12130,7 +12136,7 @@ abstract class AppLocalizations {
   /// No description provided for @newsPasswordBody.
   ///
   /// In es, this message translates to:
-  /// **'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con la versión 0.4.0-beta.5 ni con las anteriores.'**
+  /// **'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma.'**
   String get newsPasswordBody;
 
   /// No description provided for @newsKitCopyTitle.
@@ -12262,7 +12268,7 @@ abstract class AppLocalizations {
   /// No description provided for @newsRecoveryBody.
   ///
   /// In es, this message translates to:
-  /// **'Guarda el kit fuera del equipo, cambia la contraseña y exporta o restaura copias .owvault. La exportación JSON está en claro y requiere contraseña y confirmación.'**
+  /// **'Guarda el kit fuera del equipo, cambia la contraseña y exporta o restaura copias .vaelik. La exportación JSON está en claro y requiere contraseña y confirmación.'**
   String get newsRecoveryBody;
 
   /// No description provided for @vaultMissingKitStatus.
@@ -12781,6 +12787,12 @@ abstract class AppLocalizations {
   /// **'el sistema no ha entregado la clave que guarda'**
   String get errSystemKey;
 
+  /// No description provided for @errBeforeRename.
+  ///
+  /// In es, this message translates to:
+  /// **'lo cifró OpenWard, el nombre de Vaelik hasta la 0.4: restaura la copia con OpenWard, exporta ese vault en JSON y restaura aquí el JSON'**
+  String get errBeforeRename;
+
   /// No description provided for @errNotABackup.
   ///
   /// In es, this message translates to:
@@ -12922,7 +12934,7 @@ abstract class AppLocalizations {
   /// No description provided for @vaultKitHelp.
   ///
   /// In es, this message translates to:
-  /// **'Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de la versión 0.4.0-beta.5 y anteriores no la llevan).'**
+  /// **'Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja.'**
   String vaultKitHelp(String fingerprint);
 
   /// No description provided for @vaultKitPurpose.

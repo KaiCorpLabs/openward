@@ -1,4 +1,4 @@
-//! A public fixture generated on macOS, recovered by the Linux/macOS/Windows CI
+//! A public fixture generated elsewhere, recovered by the Linux/macOS/Windows CI
 //! runners. It includes all D5 credential records and one synthetic host.
 use vaelik_crypto::{password::KdfParams, recovery::AccountPackage, unlock::RecoveryKit};
 use vaelik_vault::Vault;

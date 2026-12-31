@@ -25,6 +25,7 @@ class Core extends FakeVaelik {
 
   /// What the file to restore says it is, and what was written.
   BackupFormat found = BackupFormat.encrypted;
+  VaultError? unread;
   BackupFormat? exported;
 
   /// The name is there already.
@@ -64,7 +65,10 @@ class Core extends FakeVaelik {
   }
 
   @override
-  Future<BackupFormat> vaultBackupFormat({required String path}) async => found;
+  Future<BackupFormat> vaultBackupFormat({required String path}) async {
+    if (unread case final e?) throw e;
+    return found;
+  }
 
   @override
   Future<BackupPreview> previewVaultBackup({
@@ -155,6 +159,21 @@ Widget page(Core core) => ProviderScope(
   ),
 );
 void main() {
+  testWidgets('a copy that 0.4 encrypted says what to bring instead', (
+    t,
+  ) async {
+    final core = Core()
+      ..unread = const VaultError(
+        kind: VaultErrorKind.beforeRename,
+        message: 'encrypted before the change of name',
+      );
+    await t.pumpWidget(harness(core));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('export that vault as JSON'), findsOneWidget);
+    expect(core.previews, 0);
+    expect(core.restores, 0);
+  });
   testWidgets('a copy without the damaged records says how many it lacks', (
     t,
   ) async {
@@ -456,8 +475,8 @@ void main() {
   });
   test('a copy has a name of its own', () {
     expect(
-      datedName('vaelik', 'owvault', now: DateTime(2026, 3, 9, 7, 5)),
-      'vaelik-2026-03-09-0705.owvault',
+      datedName('vaelik', 'vaelik', now: DateTime(2026, 3, 9, 7, 5)),
+      'vaelik-2026-03-09-0705.vaelik',
     );
   });
   testWidgets('backup controls are disabled for a legacy vault', (t) async {

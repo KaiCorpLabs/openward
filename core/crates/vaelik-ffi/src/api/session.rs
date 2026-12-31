@@ -129,7 +129,7 @@ pub enum PersistenceKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PersistentView {
-    /// The tmux session's name (`ow-…`).
+    /// The tmux session's name (`vk-…`).
     pub session: String,
     pub state: PersistenceKind,
 }

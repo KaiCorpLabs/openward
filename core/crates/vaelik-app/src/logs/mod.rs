@@ -712,7 +712,7 @@ impl Logs {
                 continue;
             };
             let bytes = Zeroizing::new(bytes);
-            let clear = if bytes.starts_with(b"OWLD") {
+            let clear = if bytes.starts_with(b"VKLD") {
                 #[cfg(test)]
                 protected::opened::piece();
                 key.open(label.as_bytes(), &bytes)
@@ -764,7 +764,7 @@ impl Logs {
     /// An entry's file, whole or not at all.
     fn put_entry(&self, id: &str, bytes: &[u8]) -> std::io::Result<()> {
         let name = format!("{id}.json");
-        if bytes.starts_with(b"OWLD") {
+        if bytes.starts_with(b"VKLD") {
             protected::atomic(&self.dir.join(name), bytes)
         } else {
             write_whole(&self.dir, &name, bytes)

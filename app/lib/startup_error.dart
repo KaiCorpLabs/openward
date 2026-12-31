@@ -88,6 +88,8 @@ class _StartupError extends StatelessWidget {
                       ? l.startupNoFolderBody
                       : isVaultError(error, VaultErrorKind.newerFormat)
                       ? l.startupNewerBody(dir)
+                      : isVaultError(error, VaultErrorKind.beforeRename)
+                      ? l.startupBeforeRenameBody(dir)
                       : isVaultError(error, VaultErrorKind.openElsewhere)
                       ? l.startupElsewhereBody(dir)
                       : l.startupErrorBody(dir),

@@ -24,15 +24,15 @@ fn kit() -> RecoveryKit {
     RecoveryKit::from_secret(Zeroizing::new([42; 32]))
 }
 
-/// Sealed by 0.4.0-beta.5, which used the bytes as typed.
+/// Sealed as 0.4.0-beta.5 did, which used the bytes as typed.
 #[test]
 fn records_of_released_versions_open_with_either_spelling() {
     let v = vectors(include_str!("vectors/passwords-v1.json"));
     let records = v["records"].as_array().unwrap();
     assert_eq!(records.len(), 2);
     for r in records {
-        let key_box = PasswordBox::from_bytes(&bytes(&r["owkb"])).unwrap();
-        let package = AccountPackage::from_bytes(&bytes(&r["owrp"])).unwrap();
+        let key_box = PasswordBox::from_bytes(&bytes(&r["key_box"])).unwrap();
+        let package = AccountPackage::from_bytes(&bytes(&r["package"])).unwrap();
         for typed in [COMPOSED, DECOMPOSED] {
             let form = &r["form"];
             assert_eq!(
@@ -51,8 +51,8 @@ fn records_of_released_versions_open_with_either_spelling() {
             Err(Error::Credential)
         );
         // Read and written back, a record keeps its version.
-        assert_eq!(key_box.to_bytes(), bytes(&r["owkb"]));
-        assert_eq!(package.to_bytes(), bytes(&r["owrp"]));
+        assert_eq!(key_box.to_bytes(), bytes(&r["key_box"]));
+        assert_eq!(package.to_bytes(), bytes(&r["package"]));
     }
 }
 
@@ -86,18 +86,18 @@ fn frozen_records_of_version_2_open_on_every_platform() {
         params().derive(&nfc, &salt).unwrap().as_slice(),
         bytes(&v["argon2id_hex"])
     );
-    let owkb = bytes(&v["owkb"]);
-    let owrp = bytes(&v["owrp"]);
-    assert_eq!((owkb[4], owrp[4]), (2, 2));
+    let key_box = bytes(&v["key_box"]);
+    let package = bytes(&v["package"]);
+    assert_eq!((key_box[4], package[4]), (2, 2));
     for typed in [COMPOSED, DECOMPOSED] {
-        let b = PasswordBox::from_bytes(&owkb).unwrap();
+        let b = PasswordBox::from_bytes(&key_box).unwrap();
         assert_eq!(
             b.open(typed.as_bytes(), b"public context")
                 .unwrap()
                 .as_slice(),
             b"public secret"
         );
-        let account = AccountPackage::from_bytes(&owrp)
+        let account = AccountPackage::from_bytes(&package)
             .unwrap()
             .open(typed.as_bytes(), &kit())
             .unwrap();

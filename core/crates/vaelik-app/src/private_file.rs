@@ -14,9 +14,11 @@ pub(crate) enum For {
     Anyone,
 }
 
-/// What [`replace`] writes first, beside the file. A cut leaves it there:
-/// the next change clears it, and it is never taken for a key.
-pub(crate) const HALF: &str = ".ow-new";
+/// What [`replace`] writes first, beside the file.
+const HALF: &str = ".vk-new";
+/// What a cut may have left there, now or in 0.4, which is known for one
+/// version, 0.5: the next change clears it, and it is never taken for a key.
+pub(crate) const HALVES: [&str; 2] = [HALF, ".ow-new"];
 
 /// Makes `path` with `bytes` in it, never over a file that is there. False
 /// if it is [`For::Me`] and the volume would not have it so (a USB stick
@@ -46,10 +48,15 @@ pub(crate) fn create(path: &Path, bytes: &[u8], who: For) -> io::Result<bool> {
 /// Puts `bytes` in `path`, over what it had: whole or not at all. As
 /// [`create`], whether only its owner can open it.
 pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<bool> {
-    let mut half = path.as_os_str().to_owned();
-    half.push(HALF);
-    let half = PathBuf::from(half);
-    let _ = fs::remove_file(&half);
+    let beside = |half: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(half);
+        PathBuf::from(name)
+    };
+    for left in HALVES {
+        let _ = fs::remove_file(beside(left));
+    }
+    let half = beside(HALF);
     let private = create(&half, bytes, For::Me)?;
     if let Err(e) = fs::rename(&half, path) {
         let _ = fs::remove_file(&half);
@@ -191,11 +198,13 @@ mod tests {
         );
         assert_eq!(fs::read(&path).unwrap(), b"one");
         // One left by a cut does not stand in the way.
-        let half = dir.path().join("key.ow-new");
-        fs::write(&half, b"half").unwrap();
+        let halves = ["key.vk-new", "key.ow-new"].map(|name| dir.path().join(name));
+        for half in &halves {
+            fs::write(half, b"half").unwrap();
+        }
         assert!(replace(&path, b"two").unwrap());
         assert_eq!(fs::read(&path).unwrap(), b"two");
-        assert!(!half.exists());
+        assert!(!halves.iter().any(|half| half.exists()));
         // What was there does not lend it its permissions.
         #[cfg(unix)]
         {

@@ -37,6 +37,8 @@ pub enum VaultErrorKind {
     Invalid,
     /// Written by a newer version of Vaelik.
     NewerFormat,
+    /// 0.4 or before encrypted it, and only a copy in JSON comes over.
+    BeforeRename,
     /// Another Vaelik has it open.
     OpenElsewhere,
     /// A file that was shown changed before the change (`known_hosts`).
@@ -104,6 +106,7 @@ impl From<anyhow::Error> for VaultError {
                 E::NewerFormat(_) | E::Crypto(vaelik_app::vault::CryptoError::Version(_)) => {
                     VaultErrorKind::NewerFormat
                 }
+                E::BeforeRename => VaultErrorKind::BeforeRename,
                 E::OpenElsewhere => VaultErrorKind::OpenElsewhere,
                 E::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists => VaultErrorKind::Exists,
                 E::Io(e) if e.kind() == std::io::ErrorKind::NotFound => VaultErrorKind::NotFound,
@@ -1224,6 +1227,7 @@ mod tests {
             kind(E::SetAside(ItemId::new()).into()),
             VaultErrorKind::Damaged
         );
+        assert_eq!(kind(E::BeforeRename.into()), VaultErrorKind::BeforeRename);
         assert_eq!(kind(anyhow::anyhow!("other")), VaultErrorKind::Other);
         let locked = VaultError::from(E::Locked);
         assert_eq!(locked.kind, VaultErrorKind::Locked);

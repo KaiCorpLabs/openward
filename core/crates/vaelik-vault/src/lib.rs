@@ -51,6 +51,10 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("the vault was written by a newer version (format {0})")]
     NewerFormat(i64),
+    /// Encrypted by 0.4 or before: the names inside what is encrypted were
+    /// others, and it does not open. A copy of it in JSON does.
+    #[error("encrypted by OpenWard, Vaelik's name until 0.4: export it there as JSON")]
+    BeforeRename,
     /// Another Vaelik (another copy of the app, or a build of it) has it
     /// open: two at once would undo each other's changes.
     #[error("the vault is open in another Vaelik")]

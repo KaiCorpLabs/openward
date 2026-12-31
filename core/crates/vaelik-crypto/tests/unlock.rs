@@ -87,7 +87,7 @@ fn recovery_kit_roundtrips_with_checksum_and_rejects_typoes_and_oversized_text()
     typo.replace_range(6..7, if &text[6..7] == "0" { "1" } else { "0" });
     assert!(RecoveryKit::parse(&typo).is_err());
     assert!(RecoveryKit::parse(&"x".repeat(257)).is_err());
-    assert!(RecoveryKit::parse("OWRK1-🤷").is_err());
+    assert!(RecoveryKit::parse("VKRK1-🤷").is_err());
 }
 
 #[test]

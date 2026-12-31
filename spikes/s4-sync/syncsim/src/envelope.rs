@@ -30,8 +30,8 @@ use crate::cbor;
 pub type Rev = [u8; 32];
 pub type Id = [u8; 16];
 
-const SIGNED: &[u8] = b"openward envelope v1 signature\0";
-const REV: &[u8] = b"openward envelope v1 revision\0";
+const SIGNED: &[u8] = b"vaelik envelope v1 signature\0";
+const REV: &[u8] = b"vaelik envelope v1 revision\0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Header {

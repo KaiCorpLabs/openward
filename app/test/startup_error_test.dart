@@ -33,6 +33,23 @@ void main() {
     expect(find.text('Mostrar la carpeta de datos'), findsOneWidget);
   });
 
+  testWidgets('data that 0.4 encrypted says how to bring it', (tester) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('es')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    await tester.pumpWidget(
+      const StartupErrorApp(
+        error: VaultError(
+          kind: VaultErrorKind.beforeRename,
+          message: 'encrypted before the change of name',
+        ),
+        dataDir: '/tmp/vaelik-data',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('exporta una copia en JSON'), findsOneWidget);
+    expect(find.textContaining('/tmp/vaelik-data'), findsOneWidget);
+  });
+
   testWidgets('another Vaelik with the same data says so', (tester) async {
     tester.platformDispatcher.localesTestValue = const [Locale('es')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);

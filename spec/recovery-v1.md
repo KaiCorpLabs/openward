@@ -7,8 +7,9 @@ local desktop feature; no server or sync backend is contacted.
 ## User contract
 
 - Setup requires a random 256-bit kit and re-entry of groups 3 and 12 before the
-  staged encrypted database is installed. The D4 `OWRK1` text/checksum remains
-  compatible. QR encodes the complete text, without a URL or device information.
+  staged encrypted database is installed. The text and its checksum have the
+  layout of D4; a kit of 0.4 (`OWRK1`) is not accepted, since
+  [what it opened does not open either](README.md#los-nombres-de-la-04). QR encodes the complete text, without a URL or device information.
 - Groups that are not the kit's are said to be, and the same kit goes on waiting:
   its sheet may already be on paper. After five wrong tries, a lock or a
   cancellation it is gone, and the app goes back to the password and says that the
@@ -24,7 +25,7 @@ local desktop feature; no server or sync backend is contacted.
   local vault copy without a password, and that a kit is not a backup of the data.
 - The **fingerprint** tells one kit from another: Settings → Security says the one of
   the kit in use, to compare with a sheet. It is the first 4 bytes of
-  SHA-256(`"openward recovery kit fingerprint v1\0"` ‖ the 32-byte secret), in
+  SHA-256(`"vaelik recovery kit fingerprint v1\0"` ‖ the 32-byte secret), in
   uppercase hex as `XXXX-XXXX`. The secret is 256 random bits, so it says nothing
   about it. Sheets from 0.4.0-beta.5 and earlier do not carry it, and a vault that
   did not keep its kit has none to show.
@@ -62,7 +63,7 @@ or kit it had, the current vault key can be read. New keys come with a new vault
 Whether to build a rotation (a new generation, every item sealed again) is decided
 with synchronization. Device approval remains a future sync flow.
 
-## Portable account package: `OWRP`, versions 1 and 2
+## Portable account package: `VKRP`, versions 1 and 2
 
 Only this record is intended for a future server. It contains the account's two
 32-byte seeds, **not** a local header, local password box/KEK, kit cache, device
@@ -73,15 +74,15 @@ All integers are big endian. Fields, in order:
 
 | Field | Size |
 |---|---:|
-| `OWRP` + version `02` (`01` up to 0.4.0-beta.5) | 5 |
-| Account-public length (`u16`) + canonical `OWAP` | 2 + bounded ≤2048 |
+| `VKRP` + version `02` (`01` up to 0.4.0-beta.5) | 5 |
+| Account-public length (`u16`) + canonical `VKAP` | 2 + bounded ≤2048 |
 | Argon2id memory KiB + passes (`u32` each) | 8 |
 | Independent random salt | 16 |
 | Independent XChaCha nonce | 24 |
 | Encrypted account seeds + Poly1305 tag | 64 + 16 |
 
 The entire record is bounded at 2200 bytes, with exact ciphertext length and no
-trailing bytes. `OWAP` validates its suite/key lengths and signing key. Argon2id
+trailing bytes. `VKAP` validates its suite/key lengths and signing key. Argon2id
 v19 uses `KdfParams`' resource and input limits before allocating memory (minimum
 64 MiB, parallelism 1, output 32 bytes). Its salt is independent of the local KEK.
 
@@ -91,7 +92,7 @@ Let `P` be all fields before ciphertext:
 password_key = Argon2id(password, package_salt, recorded_parameters)
 PRK = HKDF-Extract-SHA256(salt=kit_secret, IKM=password_key)
 package_key = HKDF-Expand-SHA256(PRK,
-    info="openward remote account package v2\0" || P, L=32)
+    info="vaelik remote account package v2\0" || P, L=32)
 ciphertext = XChaCha20Poly1305(package_key, nonce,
     plaintext=account_seeds, AAD=P)
 ```
@@ -112,15 +113,15 @@ SQLite `meta` stores:
 | Key | Contents |
 |---|---|
 | `crypto_header_v1` | Existing local password header, never uploaded |
-| `local_recovery_v1` | Existing `OWLU1` purpose 2, unlocks with kit alone |
-| `local_recovery_secret_v1` | Local-only `OWKS1` kit cache |
-| `remote_account_package_v1` | Portable `OWRP` account package |
+| `local_recovery_v1` | Existing `VKLU1` purpose 2, unlocks with kit alone |
+| `local_recovery_secret_v1` | Local-only `VKKS1` kit cache |
+| `remote_account_package_v1` | Portable `VKRP` account package |
 | `local_native_v1` | Optional existing native factor, removed on password change |
 
-`OWKS1` is exactly 77 bytes: magic/version 5 + random nonce 24 + encrypted kit
+`VKKS1` is exactly 77 bytes: magic/version 5 + random nonce 24 + encrypted kit
 32 + tag 16. Its key is HKDF-Expand-SHA256 using the random vault key as PRK and
-`"openward local recovery cache v1"` as info. AAD is its 29-byte prefix followed
-by SHA256 of `"openward local recovery cache identity v1\0"`, vault ID, device
+`"vaelik local recovery cache v1"` as info. AAD is its 29-byte prefix followed
+by SHA256 of `"vaelik local recovery cache identity v1\0"`, vault ID, device
 ID, generation (`u32`), canonical account-public bytes. This separate domain
 prevents reuse as item/private-metadata ciphertext. It allows password-only
 changes to preserve the kit without retaining plaintext on disk. It is validated
@@ -152,7 +153,7 @@ cache identity/password rewrap, stable public account-package fixture, independe
 credential reauthorization, kit confirmation/cancellation, lock cancellation,
 transaction rollback injection, stale/foreign updates, old-factor rejection,
 D4 upgrade and ciphertext preservation. The **same encrypted database fixture
-created on macOS** is recovered, rewrapped and reopened by the Linux, macOS and
+created elsewhere** is recovered, rewrapped and reopened by the Linux, macOS and
 Windows Rust jobs. Flutter tests cover proof, errors/retries and disposed widgets;
 the generated-bridge integration test exercises setup, QR/PDF, rotation, both
 password-change authorizations and old-factor rejection. The PDF is rendered and

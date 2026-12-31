@@ -4754,6 +4754,14 @@
       }
     }
   },
+  "startupBeforeRenameBody": "Estos datos los cifró OpenWard, el nombre de Vaelik hasta la 0.4, y Vaelik no los abre. Ábrelos con OpenWard y exporta una copia en JSON desde Ajustes → Seguridad (si el vault no tiene contraseña, pulsa antes allí «Crear contraseña y kit»). Después mueve a otro sitio todo lo que hay en {folder}, menos settings.json, abre Vaelik y restaura la copia. No se ha borrado ni cambiado nada.",
+  "@startupBeforeRenameBody": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
   "startupNoFolderBody": "Vaelik no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.",
   "startupQuit": "Salir",
   "startupShowFolder": "Mostrar la carpeta de datos",
@@ -5699,7 +5707,7 @@
   "backupTitle": "Copias de seguridad del vault",
   "backupScope": "Incluye los elementos del vault, las claves privadas y las credenciales guardadas. Los archivos por ruta, ajustes, historial, recientes y grabaciones son locales y no se incluyen.",
   "backupUnlockFirst": "Primero activa el cifrado y desbloquea el vault.",
-  "backupExportEncrypted": "Exportar .owvault",
+  "backupExportEncrypted": "Exportar .vaelik",
   "backupExportJson": "Exportar JSON en claro",
   "backupRestore": "Restaurar copia",
   "backupPlaintextWarning": "El JSON no está cifrado. Quien lo lea puede obtener claves privadas, contraseñas y los demás datos del vault. Guárdalo en un lugar seguro y bórralo cuando ya no lo necesites.",
@@ -5737,7 +5745,7 @@
   },
   "backupStrength": "Esta copia lleva lo necesario para probar contraseñas sin conexión: es tan fuerte como tu contraseña maestra. Si vas a subirla a la nube o a enviarla, haz que solo se abra con el kit.",
   "backupKitOnly": "Que solo se abra con el kit de recuperación",
-  "backupKitOnlyExplain": "Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y la versión 0.4.0-beta.5 y las anteriores no la abren.",
+  "backupKitOnlyExplain": "Nadie podrá probar contraseñas con ella. Sin el kit no se abre.",
   "backupExportedKitOnly": "Copia guardada. Solo se abre con el kit de recuperación: consérvalo aparte.",
   "backupOnlyKitOpens": "Esta copia solo se abre con el kit de recuperación que tenía su vault.",
   "backupJsonOpens": "Es una copia en claro: no necesita contraseña ni kit.",
@@ -5863,7 +5871,7 @@
   "newsLockTitle": "Bloquear no cierra lo que estabas editando",
   "newsLockBody": "Un editor a medias vuelve con lo escrito al desbloquear. Solo se cierra lo que enseña o pide un secreto. El bloqueo automático cuenta también el tiempo suspendido.",
   "newsPasswordTitle": "Tu contraseña, desde cualquier teclado",
-  "newsPasswordBody": "Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con la versión 0.4.0-beta.5 ni con las anteriores.",
+  "newsPasswordBody": "Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma.",
   "newsKitCopyTitle": "Copias que solo abre el kit",
   "newsKitCopyBody": "Para subir una copia a la nube o enviarla: solo la abre el kit, y no lleva nada con lo que probar contraseñas. Y si tu vault con contraseña y kit ya tiene datos, Ajustes › Seguridad te lleva a uno nuevo donde restaurar una copia, sin borrar el de ahora.",
   "newsKitTitle": "Saber qué hoja del kit vale",
@@ -5885,7 +5893,7 @@
   "newsVaultTitle": "Elige cómo guardar tu vault",
   "newsVaultBody": "Al abrir un perfil sin cifrar puedes seguir en claro o elegir protección con contraseña o con el llavero del dispositivo. Puedes activar el cifrado más adelante en Ajustes › Seguridad.",
   "newsRecoveryTitle": "Recuperación y copias portables",
-  "newsRecoveryBody": "Guarda el kit fuera del equipo, cambia la contraseña y exporta o restaura copias .owvault. La exportación JSON está en claro y requiere contraseña y confirmación.",
+  "newsRecoveryBody": "Guarda el kit fuera del equipo, cambia la contraseña y exporta o restaura copias .vaelik. La exportación JSON está en claro y requiere contraseña y confirmación.",
   "vaultMissingKitStatus": "Cifrado · kit de recuperación pendiente",
   "enclaveCreate": "Crear en Secure Enclave (Touch ID)",
   "enclaveNote": "Clave ECDSA P-256 no exportable, protegida por Touch ID. Solo funciona en este Mac. Las copias del vault guardan su referencia, pero no permiten recuperar la clave privada. Conserva otra forma de entrar en tus servidores.",
@@ -6070,6 +6078,7 @@
   "errSessionsOpen": "hay sesiones abiertas que se están registrando; ciérralas antes",
   "errBusy": "hay otro cambio del vault en marcha",
   "errSystemKey": "el sistema no ha entregado la clave que guarda",
+  "errBeforeRename": "lo cifró OpenWard, el nombre de Vaelik hasta la 0.4: restaura la copia con OpenWard, exporta ese vault en JSON y restaura aquí el JSON",
   "errNotABackup": "el archivo no es una copia de Vaelik, o está dañado",
   "errBackupChanged": "la copia ya no es la que comprobaste",
   "errNotEmpty": "este vault ya tiene datos",
@@ -6107,7 +6116,7 @@
   "vaultChangeAction": "Cambiar…",
   "vaultRegenerateAction": "Regenerar…",
   "vaultPasswordHelp": "El kit sigue valiendo cuando la cambias.",
-  "vaultKitHelp": "Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de la versión 0.4.0-beta.5 y anteriores no la llevan).",
+  "vaultKitHelp": "Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja.",
   "@vaultKitHelp": {
     "placeholders": {
       "fingerprint": {

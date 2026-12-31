@@ -1,7 +1,7 @@
 //! What the published versions keep encrypted beside the vault
 //! (`tests/fixtures/protected-*`, made by `make.sh` from their tags): the
-//! history (OWLD), a recording (OWLF) and the wrapper of its key. This
-//! version reads them as they are. A change of the format, of a label or of
+//! history (VKLD), a recording (VKLF) and the wrapper of its key, with the
+//! names of today inside. This version reads them as they are. A change of the format, of a label or of
 //! how a key is derived fails here, before an update finds the user's own
 //! (PR-107; `spec/protected-local-v1.md`).
 

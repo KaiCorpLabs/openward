@@ -27,7 +27,9 @@ mod mac {
         if !valid_id(id) {
             return Err(Error::Invalid);
         }
-        Ok(format!("dev.openward.ssh.secure-enclave.v1/{id}"))
+        Ok(format!(
+            "com.hesperialabs.vaelik.ssh.secure-enclave.v1/{id}"
+        ))
     }
     fn public(key: &SecKey) -> Result<PublicKey, Error> {
         let bytes = key

@@ -142,27 +142,28 @@ file does not open again. Then there is no vault in hand, no copy or change is
 offered, and each try to unlock opens the file first. If it turns out that nothing
 was installed, the vault is in the clear as before and the user is asked to go on.
 
-An **OWLU** record is exactly 174 bytes: `OWLU` + version, purpose byte,
+A **VKLU** record is exactly 174 bytes: `VKLU` + version, purpose byte,
 32-byte context digest, random 24-byte nonce, 112-byte XChaCha20-Poly1305
 ciphertext/tag. The plaintext is the 64-byte account seed and 32-byte device
 seed. Header reconstruction verifies the account/device certificate and vault
 key. Purpose 1 is native unlock and purpose 2 is local recovery. Purpose substitution
 is rejected. Recovery records are version 1, and native ones version 2: both bind to
 the stable vault/device/account/certificate/generation, under the domain
-`openward alternate local unlock v1\0` or `v2\0`, so sealing the password box again
+`vaelik alternate local unlock v1\0` or `v2\0`, so sealing the password box again
 at another Argon2id cost leaves them valid. Native records up to 0.4.0-beta.5 are
 version 1 and bind to the whole header instead; they still open, and the first
 native unlock replaces them with version 2. A password *change* still removes the
 native factor, in the same transaction: that is a rule, no longer a side effect.
 
-`meta.local_native_v1` contains the 101-byte native identifier and OWLU1 record.
+`meta.local_native_v1` contains the 101-byte native identifier and VKLU1 record.
 The identifier is `v1-<vault UUID hex>-<device UUID hex>-<random 128-bit hex>`;
 it is checked against the current header before any OS read or deletion.
-`meta.local_recovery_v1` contains the purpose-2 OWLU1 record. Both are bounded
+`meta.local_recovery_v1` contains the purpose-2 VKLU1 record. Both are bounded
 before allocation. No clear factor key or password is stored in SQLite.
 
-The kit text is `OWRK1`, sixteen groups of four uppercase hex digits, and an
-8-hex-digit domain-separated SHA-256 checksum. Parsing is ASCII/bounded, accepts
+The kit text is `VKRK1`, sixteen groups of four uppercase hex digits, and an
+8-hex-digit checksum: the first 4 bytes of SHA-256 of `vaelik recovery kit checksum
+v1\0` and the 32-byte secret. Parsing is ASCII/bounded, accepts
 case/whitespace and rejects checksum errors. The kit can open this vault copy
 without the password. **This local wrapper is not a remote account package**:
 [D5](recovery-v1.md) implements the password+kit HKDF account package, rotation,
@@ -226,9 +227,9 @@ Ad-hoc probe on 2026-11-12 (`tool/probe-macos-vault.swift`):
 `biometryAvailable=false policyError=-4` (SystemCancel),
 `secureEnclaveAvailable=true`, `ephemeralPrivateKeyExportable=false`,
 `touchIdAuthentication=notPerformed`. It created only an ephemeral key and read
-no existing Keychain item. Reproduce with `swiftc -module-cache-path /tmp/ow-swift
- tool/probe-macos-vault.swift -o /tmp/ow-vault-probe`, `codesign --sign -
- /tmp/ow-vault-probe`, then run it. This does not validate protected Keychain
+no existing Keychain item. Reproduce with `swiftc -module-cache-path /tmp/vk-swift
+ tool/probe-macos-vault.swift -o /tmp/vk-vault-probe`, `codesign --sign -
+ /tmp/vk-vault-probe`, then run it. This does not validate protected Keychain
 readability in the shipped bundle or physical Touch ID/Hello. Those remain
 manual gates before a Developer ID decision. No certificate was purchased.
 
@@ -244,9 +245,9 @@ existing gates.
 
 [Recovery v1](recovery-v1.md) completes the printable kit, QR, password changes,
 kit regeneration and two-factor portable account package. Its local kit cache
-and atomic updates extend these records without changing OWLU1/OWRK1 or item
-ciphertext. Earlier D4 vaults upgrade with the active kit or password-authorized
-kit regeneration.
+and atomic updates extend these records without changing VKLU1/VKRK1 or item
+ciphertext. A vault without the D5 records gets them with the active kit or with a
+password-authorized kit regeneration.
 
 ## D7 backup integration
 

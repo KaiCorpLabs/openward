@@ -1053,7 +1053,7 @@ void main() {
       );
       const aside = TransferNote(
         kind: TransferNoteKind.setAside,
-        path: '/srv/a.ow-1f.old',
+        path: '/srv/a.vk-1f.old',
       );
       String? noted(
         List<TransferNote> notes, {
@@ -1074,13 +1074,13 @@ void main() {
       );
       expect(
         noted([aside]),
-        'El archivo anterior no se pudo borrar y sigue como /srv/a.ow-1f.old',
+        'El archivo anterior no se pudo borrar y sigue como /srv/a.vk-1f.old',
       );
       expect(noted([kept], state: TransferState.running), isNull);
       // A job that failed may be cleared, and nothing else says it.
       expect(
         noted([aside], state: TransferState.failed),
-        'El archivo anterior no se pudo borrar y sigue como /srv/a.ow-1f.old',
+        'El archivo anterior no se pudo borrar y sigue como /srv/a.vk-1f.old',
       );
       // What is missing comes first.
       expect(
@@ -1342,7 +1342,7 @@ void main() {
                 ),
                 TransferNote(
                   kind: TransferNoteKind.setAside,
-                  path: '/srv/b.ow-1f.old',
+                  path: '/srv/b.vk-1f.old',
                 ),
               ],
             ),
@@ -1371,7 +1371,7 @@ void main() {
         expect(
           said(
             'El archivo anterior no se pudo borrar y sigue como '
-            '/srv/b.ow-1f.old',
+            '/srv/b.vk-1f.old',
           ),
           findsOneWidget,
         );

@@ -61,7 +61,7 @@ void main() {
     late ProviderContainer container;
 
     setUp(() {
-      dir = Directory.systemTemp.createTempSync('ow-focus');
+      dir = Directory.systemTemp.createTempSync('vk-focus');
       container = ProviderContainer(
         overrides: [
           localDocumentsProvider.overrideWithValue(FileLocalDocuments(dir)),
@@ -128,7 +128,7 @@ void main() {
     );
 
     setUp(() {
-      dir = Directory.systemTemp.createTempSync('ow-recent');
+      dir = Directory.systemTemp.createTempSync('vk-recent');
       container = open();
     });
 

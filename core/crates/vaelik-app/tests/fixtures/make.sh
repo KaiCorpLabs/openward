@@ -6,7 +6,8 @@
 #
 # gen-protected-<version>.rs goes into a worktree of the tag as a test of
 # openward-app, which sees what the crate keeps to itself, and runs there. The
-# files are kept with `.bin` at the end: git ignores `*.key`.
+# files are kept with `.bin` at the end: git ignores `*.key`. The names inside
+# them are those of today: see new-formats.sh, beside the vaults.
 set -euo pipefail
 
 tag="${1:?usage: make.sh <tag> <version>}"
@@ -19,6 +20,7 @@ work="$(mktemp -d)"
 tree="$work/openward-$version"
 git -C "$here" worktree add --quiet --detach "$tree" "$tag"
 trap 'git -C "$here" worktree remove --force "$tree"; rm -rf "$work"' EXIT
+"$here/../../../vaelik-vault/tests/fixtures/new-formats.sh" "$tree"
 mkdir -p "$work/data"
 cp "$gen" "$tree/core/crates/openward-app/src/fixture.rs"
 printf '\n#[cfg(test)]\nmod fixture;\n' >> "$tree/core/crates/openward-app/src/lib.rs"

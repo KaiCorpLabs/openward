@@ -30,7 +30,7 @@ void main() {
   late Directory tmp;
   late Directory here;
   setUp(() {
-    tmp = Directory.systemTemp.createTempSync('ow-import');
+    tmp = Directory.systemTemp.createTempSync('vk-import');
     here = Directory(p.join(tmp.path, 'here'))..createSync();
   });
   tearDown(() => tmp.deleteSync(recursive: true));

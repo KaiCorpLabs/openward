@@ -1,7 +1,8 @@
 //! Vaults as the published versions wrote them (`tests/fixtures`, made by
 //! `make.sh` from their tags): this version opens them, reads every item
 //! and writes over them without losing anything. Renaming or retyping a
-//! field fails here, before a `brew upgrade` finds it.
+//! field fails here, before a `brew upgrade` finds it. Those encrypted by
+//! 0.4 have the names of today inside (`new-formats.sh`).
 
 use std::path::{Path, PathBuf};
 
@@ -230,7 +231,31 @@ fn a_vault_of_0_3_4() {
     rewrite(&path, check);
 }
 
-/// Encrypted by 0.4.0-beta.5, its password typed with separate accents.
+/// The names inside what 0.4 encrypted were others, and it does not open:
+/// it says so, and leaves the file as it was.
+#[test]
+fn a_vault_that_0_4_encrypted_is_told_apart_from_a_damaged_one() {
+    for version in ["0.4.0", "0.4.0-device"] {
+        let (_dir, path) = copy(version);
+        let mut bytes = std::fs::read(&path).unwrap();
+        // What a page no longer uses may have another.
+        let at: Vec<_> = (0..bytes.len() - 5)
+            .filter(|&i| bytes[i..].starts_with(b"VKVH\x01"))
+            .collect();
+        assert!(!at.is_empty(), "{version}: no header");
+        for i in at {
+            bytes[i..i + 2].copy_from_slice(b"OW");
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(matches!(
+            Vault::open_session(&path),
+            Err(vaelik_vault::Error::BeforeRename)
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes, "{version}");
+    }
+}
+
+/// Encrypted as 0.4.0-beta.5 did, its password typed with separate accents.
 #[test]
 fn an_encrypted_vault_of_0_4_0() {
     const COMPOSED: &str = "contraseña pública de prueba";

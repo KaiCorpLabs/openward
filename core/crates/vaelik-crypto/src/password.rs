@@ -83,7 +83,7 @@ pub struct PasswordBox {
 }
 impl PasswordBox {
     fn prefix(&self) -> Vec<u8> {
-        let mut out = codec::record_v(b"OWKB", self.version);
+        let mut out = codec::record_v(b"VKKB", self.version);
         out.extend(self.params.memory_kib.to_be_bytes());
         out.extend(self.params.passes.to_be_bytes());
         out.extend(self.salt);
@@ -95,9 +95,9 @@ impl PasswordBox {
             return Err(Error::Limit);
         }
         let domain: &[u8] = if self.version == NFC {
-            b"openward local key box v2\0"
+            b"vaelik local key box v2\0"
         } else {
-            b"openward local key box v1\0"
+            b"vaelik local key box v1\0"
         };
         Ok([
             domain,
@@ -191,7 +191,7 @@ impl PasswordBox {
         out
     }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        let (mut r, version) = codec::Reader::versioned(bytes, b"OWKB", NFC)?;
+        let (mut r, version) = codec::Reader::versioned(bytes, b"VKKB", NFC)?;
         let params = KdfParams::new(r.u32()?, r.u32()?)?;
         let salt = r.fixed()?;
         let nonce = r.fixed()?;
@@ -227,7 +227,7 @@ mod measurements {
                 let mut times: Vec<_> = (0..5)
                     .map(|_| {
                         let start = std::time::Instant::now();
-                        drop(p.derive(b"openward calibration probe", &[0; 16]).unwrap());
+                        drop(p.derive(b"vaelik calibration probe", &[0; 16]).unwrap());
                         start.elapsed()
                     })
                     .collect();

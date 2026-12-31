@@ -29,7 +29,7 @@ impl AccountPackage {
         &self.account
     }
     fn prefix(&self) -> Vec<u8> {
-        let mut b = codec::record_v(b"OWRP", self.version);
+        let mut b = codec::record_v(b"VKRP", self.version);
         codec::blob(&mut b, &self.account.to_bytes());
         b.extend(self.params.memory_kib().to_be_bytes());
         b.extend(self.params.passes().to_be_bytes());
@@ -46,9 +46,9 @@ impl AccountPackage {
             .expand(
                 &[
                     if self.version == NFC {
-                        b"openward remote account package v2\0".as_slice()
+                        b"vaelik remote account package v2\0".as_slice()
                     } else {
-                        b"openward remote account package v1\0".as_slice()
+                        b"vaelik remote account package v1\0".as_slice()
                     },
                     &self.prefix(),
                 ]
@@ -122,7 +122,7 @@ impl AccountPackage {
         if bytes.len() > 2200 {
             return Err(Error::Limit);
         }
-        let (mut r, version) = codec::Reader::versioned(bytes, b"OWRP", NFC)?;
+        let (mut r, version) = codec::Reader::versioned(bytes, b"VKRP", NFC)?;
         let account = AccountPublic::from_bytes(r.blob(2048)?)?;
         let params = KdfParams::new(r.u32()?, r.u32()?)?;
         let salt = r.fixed()?;
@@ -147,7 +147,7 @@ pub fn seal_local_kit(
     keys: &UnlockedKeys,
     kit: &RecoveryKit,
 ) -> Result<Vec<u8>, Error> {
-    let mut b = codec::record(b"OWKS");
+    let mut b = codec::record(b"VKKS");
     let mut nonce = [0; 24];
     getrandom::fill(&mut nonce).map_err(|_| Error::Randomness)?;
     b.extend(nonce);
@@ -172,7 +172,7 @@ pub fn open_local_kit(
     if bytes.len() != 77 {
         return Err(Error::Encoding);
     }
-    let mut r = codec::Reader::new(bytes, b"OWKS")?;
+    let mut r = codec::Reader::new(bytes, b"VKKS")?;
     let nonce = r.fixed::<24>()?;
     let ct = r.take(48)?;
     r.finish()?;
@@ -196,13 +196,13 @@ fn cache_key(keys: &UnlockedKeys) -> Result<Zeroizing<[u8; 32]>, Error> {
     let mut key = Zeroizing::new([0; 32]);
     hkdf::Hkdf::<Sha256>::from_prk(keys.vault.secret())
         .map_err(|_| Error::Authentication)?
-        .expand(b"openward local recovery cache v1", key.as_mut())
+        .expand(b"vaelik local recovery cache v1", key.as_mut())
         .map_err(|_| Error::Authentication)?;
     Ok(key)
 }
 fn cache_aad(header: &VaultHeader, prefix: &[u8]) -> Vec<u8> {
     let mut h = Sha256::new();
-    h.update(b"openward local recovery cache identity v1\0");
+    h.update(b"vaelik local recovery cache identity v1\0");
     h.update(header.vault_id());
     h.update(header.device_id());
     h.update(header.generation().to_be_bytes());

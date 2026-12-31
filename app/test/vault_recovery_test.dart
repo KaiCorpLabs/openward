@@ -42,7 +42,7 @@ class RecoveryCore extends FakeVaelik {
   }
 
   static const kit =
-      'OWRK1-0001-0002-0003-0004-0005-0006-0007-0008-0009-000A-000B-000C-000D-000E-000F-0010-12345678';
+      'VKRK1-0001-0002-0003-0004-0005-0006-0007-0008-0009-000A-000B-000C-000D-000E-000F-0010-12345678';
   int cancelled = 0;
   int confirmed = 0;
   int changes = 0;

@@ -136,8 +136,8 @@ void main() {
 
   testWidgets('a session that ended with its tab is forgotten', (tester) async {
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
-    expect(core.saved, {'ow-1': 'web'});
+    await core.comesUp(tester, 'vk-1');
+    expect(core.saved, {'vk-1': 'web'});
     await close(tester);
     expect(core.saved, isNull);
     expect(ends(), isEmpty);
@@ -151,36 +151,36 @@ void main() {
     addTearDown(recentErrors.clear);
     core.diskFailure = StateError('full');
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     expect(recentErrors.all.map((e) => e.kind).toSet(), {'StateError'});
     // It is as it was there.
     core
       ..eraseLocalDocument(kind: LocalDocument.sshSessions)
       ..diskFailure = null;
     tabs.openHost(core.hostList.last);
-    await core.comesUp(tester, 'ow-2');
-    expect(core.saved, {'ow-1': 'web', 'ow-2': 'db'});
+    await core.comesUp(tester, 'vk-2');
+    expect(core.saved, {'vk-1': 'web', 'vk-2': 'db'});
     // Once there, it is not saved again.
     core.eraseLocalDocument(kind: LocalDocument.sshSessions);
     tabs.openHost(core.hostList.last);
-    await core.comesUp(tester, 'ow-3');
-    expect(core.saved, {'ow-3': 'db'});
+    await core.comesUp(tester, 'vk-3');
+    expect(core.saved, {'vk-3': 'db'});
   });
 
   testWidgets('one closed without a connection is ended over the next one to '
       'its host', (tester) async {
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     core.sessions.last.endsPersistent = false;
     tabs.close(0);
     // From the start: the app may quit before the server answers.
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     });
     await tabs.finishTerminalClosures();
     await tester.pump();
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     });
 
     // The next run does not open it, and keeps it.
@@ -188,17 +188,17 @@ void main() {
     tabs.restoreSshSessions();
     expect(container.read(tabsProvider).tabs, isEmpty);
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     });
     // Another host's connection is not for it.
     tabs.openHost(core.hostList.last);
-    await core.comesUp(tester, 'ow-2');
+    await core.comesUp(tester, 'vk-2');
     expect(ends(), isEmpty);
 
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-3');
-    expect(ends(), ['end web ow-1']);
-    expect(core.saved, {'ow-2': 'db', 'ow-3': 'web'});
+    await core.comesUp(tester, 'vk-3');
+    expect(ends(), ['end web vk-1']);
+    expect(core.saved, {'vk-2': 'db', 'vk-3': 'web'});
   });
 
   testWidgets('one that the server does not end waits for the next '
@@ -206,39 +206,39 @@ void main() {
     core
       ..endable = {}
       ..saved = {
-        'ow-1': {'end': 'web'},
+        'vk-1': {'end': 'web'},
       };
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-2');
+    await core.comesUp(tester, 'vk-2');
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
-      'ow-2': 'web',
+      'vk-1': {'end': 'web'},
+      'vk-2': 'web',
     });
     core.endable = null;
-    await core.comesUp(tester, 'ow-2', state: PersistenceKind.resumed);
-    expect(ends(), ['end web ow-1', 'end web ow-1']);
-    expect(core.saved, {'ow-2': 'web'});
+    await core.comesUp(tester, 'vk-2', state: PersistenceKind.resumed);
+    expect(ends(), ['end web vk-1', 'end web vk-1']);
+    expect(core.saved, {'vk-2': 'web'});
   });
 
   testWidgets('with another tab connected to the host, it does not wait', (
     tester,
   ) async {
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     core.sessions.last.endsPersistent = false;
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-2');
+    await core.comesUp(tester, 'vk-2');
     await close(tester);
-    expect(ends(), ['end web ow-1']);
-    expect(core.saved, {'ow-2': 'web'});
+    expect(ends(), ['end web vk-1']);
+    expect(core.saved, {'vk-2': 'web'});
   });
 
   testWidgets('a file browser that connects to the host is enough', (
     tester,
   ) async {
     core.saved = {
-      'ow-1': {'end': 'web'},
-      'ow-2': {'end': 'db'},
+      'vk-1': {'end': 'web'},
+      'vk-2': {'end': 'db'},
     };
     tabs.openSftp(hostId: 'web', label: 'web');
     await tester.pump();
@@ -246,9 +246,9 @@ void main() {
     core.files.sftpEvents.add(sftpConnected);
     await tester.pump();
     await tester.pump();
-    expect(ends(), ['end web ow-1']);
+    expect(ends(), ['end web vk-1']);
     expect(core.saved, {
-      'ow-2': {'end': 'db'},
+      'vk-2': {'end': 'db'},
     });
     await close(tester);
     await tester.pump(const Duration(seconds: 1));
@@ -258,7 +258,7 @@ void main() {
       'to SSH, is ended too', (tester) async {
     core.keeps = false;
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     expect(core.saved, isNull);
     core.sessions.last.endsPersistent = false;
     core.lastEvents.add(sftpCut);
@@ -266,7 +266,7 @@ void main() {
     await tester.pump();
     await close(tester);
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     });
   });
 
@@ -275,7 +275,7 @@ void main() {
       'its tab', (tester) async {
     core.keeps = false;
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     core.sessions.last.endsPersistent = false;
     core.lastEvents
       ..add(sftpCut)
@@ -285,7 +285,7 @@ void main() {
     expect(core.saved, isNull);
     await close(tester);
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     });
   });
 
@@ -294,7 +294,7 @@ void main() {
       'ended', (tester) async {
     for (final state in [PersistenceKind.unknown, PersistenceKind.noTmux]) {
       tabs.openHost(core.hostList.first);
-      await core.comesUp(tester, 'ow-1', state: state);
+      await core.comesUp(tester, 'vk-1', state: state);
       expect(core.saved, isNull, reason: '$state');
       core.sessions.last.endsPersistent = false;
       await close(tester);
@@ -311,7 +311,7 @@ void main() {
           .read(settingsProvider.notifier)
           .update((s) => s.copyWith(onExit: onExit));
       tabs.openHost(core.hostList.first);
-      await core.comesUp(tester, 'ow-1');
+      await core.comesUp(tester, 'vk-1');
       core.lastEvents.add(
         event(
           SessionEventKind.closed,
@@ -323,7 +323,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(container.read(tabsProvider).tabs, hasLength(1));
-      expect(core.saved, {'ow-1': 'web'}, reason: '$onExit');
+      expect(core.saved, {'vk-1': 'web'}, reason: '$onExit');
       await close(tester);
       expect(core.saved, isNull);
     }
@@ -335,7 +335,7 @@ void main() {
     // In tmux for want of Mosh: nothing of it is saved.
     core.keeps = false;
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     core.lastEvents.add(
       event(SessionEventKind.closed, closed: const ClosedView(signal: 'KILL')),
     );
@@ -347,7 +347,7 @@ void main() {
     core.sessions.last.endsPersistent = false;
     tabs.close(0);
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     });
     await tabs.finishTerminalClosures();
     await tester.pump();
@@ -356,7 +356,7 @@ void main() {
   testWidgets('with the setting turned off, one that may go on there is '
       'neither ended nor forgotten', (tester) async {
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     // After a cut the core does not go back to it: its tab closes.
     core.keeps = false;
     core.lastEvents.add(
@@ -368,56 +368,56 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(container.read(tabsProvider).tabs, isEmpty);
-    expect(core.saved, {'ow-1': 'web'});
+    expect(core.saved, {'vk-1': 'web'});
     expect(ends(), isEmpty);
 
     launch();
     tabs.restoreSshSessions();
     expect(container.read(tabsProvider).tabs, isEmpty);
-    expect(core.saved, {'ow-1': 'web'});
+    expect(core.saved, {'vk-1': 'web'});
     core.keeps = true;
     launch();
     tabs.restoreSshSessions();
-    expect(core.calls.last, 'resume web ow-1');
+    expect(core.calls.last, 'resume web vk-1');
   });
 
   testWidgets('a tab opened again is a new session: the one left ends', (
     tester,
   ) async {
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     core.sessions.last.endsPersistent = false;
     await close(tester);
     tabs.reopen();
     expect(core.calls.last, 'connect web');
-    await core.comesUp(tester, 'ow-2');
-    expect(ends(), ['end web ow-1']);
-    expect(core.saved, {'ow-2': 'web'});
+    await core.comesUp(tester, 'vk-2');
+    expect(ends(), ['end web vk-1']);
+    expect(core.saved, {'vk-2': 'web'});
   });
 
   testWidgets('one open in a tab is not ended', (tester) async {
-    core.saved = {'ow-1': 'web'};
+    core.saved = {'vk-1': 'web'};
     tabs.restoreSshSessions();
-    expect(core.calls, ['resume web ow-1']);
+    expect(core.calls, ['resume web vk-1']);
     // Another window closed it without a connection.
     core.saved = {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     };
-    await core.comesUp(tester, 'ow-1', state: PersistenceKind.resumed);
+    await core.comesUp(tester, 'vk-1', state: PersistenceKind.resumed);
     expect(ends(), isEmpty);
   });
 
   testWidgets('one of a deleted host is dropped, and what this version does '
       'not know is passed over', (tester) async {
     core.saved = {
-      'ow-1': {'end': 'gone'},
-      'ow-2': {'end': 'web'},
-      'ow-3': 7,
+      'vk-1': {'end': 'gone'},
+      'vk-2': {'end': 'web'},
+      'vk-3': 7,
     };
     tabs.restoreSshSessions();
     expect(container.read(tabsProvider).tabs, isEmpty);
     expect(core.saved, {
-      'ow-2': {'end': 'web'},
+      'vk-2': {'end': 'web'},
     });
   });
 
@@ -428,14 +428,14 @@ void main() {
     launch();
     container.listen(localDocumentsProvider, (_, _) {});
     tabs.openHost(core.hostList.first);
-    await core.comesUp(tester, 'ow-1');
+    await core.comesUp(tester, 'vk-1');
     core.sessions.last.endsPersistent = false;
 
     core.security = securityView(VaultPhase.locked);
     core.securityEvents.add(core.security);
     await tester.pump();
     await close(tester);
-    expect(core.saved, {'ow-1': 'web'}, reason: 'nothing is written locked');
+    expect(core.saved, {'vk-1': 'web'}, reason: 'nothing is written locked');
 
     core.security = securityView(VaultPhase.unlocked);
     core.securityEvents.add(core.security);
@@ -443,7 +443,7 @@ void main() {
     tabs.restoreSshSessions();
     expect(container.read(tabsProvider).tabs, isEmpty);
     expect(core.saved, {
-      'ow-1': {'end': 'web'},
+      'vk-1': {'end': 'web'},
     });
     // The providers that opening it refreshes.
     await tester.pump(const Duration(seconds: 1));

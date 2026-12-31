@@ -38,7 +38,7 @@ impl VaultKey {
         let mut secret = Zeroizing::new([0; 32]);
         hkdf::Hkdf::<sha2::Sha256>::from_prk(self.secret())
             .map_err(|_| Error::Authentication)?
-            .expand(b"openward private metadata v1", secret.as_mut())
+            .expand(b"vaelik private metadata v1", secret.as_mut())
             .map_err(|_| Error::Authentication)?;
         Ok(Self::from_secret(secret))
     }

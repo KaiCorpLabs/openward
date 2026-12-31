@@ -844,10 +844,10 @@ void main() {
       // Another kit changes nothing else of the vault: it is read again.
       await tester.tap(find.byKey(const ValueKey('settings.vaultKit')));
       await tester.pumpAndSettle();
-      core.kitFingerprint = 'ADBF-CC91';
+      core.kitFingerprint = '1AE1-2194';
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('ADBF-CC91'), findsOneWidget);
+      expect(find.textContaining('1AE1-2194'), findsOneWidget);
       expect(find.textContaining('Ctrl+Alt+L'), findsNothing);
       expect(find.text('15 min'), findsOneWidget);
       expect(find.text('900 s'), findsNothing);
