@@ -29,9 +29,7 @@ pub(crate) fn connection(
     gate: &std::sync::Arc<vaelik_app::security::AccessGate>,
     handle: Option<&std::sync::Arc<vaelik_app::security::AccessGate>>,
     events: StreamSink<super::session::SessionEvent>,
-    operation: impl FnOnce(
-        std::sync::Arc<dyn vaelik_app::events::EventSink>,
-    ) -> Result<(), VaultError>,
+    operation: impl FnOnce(std::sync::Arc<dyn vaelik_app::events::EventSink>) -> Result<(), VaultError>,
 ) {
     use vaelik_app::events::{Event, EventSink, Failure};
     let sink: std::sync::Arc<dyn EventSink> = std::sync::Arc::new(super::session::DartSink(events));

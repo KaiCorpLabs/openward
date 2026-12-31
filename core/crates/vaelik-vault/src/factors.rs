@@ -1,12 +1,12 @@
 //! Alternate factors contain authenticated ciphertext only. Metadata remains
 //! bounded even before a password has been provided.
 use crate::{Error, Result, Vault};
+use rusqlite::OptionalExtension;
+use std::path::Path;
 use vaelik_crypto::{
     password::KdfParams,
     unlock::{Purpose, RecoveryKit, UnlockBox},
 };
-use rusqlite::OptionalExtension;
-use std::path::Path;
 
 pub(crate) const RECOVERY: &str = "local_recovery_v1";
 pub(crate) const NATIVE: &str = "local_native_v1";

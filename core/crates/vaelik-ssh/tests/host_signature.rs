@@ -12,7 +12,6 @@ use vaelik_ssh::russh::{
 /// each supported hash, initial exchange and an explicit client rekey.
 #[tokio::test]
 async fn rsa_hosts_and_certificates_keep_working_across_rekey() {
-    use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
     use russh::{
         client,
         keys::ssh_key::certificate::{Builder, CertType},
@@ -23,6 +22,7 @@ async fn rsa_hosts_and_certificates_keep_working_across_rekey() {
         sync::Arc,
         time::{Duration, SystemTime, UNIX_EPOCH},
     };
+    use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
 
     struct Client {
         trust: KnownHosts,

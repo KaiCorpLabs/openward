@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
+use proptest::prelude::*;
 use vaelik_import::detect::TermiusKey;
 use vaelik_import::ssh_config::{Paths, SshConfig};
 use vaelik_import::{csv, detect, mobaxterm, putty, securecrt, tabby};
-use proptest::prelude::*;
 
 /// Text that looks a little like each format, so the parsers get past
 /// their first checks: their own words, separators and arbitrary text.

@@ -1,13 +1,13 @@
 //! Literal-path SQLite storage. Format2 only writes authenticated ciphertext.
 use crate::{Error, Result};
+use rusqlite::{Connection, OpenFlags, params};
+use std::path::{Path, PathBuf};
 use vaelik_crypto::{
     envelope::{Envelope, Header, Slot},
     hierarchy::{UnlockedKeys, VaultHeader},
     plaintext,
 };
 use vaelik_proto::{Item, ItemId, envelope};
-use rusqlite::{Connection, OpenFlags, params};
-use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 pub(crate) const SCHEMA:&str="CREATE TABLE meta (key TEXT PRIMARY KEY,value BLOB NOT NULL) STRICT;
 CREATE TABLE items (vault_id BLOB NOT NULL,item_id BLOB NOT NULL PRIMARY KEY,head_rev INTEGER NOT NULL,envelope BLOB NOT NULL) STRICT;";
@@ -353,8 +353,7 @@ impl Store {
         {
             let mut put=tx.prepare_cached("INSERT INTO items (vault_id,item_id,head_rev,envelope) VALUES (?1,?2,?3,?4) ON CONFLICT(item_id) DO UPDATE SET head_rev=excluded.head_rev,envelope=excluded.envelope")?;
             for item in items {
-                if self.header.is_none()
-                    && matches!(item.body.data, vaelik_proto::Data::Secret(_))
+                if self.header.is_none() && matches!(item.body.data, vaelik_proto::Data::Secret(_))
                 {
                     return Err(Error::Invalid("encrypt the vault before storing a secret"));
                 }

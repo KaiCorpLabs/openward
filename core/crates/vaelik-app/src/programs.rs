@@ -18,9 +18,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use vaelik_import::bundle::{
-    self, Bundle, JumpRef, KeyRef, Names, Program, Warning, WarningKind,
-};
+use vaelik_import::bundle::{self, Bundle, JumpRef, KeyRef, Names, Program, Warning, WarningKind};
 use vaelik_ssh::keyfile::{self, decode_secret_key};
 use vaelik_ssh::russh::keys::HashAlg;
 use vaelik_ssh::russh::keys::ssh_key::PublicKey;
@@ -2333,8 +2331,7 @@ mod tests {
         ] {
             let mut vault = Vault::open_in_memory().unwrap();
             let refused = refusal(id, &data).map(|(n, why)| (n.to_owned(), why));
-            let Err(vaelik_vault::Error::Invalid(why)) = vault.create_all(vec![(id, data)])
-            else {
+            let Err(vaelik_vault::Error::Invalid(why)) = vault.create_all(vec![(id, data)]) else {
                 panic!("the vault takes {name:?}");
             };
             assert_eq!(refused, Some((name.to_owned(), why)));

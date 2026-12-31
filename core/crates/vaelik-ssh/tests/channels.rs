@@ -4,12 +4,12 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use tokio::sync::Notify;
+use tokio::time::timeout;
 use vaelik_ssh::client::{self, Hop, Options, Target};
 use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
 use vaelik_ssh::russh::keys::{Algorithm, PrivateKey};
 use vaelik_ssh::russh::{self, Channel, ChannelId, ChannelMsg, server};
-use tokio::sync::Notify;
-use tokio::time::timeout;
 
 /// More than the messages that fit in a channel's queue.
 const MANY: usize = 40_000;

@@ -13,11 +13,11 @@ use std::io;
 use std::io::{Read, Write};
 use std::time::Duration;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use serialport::{DataBits, ErrorKind, SerialPort, SerialPortType, StopBits};
 use vaelik_proto::SerialLine;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use vaelik_proto::{FlowControl, Parity};
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-use serialport::{DataBits, ErrorKind, SerialPort, SerialPortType, StopBits};
 
 /// How long a read waits before saying nothing came: how soon a reader
 /// notices it should stop.

@@ -10,10 +10,10 @@ use std::sync::{Arc, Mutex, Weak};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
-use vaelik_ssh::client::Session;
-use vaelik_ssh::known_hosts::Verdict;
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
+use vaelik_ssh::client::Session;
+use vaelik_ssh::known_hosts::Verdict;
 
 use crate::alive::{self, Activity, Timing};
 use crate::connect::lock;

@@ -365,9 +365,9 @@ mod tests {
     use super::super::format::PASSES;
     use super::SelectedRow;
     use crate::GhosttyEngine;
+    use std::time::Instant;
     use vaelik_measure::measured;
     use vaelik_term::{Size, TermEngine};
-    use std::time::Instant;
 
     /// 20×5 cells of 10×20 logical pixels.
     fn engine(text: &[u8]) -> GhosttyEngine {

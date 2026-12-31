@@ -26,9 +26,7 @@ impl Vaelik {
                         label: s.label,
                         kind: match s.kind {
                             vaelik_app::vault::SecretKind::Password => CredentialKind::Password,
-                            vaelik_app::vault::SecretKind::Passphrase => {
-                                CredentialKind::Passphrase
-                            }
+                            vaelik_app::vault::SecretKind::Passphrase => CredentialKind::Passphrase,
                             _ => return None,
                         },
                     })

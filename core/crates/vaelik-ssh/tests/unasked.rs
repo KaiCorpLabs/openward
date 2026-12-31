@@ -6,12 +6,12 @@ mod local_agent;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use tokio::net::TcpListener;
+use tokio::time::timeout;
 use vaelik_ssh::client::{self, Hop, NoAnswer, Options, Session, Target};
 use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
 use vaelik_ssh::russh::keys::{Algorithm, PrivateKey};
 use vaelik_ssh::russh::{self, Channel, ChannelId, server};
-use tokio::net::TcpListener;
-use tokio::time::timeout;
 
 /// Only a hang spends it.
 const PATIENCE: Duration = Duration::from_secs(60);

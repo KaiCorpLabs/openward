@@ -10,9 +10,7 @@ use std::path::{Path, PathBuf};
 
 use vaelik_ssh::keyfile::{self, decode_secret_key};
 use vaelik_ssh::russh::keys::HashAlg;
-use vaelik_ssh::russh::keys::ssh_key::{
-    Algorithm, EcdsaCurve, LineEnding, PrivateKey, PublicKey,
-};
+use vaelik_ssh::russh::keys::ssh_key::{Algorithm, EcdsaCurve, LineEnding, PrivateKey, PublicKey};
 use vaelik_vault::Vault;
 use vaelik_vault::proto::{Data, Settings};
 use zeroize::Zeroizing;
@@ -831,19 +829,17 @@ mod tests {
             Err(KeyError::NotAKey)
         );
         vault
-            .create(vaelik_vault::proto::Data::Host(
-                vaelik_vault::proto::Host {
-                    label: "web".into(),
-                    address: "web.example.com".into(),
-                    group: None,
-                    tags: vec![],
-                    settings: Settings {
-                        identity_files: Some(vec!["~/.ssh/traida".into()]),
-                        ..Settings::default()
-                    },
-                    ..Default::default()
+            .create(vaelik_vault::proto::Data::Host(vaelik_vault::proto::Host {
+                label: "web".into(),
+                address: "web.example.com".into(),
+                group: None,
+                tags: vec![],
+                settings: Settings {
+                    identity_files: Some(vec!["~/.ssh/traida".into()]),
+                    ..Settings::default()
                 },
-            ))
+                ..Default::default()
+            }))
             .unwrap();
         let k = import(&local, "traida", &text, || users(&local, &vault)).unwrap();
         assert!(k.has_public && !k.encrypted && !k.security_key);

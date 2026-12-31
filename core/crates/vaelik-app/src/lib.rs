@@ -57,23 +57,23 @@ use vaelik_vault::proto::{ItemId, Protocol, SerialLine};
 pub use events::{Answer, Event, EventSink, Failure, Prompt};
 pub use local::Local;
 pub use logs::Logs;
-pub use vaelik_serial::{PortInfo, ports as serial_ports};
-pub use vaelik_sftp as files;
-pub use vaelik_vault as vault;
 pub use plan::{Plan, PlanError};
 pub use sftp::{Sftp, Site};
 pub use terminal::{LogState, Terminal};
 pub use tunnels::{ListenScope, Refused, RefusedWhy, TunnelError, TunnelState};
+pub use vaelik_serial::{PortInfo, ports as serial_ports};
+pub use vaelik_sftp as files;
+pub use vaelik_vault as vault;
 
 use alive::Timing;
 use connect::{Ctx, For, lock};
 use events::{Persistence, Prompts, Stage};
 use live::{Live, Registry};
 use login::{Logins, NoRoom, Visit};
-use vaelik_sftp::{Request, Transfers};
-use vaelik_ssh::client::{NoAnswer, NoMoreSessions};
 use terminal::Exit;
 use tunnels::Tunnels;
+use vaelik_sftp::{Request, Transfers};
+use vaelik_ssh::client::{NoAnswer, NoMoreSessions};
 
 /// Scrollback lines when settings say nothing.
 pub const DEFAULT_SCROLLBACK: usize = 10_000;

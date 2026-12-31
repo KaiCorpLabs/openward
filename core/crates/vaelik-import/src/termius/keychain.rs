@@ -150,10 +150,7 @@ mod tests {
     /// install, and nothing to allow.
     #[test]
     fn a_missing_secret_tool_is_said() {
-        assert_eq!(
-            ask("vaelik-no-such-tool", "Termius"),
-            Err(Refusal::NoTool)
-        );
+        assert_eq!(ask("vaelik-no-such-tool", "Termius"), Err(Refusal::NoTool));
         // One that is there and finds nothing.
         assert_eq!(ask("false", "Termius"), Ok(None));
     }

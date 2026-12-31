@@ -9,10 +9,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use tokio::sync::oneshot;
 pub use vaelik_ssh::known_hosts::CertProblem;
 use vaelik_vault::Doubt;
 pub use vaelik_vault::proto::Protocol;
-use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
 /// Where a session's events go (a stream to Dart, a channel in tests).

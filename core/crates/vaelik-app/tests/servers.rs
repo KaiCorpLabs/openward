@@ -3049,9 +3049,9 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
 
 // ----------------------------------------------------------------- tunnels
 
+use std::io::{Read, Write};
 use vaelik_app::vault::proto::{ForwardKind, PortForward, Proxy, ProxyServer};
 use vaelik_app::{RefusedWhy, TunnelError, TunnelState};
-use std::io::{Read, Write};
 
 impl Fixture {
     fn tunnel(
@@ -4671,8 +4671,8 @@ fn the_agent_s_other_certificates_leave_a_try_for_the_host_s_key() {
 #[cfg(unix)]
 #[test]
 fn a_security_key_logs_in_with_its_certificate_and_its_pin() {
-    use vaelik_fido::{Kind, soft::SoftKeys};
     use std::os::unix::fs::PermissionsExt;
+    use vaelik_fido::{Kind, soft::SoftKeys};
     let f = Fixture::new(servers!());
     let dir = tempfile::tempdir().unwrap();
     let soft = Arc::new(SoftKeys::with_pin("1234"));
@@ -5452,9 +5452,9 @@ fn encrypted_vault_key_references_authenticate_and_only_valid_passphrases_are_sa
 /// Only the device backend is replaced; DER conversion and russh are real.
 #[test]
 fn enclave_identity_authenticates_and_cancellation_or_missing_key_never_falls_back() {
+    use signature::Signer;
     use vaelik_app::enclave::{self, Backend, Error};
     use vaelik_ssh::russh::keys::PublicKey;
-    use signature::Signer;
     type Pause = (Sender<()>, Receiver<()>);
     struct Device {
         key: p256::ecdsa::SigningKey,

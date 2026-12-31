@@ -5,13 +5,13 @@ use crate::{
     factors::{NATIVE, RECOVERY},
     store::CRYPTO,
 };
+use rusqlite::{Connection, OptionalExtension};
 use vaelik_crypto::{
     hierarchy::{UnlockedKeys, VaultHeader},
     password::KdfParams,
     recovery::{AccountPackage, open_local_kit, seal_local_kit},
     unlock::{Purpose, RecoveryKit, UnlockBox},
 };
-use rusqlite::{Connection, OptionalExtension};
 
 const CACHE: &str = "local_recovery_secret_v1";
 const PACKAGE: &str = "remote_account_package_v1";
@@ -164,8 +164,7 @@ impl Credentials {
         }
         let (keys, kit) = if use_kit {
             let kit = RecoveryKit::parse(
-                std::str::from_utf8(authorization)
-                    .map_err(|_| vaelik_crypto::Error::Credential)?,
+                std::str::from_utf8(authorization).map_err(|_| vaelik_crypto::Error::Credential)?,
             )?;
             (self.open_kit(&kit)?, kit)
         } else {

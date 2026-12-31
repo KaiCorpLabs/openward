@@ -4,9 +4,9 @@ use crate::logs::{Begin, End, Place as LogPlace};
 use crate::vault::Vault;
 use crate::vault::proto::{Data, Host};
 use crate::{App, Local};
-use vaelik_crypto::{password::KdfParams, unlock::RecoveryKit};
 use std::fs;
 use std::path::Path;
+use vaelik_crypto::{password::KdfParams, unlock::RecoveryKit};
 use zeroize::Zeroizing;
 
 const PASSWORD: &[u8] = b"public password";

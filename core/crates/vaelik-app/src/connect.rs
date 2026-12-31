@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use tokio::sync::{Notify, watch};
 use vaelik_ssh::client::{
     self as ssh, Agent, AgentIdentity, AgentRefused, BannerHook, Hop as Transport, HostKeyHook,
     HostKeyQuery, Kbd, KeyError, Options, Outcome, Session, SignFn, Target, UntrustedHost,
@@ -39,7 +40,6 @@ use vaelik_ssh::russh::keys::{
 };
 use vaelik_vault::proto::{Data, HostKeyPolicy, ItemId};
 use vaelik_vault::{Doubt, Vault};
-use tokio::sync::{Notify, watch};
 use zeroize::Zeroizing;
 
 use crate::events::{
@@ -2507,8 +2507,8 @@ mod trust_tests {
 
     #[test]
     fn persistence_failure_stops_real_ssh_before_authentication() {
-        use vaelik_ssh::russh::{self, server};
         use std::sync::atomic::{AtomicUsize, Ordering};
+        use vaelik_ssh::russh::{self, server};
         struct Server(Arc<AtomicUsize>);
         impl server::Handler for Server {
             type Error = russh::Error;
@@ -2661,8 +2661,8 @@ mod trust_tests {
         second: Option<MethodKind>,
         set: impl FnOnce(&mut Hop, &mut vaelik_ssh::russh::server::Config),
     ) -> (Option<Failure>, Vec<Prompt>, usize) {
-        use vaelik_ssh::russh::{self, server};
         use std::sync::atomic::{AtomicUsize, Ordering};
+        use vaelik_ssh::russh::{self, server};
         struct Server(PublicKey, Arc<AtomicUsize>, Option<MethodKind>);
         impl server::Handler for Server {
             type Error = russh::Error;
@@ -3207,8 +3207,8 @@ mod trust_tests {
 
     #[test]
     fn rotation_retires_the_certified_old_subject_but_keeps_ca_validation() {
-        use vaelik_ssh::russh::keys::ssh_key::certificate::{Builder, CertType};
         use std::time::{SystemTime, UNIX_EPOCH};
+        use vaelik_ssh::russh::keys::ssh_key::certificate::{Builder, CertType};
         let temp = tempfile::tempdir().unwrap();
         let app = App::open_as(temp.path(), Local::from_env()).unwrap();
         let (old, new, ca) = (

@@ -210,10 +210,7 @@ pub(crate) fn for_tests(what: &str) -> Result<(), VaultError> {
 impl Vaelik {
     /// Opens or creates the app's data in `data_dir` (the platform's
     /// application support directory).
-    pub fn open(
-        data_dir: String,
-        require_onboarding: Option<bool>,
-    ) -> Result<Vaelik, VaultError> {
+    pub fn open(data_dir: String, require_onboarding: Option<bool>) -> Result<Vaelik, VaultError> {
         if require_onboarding == Some(false) {
             for_tests("skipping onboarding")?;
         }

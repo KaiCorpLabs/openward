@@ -1855,13 +1855,11 @@ mod factor_tests {
         let s = VaultSession::open(&dir.path().join("vault.db")).unwrap();
         s.access()
             .unwrap()
-            .create(vaelik_vault::proto::Data::Host(
-                vaelik_vault::proto::Host {
-                    label: "kept".into(),
-                    address: "kept.invalid".into(),
-                    ..Default::default()
-                },
-            ))
+            .create(vaelik_vault::proto::Data::Host(vaelik_vault::proto::Host {
+                label: "kept".into(),
+                address: "kept.invalid".into(),
+                ..Default::default()
+            }))
             .unwrap();
         (dir, s)
     }

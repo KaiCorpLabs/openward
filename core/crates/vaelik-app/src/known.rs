@@ -229,8 +229,8 @@ pub fn forget_line(file: &Path, number: usize, text: &str) -> Result<(), ForgetE
 #[cfg(test)]
 mod tests {
     use hmac::{Hmac, KeyInit, Mac};
-    use vaelik_vault::proto::{Data, Host, Settings};
     use sha1::Sha1;
+    use vaelik_vault::proto::{Data, Host, Settings};
 
     use super::*;
 

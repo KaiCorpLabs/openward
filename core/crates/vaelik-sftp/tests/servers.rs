@@ -9,6 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::task::AbortHandle;
 use vaelik_sftp::transfer::{FILES_AT_ONCE, PART, RESUME_OVERLAP, part_path};
 use vaelik_sftp::{
     Batch, Direction, Entry, Error, JobState, Kind, Link, OnConflict, Opener, Remote, Request,
@@ -16,14 +19,11 @@ use vaelik_sftp::{
 };
 use vaelik_ssh::client::{self, Auth, Hop, Options, Session, Target};
 use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::task::AbortHandle;
 
 #[cfg(unix)]
-use vaelik_sftp::Note;
-#[cfg(unix)]
 use support::faults::{Faults, Hold, SetStat, faulty};
+#[cfg(unix)]
+use vaelik_sftp::Note;
 
 #[cfg(unix)]
 mod support {

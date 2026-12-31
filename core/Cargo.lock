@@ -2639,249 +2639,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
-name = "vaelik-app"
-version = "0.4.0-beta.10"
-dependencies = [
- "anyhow",
- "data-encoding",
- "encoding_rs",
- "fancy-regex",
- "flate2",
- "futures",
- "getrandom 0.4.4",
- "hmac",
- "jni",
- "vaelik-crypto",
- "vaelik-fido",
- "vaelik-ghostty",
- "vaelik-import",
- "vaelik-limits",
- "vaelik-measure",
- "vaelik-pty",
- "vaelik-serial",
- "vaelik-sftp",
- "vaelik-ssh",
- "vaelik-telnet",
- "vaelik-term",
- "vaelik-vault",
- "p256",
- "qrcodegen",
- "rand",
- "rusqlite",
- "rustix",
- "secret-service",
- "security-framework",
- "serde",
- "serde_json",
- "serialport",
- "sha1",
- "sha2",
- "signature",
- "ssh-key",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "windows",
- "zeroize",
- "zxcvbn",
-]
-
-[[package]]
-name = "vaelik-crypto"
-version = "0.4.0-beta.10"
-dependencies = [
- "argon2",
- "chacha20poly1305",
- "ed25519-dalek",
- "getrandom 0.4.4",
- "hex",
- "hkdf",
- "hmac",
- "hpke",
- "hpke-rs",
- "hpke-rs-crypto",
- "hpke-rs-libcrux",
- "libcrux-kem",
- "vaelik-measure",
- "proptest",
- "rand_core 0.10.1",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.24",
- "unicode-normalization",
- "zeroize",
-]
-
-[[package]]
-name = "vaelik-ffi"
-version = "0.4.0-beta.10"
-dependencies = [
- "anyhow",
- "flutter_rust_bridge",
- "jni",
- "vaelik-app",
- "vaelik-crypto",
- "vaelik-fido",
- "vaelik-import",
- "vaelik-limits",
- "vaelik-measure",
- "vaelik-ssh",
- "serde_json",
- "tempfile",
- "zeroize",
-]
-
-[[package]]
-name = "vaelik-fido"
-version = "0.4.0-beta.10"
-dependencies = [
- "anyhow",
- "ctap-hid-fido2",
- "rand",
- "signature",
- "ssh-key",
- "thiserror 2.0.24",
-]
-
-[[package]]
-name = "vaelik-ghostty"
-version = "0.4.0-beta.10"
-dependencies = [
- "vaelik-measure",
- "vaelik-term",
-]
-
-[[package]]
-name = "vaelik-import"
-version = "0.4.0-beta.10"
-dependencies = [
- "base64 0.23.1",
- "crypto_secretbox",
- "glob",
- "keyring",
- "vaelik-proto",
- "vaelik-vault",
- "proptest",
- "quick-xml",
- "security-framework",
- "serde_json",
- "snap",
- "tempfile",
- "yaml-rust2",
- "zeroize",
-]
-
-[[package]]
-name = "vaelik-limits"
-version = "0.4.0-beta.10"
-dependencies = [
- "rustix",
-]
-
-[[package]]
-name = "vaelik-measure"
-version = "0.4.0-beta.10"
-
-[[package]]
-name = "vaelik-proto"
-version = "0.4.0-beta.10"
-dependencies = [
- "ciborium",
- "serde",
- "thiserror 2.0.24",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "vaelik-pty"
-version = "0.4.0-beta.10"
-dependencies = [
- "anyhow",
- "nix 0.32.0",
- "vaelik-limits",
- "portable-pty",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "vaelik-serial"
-version = "0.4.0-beta.10"
-dependencies = [
- "vaelik-proto",
- "serialport",
- "thiserror 2.0.24",
-]
-
-[[package]]
-name = "vaelik-sftp"
-version = "0.4.0-beta.10"
-dependencies = [
- "cap-fs-ext",
- "cap-std",
- "vaelik-measure",
- "vaelik-ssh",
- "russh-sftp",
- "rustix",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
-]
-
-[[package]]
-name = "vaelik-ssh"
-version = "0.4.0-beta.10"
-dependencies = [
- "anyhow",
- "data-encoding",
- "hmac",
- "md5",
- "vaelik-limits",
- "pkcs8",
- "proptest",
- "rand",
- "russh",
- "sha1",
- "signature",
- "ssh-key",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "zeroize",
-]
-
-[[package]]
-name = "vaelik-telnet"
-version = "0.4.0-beta.10"
-
-[[package]]
-name = "vaelik-term"
-version = "0.4.0-beta.10"
-dependencies = [
- "alacritty_terminal",
-]
-
-[[package]]
-name = "vaelik-vault"
-version = "0.4.0-beta.10"
-dependencies = [
- "cap-fs-ext",
- "cap-std",
- "ciborium",
- "vaelik-crypto",
- "vaelik-measure",
- "vaelik-proto",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.24",
- "zeroize",
-]
-
-[[package]]
 name = "ordered-stream"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4416,6 +4173,249 @@ dependencies = [
  "js-sys",
  "serde_core",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "vaelik-app"
+version = "0.4.0-beta.10"
+dependencies = [
+ "anyhow",
+ "data-encoding",
+ "encoding_rs",
+ "fancy-regex",
+ "flate2",
+ "futures",
+ "getrandom 0.4.4",
+ "hmac",
+ "jni",
+ "p256",
+ "qrcodegen",
+ "rand",
+ "rusqlite",
+ "rustix",
+ "secret-service",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "serialport",
+ "sha1",
+ "sha2",
+ "signature",
+ "ssh-key",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "vaelik-crypto",
+ "vaelik-fido",
+ "vaelik-ghostty",
+ "vaelik-import",
+ "vaelik-limits",
+ "vaelik-measure",
+ "vaelik-pty",
+ "vaelik-serial",
+ "vaelik-sftp",
+ "vaelik-ssh",
+ "vaelik-telnet",
+ "vaelik-term",
+ "vaelik-vault",
+ "windows",
+ "zeroize",
+ "zxcvbn",
+]
+
+[[package]]
+name = "vaelik-crypto"
+version = "0.4.0-beta.10"
+dependencies = [
+ "argon2",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "getrandom 0.4.4",
+ "hex",
+ "hkdf",
+ "hmac",
+ "hpke",
+ "hpke-rs",
+ "hpke-rs-crypto",
+ "hpke-rs-libcrux",
+ "libcrux-kem",
+ "proptest",
+ "rand_core 0.10.1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.24",
+ "unicode-normalization",
+ "vaelik-measure",
+ "zeroize",
+]
+
+[[package]]
+name = "vaelik-ffi"
+version = "0.4.0-beta.10"
+dependencies = [
+ "anyhow",
+ "flutter_rust_bridge",
+ "jni",
+ "serde_json",
+ "tempfile",
+ "vaelik-app",
+ "vaelik-crypto",
+ "vaelik-fido",
+ "vaelik-import",
+ "vaelik-limits",
+ "vaelik-measure",
+ "vaelik-ssh",
+ "zeroize",
+]
+
+[[package]]
+name = "vaelik-fido"
+version = "0.4.0-beta.10"
+dependencies = [
+ "anyhow",
+ "ctap-hid-fido2",
+ "rand",
+ "signature",
+ "ssh-key",
+ "thiserror 2.0.24",
+]
+
+[[package]]
+name = "vaelik-ghostty"
+version = "0.4.0-beta.10"
+dependencies = [
+ "vaelik-measure",
+ "vaelik-term",
+]
+
+[[package]]
+name = "vaelik-import"
+version = "0.4.0-beta.10"
+dependencies = [
+ "base64 0.23.1",
+ "crypto_secretbox",
+ "glob",
+ "keyring",
+ "proptest",
+ "quick-xml",
+ "security-framework",
+ "serde_json",
+ "snap",
+ "tempfile",
+ "vaelik-proto",
+ "vaelik-vault",
+ "yaml-rust2",
+ "zeroize",
+]
+
+[[package]]
+name = "vaelik-limits"
+version = "0.4.0-beta.10"
+dependencies = [
+ "rustix",
+]
+
+[[package]]
+name = "vaelik-measure"
+version = "0.4.0-beta.10"
+
+[[package]]
+name = "vaelik-proto"
+version = "0.4.0-beta.10"
+dependencies = [
+ "ciborium",
+ "serde",
+ "thiserror 2.0.24",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "vaelik-pty"
+version = "0.4.0-beta.10"
+dependencies = [
+ "anyhow",
+ "nix 0.32.0",
+ "portable-pty",
+ "vaelik-limits",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "vaelik-serial"
+version = "0.4.0-beta.10"
+dependencies = [
+ "serialport",
+ "thiserror 2.0.24",
+ "vaelik-proto",
+]
+
+[[package]]
+name = "vaelik-sftp"
+version = "0.4.0-beta.10"
+dependencies = [
+ "cap-fs-ext",
+ "cap-std",
+ "russh-sftp",
+ "rustix",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "vaelik-measure",
+ "vaelik-ssh",
+]
+
+[[package]]
+name = "vaelik-ssh"
+version = "0.4.0-beta.10"
+dependencies = [
+ "anyhow",
+ "data-encoding",
+ "hmac",
+ "md5",
+ "pkcs8",
+ "proptest",
+ "rand",
+ "russh",
+ "sha1",
+ "signature",
+ "ssh-key",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "vaelik-limits",
+ "zeroize",
+]
+
+[[package]]
+name = "vaelik-telnet"
+version = "0.4.0-beta.10"
+
+[[package]]
+name = "vaelik-term"
+version = "0.4.0-beta.10"
+dependencies = [
+ "alacritty_terminal",
+]
+
+[[package]]
+name = "vaelik-vault"
+version = "0.4.0-beta.10"
+dependencies = [
+ "cap-fs-ext",
+ "cap-std",
+ "ciborium",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "vaelik-crypto",
+ "vaelik-measure",
+ "vaelik-proto",
+ "zeroize",
 ]
 
 [[package]]

@@ -17,9 +17,9 @@
 use std::future::pending;
 use std::sync::{Arc, Mutex};
 
-use vaelik_ssh::client::{NoMoreSessions, Session};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
+use vaelik_ssh::client::{NoMoreSessions, Session};
 
 use crate::connect::{self, Ctx, Got, lock};
 use crate::events::{Answer, Asked, Connected, Event, EventSink, Failure, NetCause, Prompt, Stage};

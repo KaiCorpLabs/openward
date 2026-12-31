@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use vaelik_proto::{Item, ItemId, envelope};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use vaelik_proto::{Item, ItemId, envelope};
 
 use crate::{Error, Result};
 

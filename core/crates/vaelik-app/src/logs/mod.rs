@@ -40,9 +40,9 @@ use serde::{Deserialize, Serialize};
 use crate::protected::{self, Damage};
 use crate::terminal::Waker;
 use cast::{Events, Header, Mark, Recording};
+use recorder::Recorder;
 use vaelik_crypto::local::LocalKey;
 use vaelik_ghostty::ScreenState;
-use recorder::Recorder;
 use zeroize::Zeroizing;
 
 /// Where a session went.

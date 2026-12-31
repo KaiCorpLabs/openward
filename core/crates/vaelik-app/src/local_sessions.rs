@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
+use sha2::{Digest, Sha256};
 use vaelik_pty::{Pty, Spawn};
 use vaelik_vault::proto::ItemId;
-use sha2::{Digest, Sha256};
 
 use crate::logs::End;
 use crate::{App, EventSink, Terminal, create_private_dir, lock, screen_history};

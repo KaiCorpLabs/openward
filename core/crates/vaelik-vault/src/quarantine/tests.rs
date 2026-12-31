@@ -1,7 +1,7 @@
+use rusqlite::params;
 use vaelik_proto::{
     ForwardKind, Group, Host, Identity, Jump, KnownHost, PortForward, Route, Settings, UseIdentity,
 };
-use rusqlite::params;
 
 use super::*;
 use crate::backup::Snapshot;

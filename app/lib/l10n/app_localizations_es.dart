@@ -4732,8 +4732,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get persistentOff => 'No';
 
   @override
-  String get persistentOn =>
-      'Sí, recuperar con tmux al volver a abrir Vaelik';
+  String get persistentOn => 'Sí, recuperar con tmux al volver a abrir Vaelik';
 
   @override
   String get persistentSession => 'Sesión persistente';

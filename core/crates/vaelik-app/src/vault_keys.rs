@@ -5,16 +5,16 @@ use crate::{
     local::Local,
     security::VaultSession,
 };
-use vaelik_ssh::{
-    keyfile,
-    russh::keys::{HashAlg, PrivateKey},
-};
-use vaelik_vault::{Error, Secret, SecretKind, Vault};
 use ssh_key::{Algorithm, EcdsaCurve, LineEnding};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
+use vaelik_ssh::{
+    keyfile,
+    russh::keys::{HashAlg, PrivateKey},
+};
+use vaelik_vault::{Error, Secret, SecretKind, Vault};
 use zeroize::Zeroizing;
 
 pub fn reference(path: &Path) -> Option<String> {
@@ -507,8 +507,8 @@ pub(crate) mod slow {
 mod tests {
     use super::*;
     use crate::vault::proto::{Data, Host, Settings};
-    use vaelik_crypto::{password::KdfParams, unlock::RecoveryKit};
     use std::sync::{Arc, Mutex, MutexGuard};
+    use vaelik_crypto::{password::KdfParams, unlock::RecoveryKit};
 
     const PASSWORD: &[u8] = b"fixture password";
 

@@ -9,13 +9,16 @@
 //! the engine from a background thread or task. The engine outlives the
 //! connection, so a reconnect continues on the same screen.
 
-pub use vaelik_ghostty::OptionAsAlt;
 use std::io::Read;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread;
+pub use vaelik_ghostty::OptionAsAlt;
 
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::{Notify, mpsc, watch};
+use tokio::task::JoinHandle;
 use vaelik_ghostty::{
     GhosttyEngine, KeyAction, KeyInput, Link, MouseAction, MouseButton, MouseInput, Paste,
     SearchState, SelectedRow, mods,
@@ -26,9 +29,6 @@ use vaelik_ssh::russh::{ChannelMsg, Sig};
 use vaelik_telnet::Telnet;
 pub use vaelik_term::CursorShape;
 use vaelik_term::{FrameEncoder, Size, TermEngine};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::{Notify, mpsc, watch};
-use tokio::task::JoinHandle;
 
 use crate::alive::Activity;
 use crate::charset::{Coding, Decoder};
@@ -1894,8 +1894,8 @@ impl Drop for Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vaelik_measure::measured;
     use std::time::{Duration, Instant};
+    use vaelik_measure::measured;
 
     /// A local tab running `script`, and what it tells its events.
     #[cfg(unix)]

@@ -20,11 +20,11 @@ use std::any::Any;
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
 
-use vaelik_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
-use vaelik_ssh::client::NoSftp;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
+use vaelik_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
+use vaelik_ssh::client::NoSftp;
 
 use crate::alive::Timing;
 use crate::connect::{self, Ctx, For, lock};
@@ -538,8 +538,8 @@ mod tests {
     use crate::events::EventSink;
     use crate::local::Local;
     use crate::test_host::{cut, in_a_minute, polled, reach};
-    use vaelik_ssh::russh::{self, Channel, ChannelId, server};
     use std::time::Duration;
+    use vaelik_ssh::russh::{self, Channel, ChannelId, server};
 
     /// A server that begins an SFTP session, and knows nothing else of it.
     struct Server;

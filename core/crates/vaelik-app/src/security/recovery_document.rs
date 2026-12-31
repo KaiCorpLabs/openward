@@ -1,9 +1,9 @@
 //! Self-contained A4 PDF: one page of text and a vector QR, in the language
 //! of the interface. No network, embedded fonts nor temporary image.
-use vaelik_crypto::unlock::RecoveryKit;
-use vaelik_vault::{Error, Result};
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::fmt::Write;
+use vaelik_crypto::unlock::RecoveryKit;
+use vaelik_vault::{Error, Result};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

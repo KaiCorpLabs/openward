@@ -1,9 +1,9 @@
 //! Device-only beta protection. The random password exists in the OS store,
 //! never in the profile. The identifier is committed with encrypted migration.
 use crate::{Error, Result, Vault};
-use vaelik_crypto::{hierarchy::VaultHeader, password::KdfParams};
 use rusqlite::OptionalExtension;
 use std::path::Path;
+use vaelik_crypto::{hierarchy::VaultHeader, password::KdfParams};
 pub(crate) const DEVICE: &str = "local_device_only_v1";
 pub(crate) fn namespace(vault: [u8; 16], device: [u8; 16]) -> String {
     let hex = |v: [u8; 16]| v.iter().map(|b| format!("{b:02x}")).collect::<String>();

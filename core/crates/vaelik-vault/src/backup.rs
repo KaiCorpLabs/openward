@@ -5,14 +5,14 @@ use crate::{
     proto::{Body, Data, Item, ItemId},
     store::PRIVATE,
 };
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 pub use vaelik_crypto::backup::Opens;
 use vaelik_crypto::{
     backup,
     envelope::{Envelope, Header, Slot},
     plaintext,
 };
-use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
 use zeroize::Zeroizing;
 
 /// How a plaintext copy names itself.

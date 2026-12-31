@@ -6,6 +6,9 @@ use crate::{
 };
 use cap_fs_ext::{FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, OpenOptions};
+use rusqlite::{Connection, params};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 use vaelik_crypto::{
     envelope::{Envelope, Header, MAX_PLAINTEXT, Slot},
     hierarchy::{KemSuite, UnlockedKeys, VaultHeader},
@@ -13,9 +16,6 @@ use vaelik_crypto::{
     plaintext,
 };
 use vaelik_proto::ItemId;
-use rusqlite::{Connection, params};
-use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 pub(crate) fn next_clock(previous: u64) -> Result<u64> {

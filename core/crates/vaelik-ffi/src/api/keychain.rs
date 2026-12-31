@@ -299,8 +299,7 @@ impl Vaelik {
         let phrase = passphrase.map(Zeroizing::new);
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let text = match vaelik_app::vault_keys::read_import_file(std::path::Path::new(&path))
-            {
+            let text = match vaelik_app::vault_keys::read_import_file(std::path::Path::new(&path)) {
                 Ok(t) => t,
                 Err(e) => return result(Err(e)),
             };
@@ -461,8 +460,7 @@ impl Vaelik {
             if vaelik_app::enclave::reference(std::path::Path::new(&path)).is_some() {
                 vaelik_app::enclave::public(&self.app.vault(), std::path::Path::new(&path)).ok()
             } else if vaelik_app::vault_keys::reference(std::path::Path::new(&path)).is_some() {
-                vaelik_app::vault_keys::public(&self.app.vault(), std::path::Path::new(&path))
-                    .ok()
+                vaelik_app::vault_keys::public(&self.app.vault(), std::path::Path::new(&path)).ok()
             } else {
                 keychain::public_line(self.app.local(), &path).ok()
             }
@@ -600,9 +598,9 @@ mod enclave_tests {
 mod vault_key_tests {
     use super::super::identities::KeyStateKind;
     use super::*;
+    use std::sync::Arc;
     use vaelik_app::vault::SecretKind;
     use vaelik_app::vault::proto::{Data, Group, Host, Identity, ItemId, Settings};
-    use std::sync::Arc;
 
     fn ui(dir: &std::path::Path) -> Vaelik {
         drop(

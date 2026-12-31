@@ -8,10 +8,10 @@
 
 use std::path::PathBuf;
 
+use serde_json::{Value, json};
 use vaelik_import::bundle::{KeyRef, WarningKind};
 use vaelik_import::termius::{self, crypto};
 use vaelik_proto::{ForwardKind, HostKeyPolicy, Proxy};
-use serde_json::{Value, json};
 
 const KEY: [u8; 32] = [0x42; 32];
 

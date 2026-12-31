@@ -7,13 +7,13 @@
 //! loses at most those last seconds.
 
 use crate::protected::Writer;
-use vaelik_crypto::local::LocalKey;
-use vaelik_ghostty::ScreenState;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use vaelik_crypto::local::LocalKey;
+use vaelik_ghostty::ScreenState;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;

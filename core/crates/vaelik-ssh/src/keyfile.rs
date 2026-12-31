@@ -766,9 +766,7 @@ mod tests {
         assert_eq!(scalar[0], 0);
 
         // It signs, and the signature checks with the public key.
-        let sig = key
-            .sign("vaelik", ssh_key::HashAlg::Sha256, b"m")
-            .unwrap();
+        let sig = key.sign("vaelik", ssh_key::HashAlg::Sha256, b"m").unwrap();
         p256_public()
             .verify("vaelik", b"m", &sig)
             .expect("signature from the padded key");

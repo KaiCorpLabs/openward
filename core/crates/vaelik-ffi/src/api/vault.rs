@@ -85,9 +85,7 @@ impl From<anyhow::Error> for VaultError {
                 E::Conflict { .. } => VaultErrorKind::Conflict,
                 E::NotFound(_) | E::WrongType { .. } => VaultErrorKind::NotFound,
                 E::SetAside(_) => VaultErrorKind::Damaged,
-                E::Crypto(vaelik_app::vault::CryptoError::Credential) => {
-                    VaultErrorKind::Credential
-                }
+                E::Crypto(vaelik_app::vault::CryptoError::Credential) => VaultErrorKind::Credential,
                 E::InUse(..) => VaultErrorKind::InUse,
                 E::Cycle => VaultErrorKind::Cycle,
                 E::Refused(why) => match why {

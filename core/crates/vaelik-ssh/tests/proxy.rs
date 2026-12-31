@@ -2,9 +2,9 @@
 //! echo server.
 
 use data_encoding::BASE64;
-use vaelik_ssh::proxy::{self, Proxy, ProxyAuthRequired, ProxyKind};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use vaelik_ssh::proxy::{self, Proxy, ProxyAuthRequired, ProxyKind};
 
 /// A server that sends back what it gets; its port.
 async fn echo() -> u16 {

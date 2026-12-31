@@ -1,6 +1,5 @@
 //! Encrypted local documents and streaming recordings. The master-derived key
 //! exists only while unlocked. Active writers retain only their recording key.
-use vaelik_crypto::local::{LocalKey, MAX_LOCAL_BYTES};
 use std::{
     collections::BTreeMap,
     fs::{self, File},
@@ -12,6 +11,7 @@ use std::{
     },
     time::Duration,
 };
+use vaelik_crypto::local::{LocalKey, MAX_LOCAL_BYTES};
 use zeroize::Zeroizing;
 
 mod queue;
@@ -1852,8 +1852,8 @@ mod tests {
     /// after turning the computer on it takes longer.
     mod at_scale {
         use super::*;
-        use vaelik_measure::measured;
         use std::time::{Duration, Instant};
+        use vaelik_measure::measured;
 
         /// Far over what it should take, for a machine that is busy.
         const MOST: Duration = Duration::from_secs(10);

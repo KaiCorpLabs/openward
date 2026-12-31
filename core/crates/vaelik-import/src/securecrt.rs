@@ -14,9 +14,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::Path;
 
-use vaelik_proto::{FlowControl, ForwardKind, Parity, Protocol, SerialLine, Settings};
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
+use vaelik_proto::{FlowControl, ForwardKind, Parity, Protocol, SerialLine, Settings};
 
 use crate::bundle::{
     Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind,

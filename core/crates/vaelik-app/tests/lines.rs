@@ -8,10 +8,10 @@ use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use vaelik_app::vault::proto::{Data, Host, Protocol, Settings};
-use vaelik_app::{App, Event, EventSink, Failure, Local, PlanError};
 #[cfg(target_os = "linux")]
 use serialport::SerialPort;
+use vaelik_app::vault::proto::{Data, Host, Protocol, Settings};
+use vaelik_app::{App, Event, EventSink, Failure, Local, PlanError};
 
 const IAC: u8 = 255;
 const DO: u8 = 253;
