@@ -500,8 +500,9 @@ mod windows_tests {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Instant;
 
-    /// How long to wait for what has to come. Only a hang spends it.
-    const PATIENCE: Duration = Duration::from_secs(30);
+    /// How long to wait for what has to come. Only a hang spends it: in CI,
+    /// PowerShell has once taken more than 30 s to start.
+    const PATIENCE: Duration = Duration::from_secs(120);
 
     /// A program on a terminal, read as the app does: by a thread that
     /// holds the terminal too.
