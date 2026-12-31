@@ -144,7 +144,7 @@ Con los cambios del hito Q2, el 2026-12-23: 4 de 4 en el simulador de iPhone (iO
 - [ ] S2 móvil: la matriz de interoperabilidad desde un dispositivo y la elección `aws-lc-rs` / `ring` ([ADR-003](../adr/ADR-003-ssh-russh-y-firmantes.md)). Hoy se usa aws-lc-rs, igual que en escritorio.
 - [ ] S3: el firmante SSH con Android Keystore / StrongBox, por JNI como el desbloqueo.
 - [ ] S5: el IME en Android: composición, Gboard y CJK.
-- [ ] Face ID o Touch ID y BiometricPrompt reales: activar, desbloquear, cancelar, cambiar las huellas (la clave debe invalidarse) y bloqueo por intentos.
+- [ ] Face ID o Touch ID y BiometricPrompt reales: activar, desbloquear, cancelar, cambiar las huellas (la clave debe invalidarse) y bloqueo por intentos. En Android, con `androidx.biometric` 1.4.0, que cambia el aspecto del aviso y no se ha visto en un teléfono.
 - [ ] Secure Enclave en un iPhone: crear, firmar, borrar y comprobar que no se exporta (`spec/secure-enclave-ssh-v1.md`).
 
 **Seguridad ([THREAT_MODEL §8](../THREAT_MODEL.md#8-lo-que-llega-después)):**
