@@ -6,7 +6,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Arquitectura, stack, fases y riesgos |
 | [THREAT_MODEL.md](THREAT_MODEL.md) | Modelo de amenazas: qué se protege, de quién, lo que hay en el disco, las garantías de la v0.4 y lo que queda fuera (D0; sus decisiones, aceptadas) |
 | [dev/avisos-de-vulnerabilidades.md](dev/avisos-de-vulnerabilidades.md) | Qué hacer si se aprovecha un fallo o se altera una versión publicada: a quién avisar, en qué plazos (CRA, art. 14), plantillas y ensayo de 15 minutos |
-| [adr/](adr/) | Decisiones de arquitectura e historial (ADR-001 a ADR-010); [ADR-010 vigente](adr/ADR-010-monorepo-go-supabase.md): monorepo, Go mínimo, Supabase gestionado y precio/trial confirmados |
+| [adr/](adr/) | Decisiones de arquitectura e historial (ADR-001 a ADR-011); [ADR-010 vigente](adr/ADR-010-monorepo-go-supabase.md): monorepo, Go mínimo, Supabase gestionado y precio/trial confirmados; [ADR-011](adr/ADR-011-nombre-y-marca.md): el nombre Vaelik, la marca Hesperia Labs y qué queda sin decidir de las licencias |
 | [spikes/S1-terminal.md](spikes/S1-terminal.md) | Plan y resultados del spike del motor de terminal |
 | [spikes/S2-ssh.md](spikes/S2-ssh.md) | Plan y resultados del spike de SSH con `russh` |
 | [spikes/S4-sync.md](spikes/S4-sync.md) | Primera parte del spike de sync: el sobre `v: 1` y el merge por relojes de campo |

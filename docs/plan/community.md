@@ -396,7 +396,7 @@ El [plan de lanzamiento](lanzamiento.md) coordina también los frentes que ya pu
 - **Móvil #68:** implementación integrada por #69; dispositivos físicos, S1.2/S2/S3/S5, firma, tiendas y cuenta/sync/pago pendientes.
 - **Cobro #63:** 4,99 €/mes o 49 €/año, 14 días sin tarjeta; proveedor, checkout/webhooks y rutas de tienda por cerrar, sin activar cobros por documentarlo.
 - **Seguridad #65:** modelo integrado, recuperación/revocación y auditoría externa antes de cobrar.
-- **Presentación/legal #66:** web y docs honestas con la candidata, soporte, privacidad/términos, licencia/CLA y marca revisadas. La licencia actual sigue con todos los derechos reservados; el monorepo no decide por sí solo la licencia o publicación del servidor.
+- **Presentación/legal #66:** web y docs honestas con la candidata, soporte, privacidad/términos, licencia y marca revisadas. La licencia actual sigue con todos los derechos reservados y abrir el código no está decidido ([ADR-011](../adr/ADR-011-nombre-y-marca.md)); el monorepo no decide por sí solo la licencia o publicación del servidor.
 - **Más adelante:** agente SSH/CLI, equipos/IA y Enterprise; no son una fecha comprometida de esta beta.
 
 ## Decisiones del 2026-11-13
@@ -421,7 +421,7 @@ Esta ancla conserva los enlaces existentes; las diez propuestas originales ya no
 - Inicio exacto del trial, fiscalidad, vendedor, mercados, retención/gracia y rutas de pago por tienda.
 - Enrolamiento/posesión, recuperación remota, generaciones/rotación y exclusión criptográfica de dispositivos revocados.
 - Contrato/callbacks por plataforma y qué datos sincronizar. Inventario inicial: hosts, grupos, identidades, claves exportables/contraseñas guardadas, snippets, túneles y workspaces; historial, grabaciones, ajustes por equipo y archivos externos requieren exclusión/inclusión explícita. Hardware: solo referencias/públicas, nunca privadas.
-- Configuración operativa de el proveedor de alojamiento/Supabase, aislamiento de ensayos, restauración y soporte; licencia/CLA, marca y revisión legal antes de publicar.
+- Configuración operativa de el proveedor de alojamiento/Supabase, aislamiento de ensayos, restauración y soporte; licencia, marca y revisión legal antes de publicar.
 
 Se conservan como historia las elecciones de etapa 1 y las puertas del vault. El registro/login de cuenta no sustituye el desbloqueo del vault; no se promete recuperación por correo ni exclusión criptográfica por denegar un token.
 

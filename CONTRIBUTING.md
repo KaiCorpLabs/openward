@@ -1,8 +1,8 @@
 # Contribuir a Vaelik
 
-Gracias por tu interés. Vaelik está en fase 1, con una beta de escritorio, y **hasta que se lance la Community no acepta contribuciones de código de fuera**: el repositorio tiene todos los derechos reservados ([LICENSING.md](LICENSING.md)). Los issues y los [avisos de seguridad](SECURITY.md) sí son bienvenidos.
+Gracias por tu interés. Vaelik está en fase 1, con una beta de escritorio, y **no acepta contribuciones de código de fuera**: el repositorio tiene todos los derechos reservados ([LICENSING.md](LICENSING.md)). Los issues y los [avisos de seguridad](SECURITY.md) sí son bienvenidos.
 
-Lo que sigue es cómo trabaja el equipo, y lo que se pedirá a quien contribuya cuando el código sea open source.
+Lo que sigue es cómo trabaja el equipo.
 
 ## Antes de empezar
 
@@ -36,6 +36,6 @@ Firma cada commit con `Signed-off-by` ([Developer Certificate of Origin](https:/
 git commit -s
 ```
 
-## CLA (desde el lanzamiento)
+## Si algún día se aceptan contribuciones
 
-Cuando se abran las contribuciones, todas (cliente, especificación y documentación) requerirán un acuerdo de licencia de contribuidor (CLA). **No cedes el copyright:** concedes una licencia amplia que permite ofrecer Vaelik también con otras licencias, por ejemplo en la App Store. El motivo está en el [ADR-007](docs/adr/ADR-007-licencias-y-contribuciones.md).
+No está decidido ([ADR-011](docs/adr/ADR-011-nombre-y-marca.md)). Si se aceptan, todas (cliente, especificación y documentación) requerirán un acuerdo de licencia de contribuidor (CLA). **No cedes el copyright:** concedes una licencia amplia que permite ofrecer Vaelik con la licencia que haga falta, por ejemplo en la App Store. El motivo está en el [ADR-007](docs/adr/ADR-007-licencias-y-contribuciones.md).

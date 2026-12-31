@@ -16,7 +16,7 @@ Revisión del **15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/K
 - **Release.** [0.4.0-beta.10](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.10) se publicó el 31 de diciembre como versión preliminar. Lleva el DMG de macOS (Apple Silicon e Intel), el ZIP de Windows x64, los paquetes de Linux para x86_64 y arm64, y `SHA256SUMS`.
 - **Etiqueta y compilación.** `v0.4.0-beta.10` apunta a [`2fa0d1a`](https://github.com/KaiCorpLabs/openward/commit/2fa0d1aa86feca4b6911a8476ad29cd9ecc555b0). [Su CI](https://github.com/KaiCorpLabs/openward/actions/runs/52896224576) compiló los cuatro paquetes, pasó sus 13 trabajos al primer intento y creó el borrador.
 - **Homebrew.** El [tap](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.10) distribuye el mismo DMG, con SHA-256 `9aa61e9b7445ab4eab500329d1ae80bf22f348bf38eabff45cdaad91506aed24`, el que figura en el [cask](https://github.com/KaiCorpLabs/homebrew-tap/blob/main/Casks/openward.rb).
-- **Paquetes de prueba.** Cada CI de `main`, también la de los lunes, deja paquetes de Linux, Windows y macOS durante 14 días. Los más recientes están en la [última ejecución correcta](https://github.com/KaiCorpLabs/openward/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) y hace falta una sesión de GitHub para bajarlos. En [Releases](https://github.com/KaiCorpLabs/openward/releases) quedan 28 borradores de las series 0.2 y 0.3, que solo ve el equipo.
+- **Paquetes de prueba.** Cada CI de `main`, también la de los lunes, deja paquetes de Linux, Windows y macOS durante 14 días. Los más recientes están en la [última ejecución correcta](https://github.com/KaiCorpLabs/openward/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) y hace falta una sesión de GitHub para bajarlos.
 
 ## Trabajo pendiente de integración
 
@@ -81,7 +81,7 @@ Al crear un perfil o abrir uno antiguo en claro, se puede elegir contraseña mae
 | Trial y suscripciones | [#63](https://github.com/KaiCorpLabs/openward/issues/63) | Checkout/webhooks/ciclo de pago reales; precio y duración confirmados, activación pendiente. |
 | Cuenta, dispositivos y sync en Flutter | [#64](https://github.com/KaiCorpLabs/openward/issues/64) | Onboarding alojado y recorrido real; el trabajo local aún requiere integración. |
 | Seguridad integrada | [#65](https://github.com/KaiCorpLabs/openward/issues/65) | Logout/revocación alojados, aislamiento, recuperación/posesión, exclusión criptográfica y auditoría externa con retest. |
-| Presentación, soporte y legal | [#66](https://github.com/KaiCorpLabs/openward/issues/66) | Mensajes, licencia/CLA, términos, privacidad y soporte fieles a candidata. |
+| Presentación, soporte y legal | [#66](https://github.com/KaiCorpLabs/openward/issues/66) | Mensajes, licencia, términos, privacidad y soporte fieles a candidata. |
 | Plan maestro de beta de pago | [#67](https://github.com/KaiCorpLabs/openward/issues/67) | Dependencias reunidas y go/no-go explícito; no es una fecha. |
 | Android/iOS | [#68](https://github.com/KaiCorpLabs/openward/issues/68) | #69 integrada; dispositivos físicos/S1.2/S2/S3/S5, cuenta/sync/pago, firma y tiendas pendientes. |
 

@@ -18,7 +18,7 @@ Vaelik se llamaba OpenWard hasta la 0.4.0-beta.10: las versiones publicadas llev
 > Si eliges **Continuar sin cifrar**, quien tenga acceso al perfil podrá leer los datos. Puedes activar el cifrado después en **Ajustes → Seguridad**. Los perfiles cifrados conservan su método de desbloqueo.
 
 > [!IMPORTANT]
-> **Todos los derechos reservados.** El código es público para su lectura. Consulta [LICENSE](LICENSE) para conocer los permisos actuales y [LICENSING.md](LICENSING.md) para los planes de la edición Community.
+> **Todos los derechos reservados.** El código es público para su lectura. [LICENSE](LICENSE) dice qué se permite y [LICENSING.md](LICENSING.md) recoge las licencias de lo que incluye.
 
 ## Principios
 
@@ -43,21 +43,21 @@ Estado actual, PR y criterios de cierre en el [backlog del proyecto](docs/plan/e
 
 ## Siempre gratis (borrador)
 
-Al lanzar la Community está previsto ofrecer gratis y con código abierto el cliente local en todas las plataformas, el cifrado, la recuperación, las copias y la exportación. La lista solo podrá crecer.
+Al lanzar la Community está previsto ofrecer gratis el cliente local en todas las plataformas, el cifrado, la recuperación, las copias y la exportación. La lista solo podrá crecer.
 
 El servicio de pago será la sincronización alojada. No se prevé almacenamiento propio ni un servidor autoalojable ([ADR-006](docs/adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)).
 
 ## Estructura
 
-La [licencia actual](LICENSE) rige el repositorio. La última columna recoge las licencias propuestas para el lanzamiento de la Community.
+Todo lo propio tiene la misma [licencia](LICENSE), con todos los derechos reservados. Los componentes de terceros conservan la suya ([NOTICE](NOTICE)).
 
-| Ruta | Contenido actual | Licencia prevista |
-|---|---|---|
-| [`core/`](core/) | Núcleo Rust de terminal, conexiones y vault | GPL-3.0-only |
-| [`app/`](app/) | App Flutter de escritorio, Android e iOS | GPL-3.0-only |
-| [`spec/`](spec/) | Formatos del vault, sesiones, claves, copias y recuperación | CC-BY-4.0 |
-| [`spikes/`](spikes/) | Prototipos de la fase 0; no es código de producto | GPL-3.0-only |
-| [`docs/`](docs/) | Arquitectura, decisiones, planes y pruebas | CC-BY-4.0 |
+| Ruta | Contenido actual |
+|---|---|
+| [`core/`](core/) | Núcleo Rust de terminal, conexiones y vault |
+| [`app/`](app/) | App Flutter de escritorio, Android e iOS |
+| [`spec/`](spec/) | Formatos del vault, sesiones, claves, copias y recuperación |
+| [`spikes/`](spikes/) | Prototipos de la fase 0; no es código de producto |
+| [`docs/`](docs/) | Arquitectura, decisiones, planes y pruebas |
 
 El [ADR-010](docs/adr/ADR-010-monorepo-go-supabase.md) prevé incorporar a este repositorio un servidor mínimo en Go con Supabase gestionado. Su integración y las condiciones de publicación del servidor siguen pendientes.
 
@@ -82,5 +82,5 @@ La app y sus pruebas, en [`app/README.md`](app/README.md).
 
 ## Contribuir y seguridad
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): cómo proponer cambios (DCO).
+- [CONTRIBUTING.md](CONTRIBUTING.md): qué se acepta hoy y cómo trabaja el equipo.
 - [SECURITY.md](SECURITY.md): cómo reportar vulnerabilidades en privado.

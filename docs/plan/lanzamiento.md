@@ -40,7 +40,7 @@ Los números conservan los enlaces históricos del plan. La preparación puede i
 | 8 | Web, documentación y soporte fieles a la candidata | [#66](https://github.com/KaiCorpLabs/openward/issues/66) |
 | 9 | E2E y dos semanas de uso; hardware y escritorio↔móvil | [#42](https://github.com/KaiCorpLabs/openward/issues/42), #33/#37/#68 |
 | 10 | Análisis legal pertinente, incluida CRA | #66/#42; revisión pendiente |
-| 11 | Licencia/CLA, marca, «Siempre gratis» y canal de seguridad | #66/#42; ninguna licencia cambia en esta revisión |
+| 11 | Licencia, marca, «Siempre gratis» y canal de seguridad | #66/#42; todos los derechos reservados, y abrir el código no está decidido ([ADR-011](../adr/ADR-011-nombre-y-marca.md)) |
 | 12 | Go/no-go de publicación y pago sobre candidata exacta | #67/#42, con #63/#65 cerrados |
 
 ### 1 · Touch ID y el Secure Enclave
@@ -90,11 +90,11 @@ el proveedor de alojamiento previsto, sin runtime desplegado. #40 exige permisos
 
 ### 11 · Licencia, marca, «Siempre gratis» y `SECURITY.md`
 
-[LICENSE](../../LICENSE) mantiene todos los derechos reservados. El plan previo de cliente GPL-3.0 y CLA debe revisarse junto a licencia/publicación del Go en el monorepo ([ADR-010](../adr/ADR-010-monorepo-go-supabase.md)); no se crea una excepción ni se publica código local aquí. Revisar marca y promesa de cliente local completo/exportación gratuitos. [SECURITY.md](../../SECURITY.md) ya existe; comprobar canal y plazos antes de usuarios externos.
+[LICENSE](../../LICENSE) mantiene todos los derechos reservados. Abrir el código del cliente no está decidido: el plan de publicarlo con GPL-3.0 y CLA ya no es un compromiso ([ADR-011](../adr/ADR-011-nombre-y-marca.md)). Si se retoma, se revisa junto a licencia/publicación del Go en el monorepo ([ADR-010](../adr/ADR-010-monorepo-go-supabase.md)). Sin abrirlo, la firma de Windows hay que pagarla. Revisar marca y promesa de cliente local completo/exportación gratuitos. [SECURITY.md](../../SECURITY.md) ya existe; comprobar canal y plazos antes de usuarios externos.
 
 ### 12 · Publicación
 
-#42 reúne evidencia, candidata/commit, riesgos residuales y responsables. Pérdida/corrupción, aislamiento, recuperación, revocación/exclusión, cobro incorrecto o backup no restaurable son **no-go**. Resolver el destino de borradores antiguos. Release, apertura pública y cobro requieren decisión explícita final; no se activan al cerrar una PR de documentación.
+#42 reúne evidencia, candidata/commit, riesgos residuales y responsables. Pérdida/corrupción, aislamiento, recuperación, revocación/exclusión, cobro incorrecto o backup no restaurable son **no-go**. Release, apertura pública y cobro requieren decisión explícita final; no se activan al cerrar una PR de documentación.
 
 ## Orden
 

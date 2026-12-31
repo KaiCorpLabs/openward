@@ -30,4 +30,4 @@ Hasta la 0.4.0-beta.10, Vaelik se llamaba OpenWard, y ese nombre iba también de
 
 Donde estas especificaciones dicen «hasta la 0.4.0-beta.5» hablan de cómo son los registros de una versión, que no ha cambiado.
 
-Licencia: CC-BY-4.0.
+Licencia: la del resto del repositorio, con todos los derechos reservados ([LICENSE](../LICENSE)).
