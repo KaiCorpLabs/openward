@@ -578,12 +578,11 @@ impl client::Handler for Handler {
             let _place = place;
             // Taken once there is an agent behind it: whoever asks at the
             // other end is told, instead of left waiting.
-            let Ok(mut agent) = connect_agent(&socket).await else {
+            let Ok(agent) = connect_agent(&socket).await else {
                 return reply.reject(ChannelOpenFailure::ConnectFailed).await;
             };
             reply.accept().await;
-            let mut stream = channel.into_stream();
-            let _ = tokio::io::copy_bidirectional(&mut stream, &mut agent).await;
+            crate::agent::relay(channel.into_stream(), agent, AGENT_TIMEOUT).await;
         });
         Ok(())
     }
@@ -694,7 +693,8 @@ impl LoginPath {
                 let shell = shell.to_owned();
                 // On its own: it goes on when nobody waits for it any more.
                 tokio::spawn(async move {
-                    if let Ok(said) = tokio::time::timeout(limit, ask_path(&shell)).await {
+                    // One that could not be asked has not answered.
+                    if let Ok(Ok(said)) = tokio::time::timeout(limit, ask_path(&shell)).await {
                         let _ = self.said.set(said);
                     }
                     drop(asking);
@@ -706,7 +706,8 @@ impl LoginPath {
     }
 }
 
-async fn ask_path(shell: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+/// `None` from a shell that does not say it.
+async fn ask_path(shell: &std::ffi::OsStr) -> std::io::Result<Option<std::ffi::OsString>> {
     use std::process::Stdio;
     use tokio::io::AsyncReadExt;
     const MARK: &str = "__openward_path__";
@@ -720,21 +721,22 @@ async fn ask_path(shell: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true)
-        .spawn()
-        .ok()?;
-    let mut out = asked.stdout.take()?;
+        .spawn()?;
+    let Some(mut out) = asked.stdout.take() else {
+        return Ok(None);
+    };
     let mut said = Vec::new();
     // Up to the second mark and not to the end, which does not come while
     // something that the profile left running has the output too.
     loop {
-        let read = out.read_buf(&mut said).await.ok()?;
+        let read = out.read_buf(&mut said).await?;
         let text = String::from_utf8_lossy(&said);
         let mut parts = text.split(MARK).skip(1);
         if let (Some(path), Some(_)) = (parts.next(), parts.next()) {
-            return (!path.is_empty()).then(|| path.into());
+            return Ok((!path.is_empty()).then(|| path.into()));
         }
         if read == 0 {
-            return None;
+            return Ok(None);
         }
     }
 }
@@ -2604,12 +2606,19 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_slow_login_shell_is_heard_later() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
+        // Written by another program: had this one the file open, so would
+        // any that a test beside this starts meanwhile, and Linux does not
+        // run what someone is writing.
         let shell = |name: &str, does: &str| {
             let path = dir.path().join(name);
-            std::fs::write(&path, format!("#!/bin/sh\n{does}\n")).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let written = std::process::Command::new("/bin/sh")
+                .args(["-c", r#"printf '%s\n' "$2" > "$1" && chmod 755 "$1""#, "sh"])
+                .arg(&path)
+                .arg(format!("#!/bin/sh\n{does}"))
+                .status()
+                .unwrap();
+            assert!(written.success());
             path.into_os_string()
         };
         let (soon, long) = (Duration::from_millis(1), Duration::from_secs(60));
@@ -2635,6 +2644,14 @@ mod tests {
         assert_eq!(path.get(&slow, long, soon).await, None);
         std::fs::write(&go, "").unwrap();
         let said = path.get(&slow, long, long).await;
+        assert_eq!(said, Some(std::ffi::OsStr::new("/of/the/profile")));
+
+        // Or after not even starting.
+        let path: &'static LoginPath = Box::leak(Box::new(LoginPath::new()));
+        let late = dir.path().join("late");
+        assert_eq!(path.get(late.as_os_str(), long, long).await, None);
+        let late = shell("late", "PATH=/of/the/profile; eval \"$3\"");
+        let said = path.get(&late, long, long).await;
         assert_eq!(said, Some(std::ffi::OsStr::new("/of/the/profile")));
 
         let asked = dir.path().join("asked");
