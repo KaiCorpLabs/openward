@@ -35,6 +35,12 @@ core="$(sed -n 's/^version = "\(.*\)"/\1/p' ../core/Cargo.toml)"
 commit="$(git rev-parse HEAD)"
 clean=true
 [[ -z "$(git status --porcelain)" ]] || clean=false
+if ! $clean; then
+  git status --short >&2
+  # Nobody edits there: what a step before this one rewrote would leave the
+  # tag without its package, so it is said on the branch.
+  [[ -z "${CI:-}" ]] || { echo "error: the CI changed the tree" >&2; exit 1; }
+fi
 if $snapshot; then
   name="$version+$(git rev-parse --short HEAD)"
   $clean || name="$name-dirty"

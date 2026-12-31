@@ -176,20 +176,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "vaelik-ghostty"
-version = "0.4.0-beta.10"
-dependencies = [
- "vaelik-term",
-]
-
-[[package]]
-name = "vaelik-term"
-version = "0.4.0-beta.10"
-dependencies = [
- "alacritty_terminal",
-]
-
-[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -406,10 +392,10 @@ name = "termbench"
 version = "0.0.0"
 dependencies = [
  "libc",
- "vaelik-ghostty",
- "vaelik-term",
  "s1-corpus",
  "serde_json",
+ "vaelik-ghostty",
+ "vaelik-term",
 ]
 
 [[package]]
@@ -423,6 +409,20 @@ name = "unicode-width"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254"
+
+[[package]]
+name = "vaelik-ghostty"
+version = "0.4.0-beta.10"
+dependencies = [
+ "vaelik-term",
+]
+
+[[package]]
+name = "vaelik-term"
+version = "0.4.0-beta.10"
+dependencies = [
+ "alacritty_terminal",
+]
 
 [[package]]
 name = "vte"
