@@ -60,6 +60,8 @@ jobs:
       # What decides whether the rest is good has its own tests.
       - name: Tests of the CI's scripts
         run: python3 -m unittest discover -s .github/scripts
+      - name: The old name does not come back
+        run: python3 .github/scripts/check_old_name.py
       - name: Whether only documents change
         id: docs
         if: github.event_name == 'pull_request'
