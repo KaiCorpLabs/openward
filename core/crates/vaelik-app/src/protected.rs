@@ -199,7 +199,7 @@ impl Files {
         };
         let clear = match &*m {
             Mode::Legacy => {
-                if bytes.starts_with(b"OWLD") {
+                if bytes.starts_with(b"VKLD") {
                     return Err(err("encrypted data in legacy mode"));
                 }
                 Zeroizing::new(bytes)
@@ -396,18 +396,27 @@ pub(crate) fn document_files() -> impl Iterator<Item = String> {
     })
 }
 
+/// Encrypted by 0.4, with the headers of then (spec/README.md): not the
+/// cleartext it would pass for, and no key of this vault opens it.
+fn of_0_4(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"OWLD") || bytes.starts_with(b"OWLF")
+}
+
 /// Leaves the file at `path` encrypted and checked, if there is one.
 fn admit(path: &Path, name: &str, key: &LocalKey) -> io::Result<()> {
     let Some(bytes) = read_optional(path, MAX_LOCAL_BYTES + 45)? else {
         return Ok(());
     };
     let bytes = Zeroizing::new(bytes);
-    if bytes.starts_with(b"OWLD") {
+    if bytes.starts_with(b"VKLD") {
         #[cfg(test)]
         opened::piece();
         key.open(name.as_bytes(), &bytes)
             .map_err(|_| Damage::Unauthenticated)?;
         return Ok(());
+    }
+    if of_0_4(&bytes) {
+        return Err(Damage::Unauthenticated.into());
     }
     // Preserve malformed and staged legacy data encrypted as well; never
     // create a new plaintext .bad copy and never discard source on error.
@@ -438,7 +447,7 @@ pub(crate) fn encrypted_prefix(path: &Path) -> io::Result<bool> {
     #[cfg(test)]
     opened::file();
     File::open(path)?.take(5).read_to_end(&mut bytes)?;
-    Ok(bytes.starts_with(b"OWLD") || bytes.starts_with(b"OWLF"))
+    Ok(bytes.starts_with(b"VKLD") || bytes.starts_with(b"VKLF") || of_0_4(&bytes))
 }
 pub(crate) fn read_optional(path: &Path, max: usize) -> io::Result<Option<Vec<u8>>> {
     let md = match fs::symlink_metadata(path) {
@@ -571,7 +580,7 @@ mod disk {
 }
 
 const CHUNK: usize = 64 * 1024;
-const STREAM: &[u8] = b"OWLF\x01";
+const STREAM: &[u8] = b"VKLF\x01";
 pub(crate) enum Writer {
     Plain(File),
     Sealed(StreamWriter),
@@ -994,7 +1003,7 @@ mod tests {
         files.lock();
         assert!(!files.available());
         let waiting = files.queue.pending("history").unwrap().write.unwrap();
-        assert!(waiting.starts_with(b"OWLD\x01"));
+        assert!(waiting.starts_with(b"VKLD\x01"));
         drop(stopped);
         files.flush_document("history").unwrap();
 
@@ -1089,7 +1098,7 @@ mod tests {
         for (name, saved) in [("history", r#"["second"]"#), ("recent", r#"["third"]"#)] {
             assert!(files.queue.pending(name).is_none());
             let bytes = fs::read(d.path().join(format!("{name}.json"))).unwrap();
-            assert!(bytes.starts_with(b"OWLD\x01"), "{name}");
+            assert!(bytes.starts_with(b"VKLD\x01"), "{name}");
             assert_eq!(text(&files, name), saved);
         }
     }
@@ -1098,7 +1107,7 @@ mod tests {
     #[test]
     fn nothing_queued_lands_on_a_document_set_aside() {
         let (d, files) = documents();
-        let damaged = b"OWLD\x01 damaged";
+        let damaged = b"VKLD\x01 damaged";
         let path = |name: &str| d.path().join(format!("{name}.json"));
         for name in ["history", "recent"] {
             fs::write(path(name), damaged).unwrap();
@@ -1344,7 +1353,7 @@ mod tests {
             "recent.json",
         ] {
             let b = fs::read(d.path().join(name)).unwrap();
-            assert!(b.starts_with(b"OWLD\x01"));
+            assert!(b.starts_with(b"VKLD\x01"));
             assert!(!b.windows(7).any(|w| w == b"legacy-"));
         }
     }
@@ -1462,7 +1471,7 @@ mod tests {
         known();
         fs::remove_dir(&path).unwrap();
         known();
-        assert!(fs::read(&path).unwrap().starts_with(b"OWLD"));
+        assert!(fs::read(&path).unwrap().starts_with(b"VKLD"));
         known();
     }
     /// A recording that stops with the vault locked, in a session whose end
@@ -1570,6 +1579,35 @@ mod tests {
         files.write_document("history", "{}").unwrap();
     }
 
+    /// What 0.4 encrypted, left beside a vault of today, is not cleartext
+    /// from before it was protected: it is not sealed again.
+    #[test]
+    fn what_0_4_encrypted_is_set_aside_as_it_is() {
+        let (d, app) = fixture();
+        let id = crate::vault::proto::ItemId::new().to_string();
+        let logs = d.path().join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        let left = [
+            (d.path().join("history.json"), b"OWLD\x01 history"),
+            (d.path().join("recent.json.bad"), b"OWLD\x01 recents"),
+            (logs.join(format!("{id}.cast.gz")), b"OWLF\x01 session"),
+        ];
+        for (path, bytes) in &left {
+            fs::write(path, bytes).unwrap();
+        }
+        app.security().unlock(b"public password").unwrap();
+        assert_eq!(
+            app.protected().set_aside(),
+            ["history.json", "recent.json.bad"].map(|f| (f.to_owned(), Damage::Unauthenticated))
+        );
+        assert_eq!(app.logs().set_aside(), [(id, Damage::MissingKey)]);
+        assert!(app.protected().document("history").is_err());
+        assert!(app.protected().write_document("history", "{}").is_err());
+        for (path, bytes) in &left {
+            assert_eq!(fs::read(path).unwrap(), *bytes);
+        }
+    }
+
     #[test]
     fn a_recording_without_its_key_is_set_aside_without_replacing_it() {
         let (d, app) = fixture();
@@ -1623,7 +1661,7 @@ mod tests {
         app.security().unlock(b"public password").unwrap();
         assert!(app.protected().document("history").unwrap().is_none());
         let quarantine = fs::read(d.path().join("history.json.bad")).unwrap();
-        assert!(quarantine.starts_with(b"OWLD\x01"));
+        assert!(quarantine.starts_with(b"VKLD\x01"));
         app.protected().write_document("history", "{}").unwrap();
         assert_eq!(
             fs::read(d.path().join("history.json.bad")).unwrap(),

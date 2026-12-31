@@ -391,7 +391,7 @@ void main() {
           await app.flushLocalDocument(kind: kind);
           final name = kind.name;
           final bytes = await File('${dir.path}/data/$name.json').readAsBytes();
-          expect(bytes.take(5), [79, 87, 76, 68, 1]);
+          expect(bytes.take(5), [...'VKLD'.codeUnits, 1]);
           expect(String.fromCharCodes(bytes), isNot(contains('private-')));
         }
         await app.lockVault();
@@ -468,7 +468,7 @@ void main() {
       return kit;
     }
 
-    final copy = '${dir.path}/copy.owvault';
+    final copy = '${dir.path}/copy.vaelik';
     var core = await open();
     try {
       final kit = await encrypt(core);
@@ -534,8 +534,8 @@ void main() {
         );
         expect(made.failure, isNull);
         final public = await app.publicKeyLine(path: made.key!.path);
-        final archive = '${dir.path}/copy.owvault';
-        final kitOnly = '${dir.path}/kit.owvault';
+        final archive = '${dir.path}/copy.vaelik';
+        final kitOnly = '${dir.path}/kit.vaelik';
         final json = '${dir.path}/copy.json';
         await app.exportVaultBackup(
           path: archive,

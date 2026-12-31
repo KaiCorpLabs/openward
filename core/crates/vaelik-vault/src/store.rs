@@ -193,6 +193,9 @@ impl Store {
             |r| r.get(0),
         )?;
         let bytes = bytes.ok_or(vaelik_crypto::Error::Limit)?;
+        if bytes.starts_with(b"OWVH") {
+            return Err(Error::BeforeRename);
+        }
         let header = VaultHeader::from_bytes(&bytes)?;
         let vault_id = id(&conn, "vault_id")?;
         if header.vault_id() != *vault_id.as_bytes()

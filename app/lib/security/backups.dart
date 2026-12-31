@@ -92,12 +92,17 @@ Future<void> openBackup(BuildContext context, {BackupFormat? format}) async {
   final to = format == null
       ? null
       : await chooseSave(
-          datedName('vaelik', format == BackupFormat.json ? 'json' : 'owvault'),
+          datedName('vaelik', format == BackupFormat.json ? 'json' : 'vaelik'),
         );
   final path = format == null
       ? (await pickFile(
           types: const [
-            XTypeGroup(label: 'Vaelik', extensions: ['owvault', 'json']),
+            // `owvault` was 0.4's: it does not open, and picking one says
+            // what to do instead.
+            XTypeGroup(
+              label: 'Vaelik',
+              extensions: ['vaelik', 'json', 'owvault'],
+            ),
           ],
         ))?.path
       : to?.path;

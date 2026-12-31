@@ -624,7 +624,7 @@ mod tests {
     fn regular_parts_resume_and_install_without_changing_their_names() {
         let dir = tempfile::tempdir().unwrap();
         let root = LocalRoot::destination(dir.path()).unwrap();
-        let part = Path::new("file.ow-example.part");
+        let part = Path::new("file.vk-example.part");
         std::fs::write(dir.path().join(part), b"first").unwrap();
         #[cfg(unix)]
         {

@@ -92,7 +92,7 @@ fn everything_damaged_is_told_and_discarded_on_request() {
     let entry = dir.path().join("logs").join(format!("{bad}.json"));
     fs::write(&entry, b"{ not an entry").unwrap();
     let document = dir.path().join("history.json");
-    fs::write(&document, b"OWLD\x01 not one").unwrap();
+    fs::write(&document, b"VKLD\x01 not one").unwrap();
 
     let app = app(dir.path());
     assert!(app.quarantine().is_err(), "nothing is told while locked");
@@ -133,7 +133,7 @@ fn everything_damaged_is_told_and_discarded_on_request() {
 
     // Damaged as it was: trying again changes nothing.
     assert_eq!(app.retry_quarantine().unwrap(), found);
-    assert_eq!(fs::read(&document).unwrap(), b"OWLD\x01 not one");
+    assert_eq!(fs::read(&document).unwrap(), b"VKLD\x01 not one");
 
     // One at a time, and nothing that is not set aside.
     let left = app

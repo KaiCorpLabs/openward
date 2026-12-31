@@ -34,7 +34,7 @@ is made for this mode. Linux requires explicit session-protection acknowledgemen
 Unavailable, cancelled or missing OS storage fails before migration and leaves
 onboarding closed. Both creation and a read-back proof precede installation.
 
-The key wraps the normal OWVH1 hierarchy through Argon2id (64 MiB, one pass;
+The key wraps the normal VKVH1 hierarchy through Argon2id (64 MiB, one pass;
 this input has 256 bits of entropy). It never crosses FFI or persists in the
 profile. `local_device_only_v1` contains only an identifier:
 `v1-<vault UUID hex>-<device UUID hex>-<random 128-bit hex>`. Validation binds

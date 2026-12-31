@@ -22,7 +22,7 @@ Future<List<String>> importFiles(
   for (final file in picked) {
     final part = fs.paths.join(
       dir,
-      '.${file.name}.ow-${DateTime.now().microsecondsSinceEpoch}.part',
+      '.${file.name}.vk-${DateTime.now().microsecondsSinceEpoch}.part',
     );
     try {
       await File(file.path).copy(part);

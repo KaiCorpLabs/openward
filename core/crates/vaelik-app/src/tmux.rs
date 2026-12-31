@@ -12,10 +12,12 @@ use crate::{App, PlanError, connect, vault};
 const END: Duration = Duration::from_secs(3);
 
 /// Refuses what is not a name of ours: a saved one is read from disk and
-/// goes in a remote shell command.
+/// goes in a remote shell command. Those of 0.4 began with `ow-`, and are
+/// taken for one version, 0.5: what runs in them goes on.
 pub(crate) fn check_name(name: &str) -> vault::Result<()> {
     let ours = name
-        .strip_prefix("ow-")
+        .strip_prefix("vk-")
+        .or_else(|| name.strip_prefix("ow-"))
         .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()));
     if ours {
         Ok(())
@@ -95,14 +97,17 @@ mod tests {
     #[test]
     fn only_names_of_ours_reach_the_server() {
         let id = "0123456789abcdef0123456789abcdef";
-        assert!(check_name(&format!("ow-{id}")).is_ok());
+        assert!(check_name(&format!("vk-{id}")).is_ok());
+        assert!(check_name(&format!("ow-{id}")).is_ok(), "left by 0.4");
         for bad in [
             String::new(),
             id.to_owned(),
-            "ow-".to_owned(),
-            format!("ow-{}", &id[1..]),
-            format!("ow-{id}0"),
-            format!("ow-{};", &id[1..]),
+            "vk-".to_owned(),
+            format!("vk-{}", &id[1..]),
+            format!("vk-{id}0"),
+            format!("vk-{};", &id[1..]),
+            format!("vk-{id}'; reboot; '"),
+            format!("vk-ow-{id}"),
             format!("ow-{id}'; reboot; '"),
             format!("main-{id}"),
         ] {

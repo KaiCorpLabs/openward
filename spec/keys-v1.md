@@ -29,23 +29,24 @@ Suites versionadas, sin negociación ni downgrade automático:
 ## Registros binarios
 
 Todos empiezan por cuatro bytes ASCII de magic y un byte de versión, `1` salvo
-en OWKB, que se escribe con `2` y se lee con las dos.
+en VKKB, que se escribe con `2` y se lee con las dos.
 Enteros multibyte en big endian; UUID de 16 bytes; firmas de 64. `blob` es una
 longitud u16 seguida de exactamente esos bytes. No se admiten bytes finales,
 versiones desconocidas ni longitudes mayores que las de la implementación.
+Hasta la 0.4 los nombres eran otros: [los nombres de la 0.4](README.md#los-nombres-de-la-04).
 
 | Magic | Campos después de versión |
 |---|---|
-| OWAP | suite:u8, signing_public:32, kem_public:según suite |
-| OWDC | account_id:32, device:16, signer_kind:u8, signing_public:32, signature:64 |
-| OWVK | suite:u8, vault:16, generation:u32, account_id:32, enc:según suite, ciphertext:48, signature:64 |
-| OWKB | memory_kib:u32, passes:u32, salt:16, nonce:24, blob(ciphertext) |
-| OWVH | vault:16, device:16, generation:u32, blob(OWAP), blob(OWDC), blob(OWVK), blob(OWKB) |
-| OWVI | Lo mismo que OWVH, sin la caja: vault:16, device:16, generation:u32, blob(OWAP), blob(OWDC), blob(OWVK) |
+| VKAP | suite:u8, signing_public:32, kem_public:según suite |
+| VKDC | account_id:32, device:16, signer_kind:u8, signing_public:32, signature:64 |
+| VKVK | suite:u8, vault:16, generation:u32, account_id:32, enc:según suite, ciphertext:48, signature:64 |
+| VKKB | memory_kib:u32, passes:u32, salt:16, nonce:24, blob(ciphertext) |
+| VKVH | vault:16, device:16, generation:u32, blob(VKAP), blob(VKDC), blob(VKVK), blob(VKKB) |
+| VKVI | Lo mismo que VKVH, sin la caja: vault:16, device:16, generation:u32, blob(VKAP), blob(VKDC), blob(VKVK) |
 
-`account_id` es SHA-256 de OWAP completo. La firma OWDC usa el dominio
-`openward device certificate v1\0` y el registro sin firma. Info/AAD de OWVK
-usan `openward vault generation v1\0` seguido del prefijo hasta account_id;
+`account_id` es SHA-256 de VKAP completo. La firma VKDC usa el dominio
+`vaelik device certificate v1\0` y el registro sin firma. Info/AAD de VKVK
+usan `vaelik vault generation v1\0` seguido del prefijo hasta account_id;
 la firma cubre esos bytes, enc y ciphertext. La apertura comprueba el contexto
 esperado y la firma antes de desencapsular.
 
@@ -71,25 +72,25 @@ misma caja con los parámetros nuevos, nunca con menos memoria. No cambian la
 contraseña, el kit, las claves ni la versión de la caja. Mientras exista un
 registro nativo de versión 1, ligado a la cabecera entera, se deja como está.
 
-Contraseñas de 1–4096 bytes, en **NFC** desde la versión 2 de OWKB. La versión 1
+Contraseñas de 1–4096 bytes, en **NFC** desde la versión 2 de VKKB. La versión 1
 tomaba los bytes tal como se teclearon: para abrirla se prueban, en este orden y
 sin repetir, lo tecleado, su NFC y su NFD. Una contraseña ASCII cuesta siempre una
 sola derivación. Lo que no es UTF-8 (la clave aleatoria del modo sin contraseña)
 no se toca. Un cambio de parámetros conserva la versión y los bytes que la abrieron,
 para que una versión anterior la siga abriendo; un cambio de contraseña escribe
 la 2, que la 0.4.0-beta.5 y anteriores rechazan como versión más nueva.
-La UI de D4 aplica la política de fuerza sobre la forma normalizada. OWKB usa
-XChaCha20-Poly1305 con nonce aleatorio y el dominio `openward local key box v1\0`
-o `openward local key box v2\0`, su prefijo completo y el contexto del llamador
+La UI de D4 aplica la política de fuerza sobre la forma normalizada. VKKB usa
+XChaCha20-Poly1305 con nonce aleatorio y el dominio `vaelik local key box v1\0`
+o `vaelik local key box v2\0`, su prefijo completo y el contexto del llamador
 como AAD. Máximo 4096 bytes de secreto y 8192 de contexto.
-OWVH cifra las semillas de cuenta (64 bytes) y dispositivo (32), y autentica
+VKVH cifra las semillas de cuenta (64 bytes) y dispositivo (32), y autentica
 todos sus campos públicos/certificados/envoltorios. La apertura reconstruye
 y contrasta las claves públicas antes de entregar la clave del vault.
 
-**OWVH y OWKB no van al servidor.** Van en `vault.db` y, desde D7, en las copias
-`.owvault` que se abren con contraseña: quien tenga uno de esos archivos puede
+**VKVH y VKKB no van al servidor.** Van en `vault.db` y, desde D7, en las copias
+`.vaelik` que se abren con contraseña: quien tenga uno de esos archivos puede
 probar contraseñas sin conexión. Una [copia «solo kit»](vault-backup-v1.md)
-lleva OWVI, que no contiene nada que dependa de la contraseña. Tampoco son el
+lleva VKVI, que no contiene nada que dependa de la contraseña. Tampoco son el
 paquete remoto de cuenta de D0-1:
 ese paquete necesita contraseña **y** secreto de kit combinados con HKDF,
 y se implementa en D5. No se debe sincronizar el envoltorio local con la KEK.
@@ -110,6 +111,10 @@ contraseña equivocada, truncado, alteración y rewrap sin cambiar los ítems.
 `passwords-v1.json` y `passwords-v2.json` son vectores con contraseñas no ASCII:
 el primero, cajas cerradas por el código de la 0.4.0-beta.5 con la tilde compuesta
 y descompuesta; el segundo, la salida de Argon2id contrastada con OpenSSL 4.1.1.
+Con el cambio de nombres, `new-names.py` volvió a cerrar los registros de estos
+vectores, del paquete de cuenta y del sobre de S4 con las mismas sales y nonces.
+Es otra implementación, con otras bibliotecas: abre los de la 0.4 y escribe los
+de ahora siguiendo solo lo que dicen estas especificaciones.
 
 Medición local release del 12-11-2026: 128 MiB, 16 pases, una lane, **695 ms**.
 Es una medición de este equipo, no una promesa de latencia universal.

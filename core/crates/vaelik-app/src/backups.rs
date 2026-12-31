@@ -26,7 +26,11 @@ pub fn format_of(path: &Path) -> vault::Result<Format> {
     kind(&start)
 }
 fn kind(bytes: &[u8]) -> vault::Result<Format> {
-    if !bytes.starts_with(b"OWVA") {
+    // An encrypted copy of 0.4. Those in JSON are read.
+    if bytes.starts_with(b"OWVA") {
+        return Err(vault::Error::BeforeRename);
+    }
+    if !bytes.starts_with(b"VKVA") {
         return Ok(Format::Json);
     }
     Ok(match Opens::of(bytes)? {
@@ -105,7 +109,7 @@ fn is_copy(path: &Path, format: Format) -> bool {
                     .windows(vault::backup::JSON_FORMAT.len())
                     .any(|w| w == vault::backup::JSON_FORMAT.as_bytes())
         } else {
-            start.starts_with(b"OWVA")
+            start.starts_with(b"VKVA")
         }
 }
 fn stage(path: &Path, bytes: &[u8]) -> vault::Result<tempfile::NamedTempFile> {
@@ -284,7 +288,7 @@ mod tests {
                 ..Default::default()
             }))
             .unwrap();
-        let archive = d.path().join("copy.owvault");
+        let archive = d.path().join("copy.vaelik");
         source
             .export_vault_backup(
                 &archive,
@@ -296,10 +300,10 @@ mod tests {
         let original = std::fs::read(&archive).unwrap();
         // DS-102: over another copy it works; over anything else, not even a
         // clear one or the vault itself, and it says why.
-        let foreign = d.path().join("foreign.owvault");
+        let foreign = d.path().join("foreign.vaelik");
         for bytes in [
             &b"SQLite format 3\0"[..],
-            b"{\"format\":\"openward-vault\"",
+            b"{\"format\":\"vaelik-vault\"",
             b"",
         ] {
             std::fs::write(&foreign, bytes).unwrap();
@@ -310,8 +314,8 @@ mod tests {
             assert_eq!(std::fs::read(&foreign).unwrap(), bytes);
         }
         for (name, format) in [
-            ("again.owvault", Format::Encrypted),
-            ("again.owvault", Format::KitOnly),
+            ("again.vaelik", Format::Encrypted),
+            ("again.vaelik", Format::KitOnly),
             ("again.json", Format::Json),
             ("again.json", Format::Json),
         ] {
@@ -323,7 +327,7 @@ mod tests {
         }
         #[cfg(unix)]
         {
-            let link = d.path().join("link.owvault");
+            let link = d.path().join("link.vaelik");
             std::os::unix::fs::symlink(&archive, &link).unwrap();
             assert!(
                 source
@@ -341,7 +345,7 @@ mod tests {
         assert!(
             source
                 .export_vault_backup(
-                    &d.path().join("missing").join("full-disk.owvault"),
+                    &d.path().join("missing").join("full-disk.vaelik"),
                     Format::Encrypted,
                     credential(),
                     false
@@ -427,8 +431,8 @@ mod tests {
         };
         let path = |name: &str| d.path().join(name);
         for (name, format) in [
-            ("both.owvault", Format::Encrypted),
-            ("kit.owvault", Format::KitOnly),
+            ("both.vaelik", Format::Encrypted),
+            ("kit.vaelik", Format::KitOnly),
         ] {
             source
                 .export_vault_backup(&path(name), format, none(), false)
@@ -439,14 +443,24 @@ mod tests {
             .export_vault_backup(&path("clear.json"), Format::Json, credential(), true)
             .unwrap();
         assert_eq!(format_of(&path("clear.json")).unwrap(), Format::Json);
-        std::fs::write(path("newer.owvault"), b"OWVA\x09").unwrap();
+        std::fs::write(path("newer.vaelik"), b"VKVA\x09").unwrap();
         assert!(matches!(
-            format_of(&path("newer.owvault")),
+            format_of(&path("newer.vaelik")),
             Err(vault::Error::Crypto(vaelik_crypto::Error::Version(9)))
+        ));
+        // One that 0.4 encrypted is not taken for a damaged one.
+        std::fs::write(path("old.owvault"), b"OWVA\x02 and the rest").unwrap();
+        assert!(matches!(
+            format_of(&path("old.owvault")),
+            Err(vault::Error::BeforeRename)
+        ));
+        assert!(matches!(
+            source.preview_vault_backup(&path("old.owvault"), credential(), false),
+            Err(vault::Error::BeforeRename)
         ));
 
         let (_other, target) = fixture();
-        let copy = path("kit.owvault");
+        let copy = path("kit.vaelik");
         assert!(matches!(
             target.preview_vault_backup(&copy, credential(), false),
             Err(vault::Error::Crypto(vaelik_crypto::Error::Credential))
@@ -479,7 +493,7 @@ mod tests {
         assert!(
             std::fs::read_to_string(path)
                 .unwrap()
-                .contains("openward-vault")
+                .contains("vaelik-vault")
         );
     }
 }

@@ -95,7 +95,7 @@ void main() {
       await tester.pumpWidget(
         _app(
           (context) =>
-              tmuxPill(context, PersistentView(session: 'ow-1', state: state)),
+              tmuxPill(context, PersistentView(session: 'vk-1', state: state)),
         ),
       );
       expect(find.text(text), findsOneWidget, reason: '$state');

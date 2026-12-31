@@ -22,7 +22,7 @@ const TOP_MEMORY_KIB: u32 = if cfg!(any(target_os = "android", target_os = "ios"
 pub fn calibrate() -> Result<(KdfParams, Duration), Error> {
     calibrate_with(TOP_MEMORY_KIB, |params| {
         let start = Instant::now();
-        drop(params.derive(b"openward calibration probe", &[0; 16])?);
+        drop(params.derive(b"vaelik calibration probe", &[0; 16])?);
         Ok(start.elapsed())
     })
 }

@@ -162,7 +162,7 @@ void main() {
   late Core core;
 
   setUp(() {
-    dir = Directory.systemTemp.createTempSync('ow-quarantine');
+    dir = Directory.systemTemp.createTempSync('vk-quarantine');
     core = Core();
   });
   tearDown(() async {

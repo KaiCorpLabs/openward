@@ -45,7 +45,7 @@ pub fn kind() -> Kind {
     }
 }
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", windows))]
-const SERVICE: &str = "dev.openward.local-unlock.v1";
+const SERVICE: &str = "com.hesperialabs.vaelik.local-unlock.v1";
 fn validate(id: &str) -> Result<(), Error> {
     let parts: Vec<_> = id.split('-').collect();
     if parts.len() != 4
@@ -211,7 +211,7 @@ mod platform {
             .ReadBytes(signature.as_mut())
             .map_err(error)?;
         let mut h = Sha256::new();
-        h.update(b"openward Hello local KEK v1\0");
+        h.update(b"vaelik Hello local KEK v1\0");
         h.update(signature.as_slice());
         Ok(Zeroizing::new(h.finalize().into()))
     }

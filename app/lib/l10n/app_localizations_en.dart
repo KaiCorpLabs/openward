@@ -6312,6 +6312,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String startupBeforeRenameBody(String folder) {
+    return 'This data was encrypted by OpenWard, Vaelik\'s name until 0.4, and Vaelik does not open it. Open it with OpenWard and export a copy as JSON from Settings → Security (if the vault has no password, press “Set password and recovery kit” there first). Then move everything in $folder except settings.json somewhere else, open Vaelik and restore the copy. Nothing was deleted or changed.';
+  }
+
+  @override
   String get startupNoFolderBody =>
       'Vaelik could not find or create the folder where it keeps its data. Your home folder may lack permissions. Nothing was deleted or changed.';
 
@@ -7602,7 +7607,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'First enable encryption and unlock the vault.';
 
   @override
-  String get backupExportEncrypted => 'Export .owvault';
+  String get backupExportEncrypted => 'Export .vaelik';
 
   @override
   String get backupExportJson => 'Export plaintext JSON';
@@ -7670,7 +7675,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupKitOnlyExplain =>
-      'No one can try passwords on it. Without the kit it does not open, and version 0.4.0-beta.5 and earlier do not open it.';
+      'No one can try passwords on it. Without the kit it does not open.';
 
   @override
   String get backupExportedKitOnly =>
@@ -7950,7 +7955,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsPasswordBody =>
-      'A password with accented letters opens the vault even if another system types them differently. In exchange, a vault protected here, or whose password was changed here, does not open in version 0.4.0-beta.5 or earlier.';
+      'A password with accented letters opens the vault even if another system types them differently.';
 
   @override
   String get newsKitCopyTitle => 'Backups only the kit opens';
@@ -8028,7 +8033,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsRecoveryBody =>
-      'Save your recovery kit offline, change your password, and export or restore .owvault backups. JSON export is cleartext and asks for your password and confirmation.';
+      'Save your recovery kit offline, change your password, and export or restore .vaelik backups. JSON export is cleartext and asks for your password and confirmation.';
 
   @override
   String get vaultMissingKitStatus => 'Encrypted · recovery kit pending';
@@ -8375,6 +8380,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errSystemKey => 'the system did not hand over the key it keeps';
 
   @override
+  String get errBeforeRename =>
+      'it was encrypted by OpenWard, Vaelik\'s name until 0.4: restore the copy with OpenWard, export that vault as JSON and restore the JSON here';
+
+  @override
   String get errNotABackup =>
       'the file is not a Vaelik backup, or it is damaged';
 
@@ -8459,7 +8468,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String vaultKitHelp(String fingerprint) {
-    return 'It opens the vault if you forget the password. Fingerprint of the current kit: $fingerprint; compare it with the one on your sheet (those from version 0.4.0-beta.5 and earlier do not have it).';
+    return 'It opens the vault if you forget the password. Fingerprint of the current kit: $fingerprint; compare it with the one on your sheet.';
   }
 
   @override

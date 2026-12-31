@@ -12,8 +12,8 @@ pub type Revision = [u8; 32];
 pub const MAX_PLAINTEXT: usize = 64 << 20;
 pub const MAX_PARENTS: usize = 64;
 pub const MAX_ENVELOPE: usize = MAX_PLAINTEXT + MAX_PARENTS * 34 + 512;
-const SIGNED: &[u8] = b"openward envelope v1 signature\0";
-const REVISION: &[u8] = b"openward envelope v1 revision\0";
+const SIGNED: &[u8] = b"vaelik envelope v1 signature\0";
+const REVISION: &[u8] = b"vaelik envelope v1 revision\0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Header {

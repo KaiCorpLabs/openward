@@ -73,39 +73,38 @@ is reported as damage.
 
 | Copy | Version | Opens with | If somebody gets the file |
 |---|---|---|---|
-| Password or kit (default) | `OWVA` 1 | The password or the kit the vault had | They can try passwords offline: it is as strong as the password |
-| Kit only | `OWVA` 2 | That kit alone | There is no password to try: 256 random bits |
+| Password or kit (default) | `VKVA` 1 | The password or the kit the vault had | They can try passwords offline: it is as strong as the password |
+| Kit only | `VKVA` 2 | That kit alone | There is no password to try: 256 random bits |
 
 The app says so when exporting, and recommends the second for a copy that will be
 uploaded or sent. When restoring it reads the first five bytes, before asking for
 anything, and asks only for what opens that file. A password given to a kit-only
-copy is a wrong credential. 0.4.0-beta.5 and earlier reject version 2 as unknown;
-they also reject a version 1 whose password box is version 2
-([keys-v1](keys-v1.md)), which is every vault protected or whose password was
-changed by a later version.
+copy is a wrong credential. An encrypted copy made by 0.4 or before has
+[other names](README.md#los-nombres-de-la-04) inside and does not open: the app says
+that it is one, and that a copy in JSON of the same vault can be restored.
 
-## Encrypted `.owvault`: OWVA1 and OWVA2
+## Encrypted `.vaelik`: VKVA1 and VKVA2
 
 All integers are unsigned big endian. No filename/path participates in the format,
 so a copy may be renamed or moved between operating systems.
 
 | Field | Encoding |
 |---|---|
-| magic/version | ASCII `OWVA`, byte `01` or `02` |
-| source header | u16 length, maximum 16 KiB. Version 1: OWVH bytes. Version 2: OWVI bytes, the same without the password box |
-| source recovery wrapper | u16 length, Recovery-purpose OWLU1 bytes; maximum 512 bytes |
+| magic/version | ASCII `VKVA`, byte `01` or `02` |
+| source header | u16 length, maximum 16 KiB. Version 1: VKVH bytes. Version 2: VKVI bytes, the same without the password box |
+| source recovery wrapper | u16 length, Recovery-purpose VKLU1 bytes; maximum 512 bytes |
 | nonce | 24 fresh random bytes |
 | payload | XChaCha20-Poly1305 ciphertext followed by its 16-byte tag |
 
 The 32-byte encryption key is HKDF-Expand-SHA256 from the uniform random source
-vault key as PRK, info exactly `openward vault backup v1\0` or, in version 2,
-`openward vault backup v2\0`. AAD is the entire
+vault key as PRK, info exactly `vaelik vault backup v1\0` or, in version 2,
+`vaelik vault backup v2\0`. AAD is the entire
 prefix from magic through nonce inclusive. The authenticated cleartext is the
 JSON snapshot below. There is one authenticated message for the whole copy,
 protecting item removal, reordering, metadata, header/wrapper substitutions,
 truncation and trailing bytes. A new random nonce is generated for every export.
 
-Opening by password uses OWVH's bounded Argon2id path; opening by kit uses the
+Opening by password uses VKVH's bounded Argon2id path; opening by kit uses the
 Recovery-purpose wrapper, whose purpose is checked in both versions. Both yield the same source vault key and then verify
 the whole archive tag. Export verifies the current recovery wrapper using its
 encrypted local kit cache before making a copy; older vaults missing that cache
@@ -119,13 +118,16 @@ source do not revoke old copies. Keep factors separately and protect old backups
 
 ## Plaintext JSON snapshot
 
-UTF-8, format `openward-vault`, version integer `1`. Top-level members are exactly
+UTF-8, format `vaelik-vault`, version integer `1`. Top-level members are exactly
 `format`, `version`, `private_metadata_hex`, `items`. A row has exactly `id`,
 `revision`, `body_cbor_hex`, `body`. Duplicate fields/IDs, unknown container fields,
 noncanonical UUID text, unsupported versions, oversized data, invalid hex or
 nonpositive/out-of-range local revisions are rejected. At most 100,000 rows are
 accepted, subject to the stricter 64 MiB whole-document limit. Revision integers
 must be preserved exactly (1 through i64::MAX; do not round through JS Number).
+For one version, 0.5, a copy with the `format` that 0.4 wrote is read too, and the
+magic of its private metadata with it, which is stored with today's. Nothing else
+in the two differs ([the names of 0.4](README.md#los-nombres-de-la-04)).
 
 - `body_cbor_hex`: lowercase hexadecimal of the original inner CBOR body. It is
   authoritative and preserves unknown byte strings, tags and other CBOR types.
@@ -134,7 +136,7 @@ must be preserved exactly (1 through i64::MAX; do not round through JS Number).
   body as JSON; null for opaque or unrenderable items. If present, its JSON representation must agree
   with the lossless body. Editing only the projection is rejected, not ignored.
   Consumers writing this format must encode their authoritative body consistently.
-- `private_metadata_hex`: lowercase hex of the OWPM1 binary map documented in
+- `private_metadata_hex`: lowercase hex of the VKPM1 binary map documented in
   [vault-sqlite-v2](vault-sqlite-v2.md). Managed master keys/recovery seeds/native
   factors are not part of this logical metadata export.
 
@@ -144,7 +146,8 @@ an attacker able to rewrite a plaintext file can rewrite its data consistently.
 Only import copies whose origin you trust. Neither representation is a SQLite
 file, so importing never opens an attacker-supplied database or executes its SQL.
 The public fixtures in `core/crates/vaelik-vault/tests/fixtures/vault-d7.*`
-show the exact version1 encodings and are restored by Linux/macOS/Windows CI.
+show the exact version1 encodings and are restored by Linux/macOS/Windows CI, and
+so is `vault-d7-0.4.json`, as 0.4 wrote it.
 
 ## File installation, failure and lock behavior
 
@@ -172,7 +175,7 @@ an existing file has been replaced. Retry to a new filename after inspection.
 
 ## Reproducible recovery
 
-1. In Settings → Security, create and save a `.owvault` copy. Keep its password or
+1. In Settings → Security, create and save a `.vaelik` copy. Keep its password or
    recovery kit separately. Preserve any external SSH files/certificates needed.
 2. On another computer, choose Restore a Vaelik backup on the first screen or
    in the first-run guide. It sets that vault's password and kit first. Where there

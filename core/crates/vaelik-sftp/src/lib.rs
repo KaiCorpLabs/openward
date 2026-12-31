@@ -226,7 +226,7 @@ pub(crate) fn name_aside(name: &str, suffix: &str) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    let mark = format!(".ow-{nanos:x}.{suffix}");
+    let mark = format!(".vk-{nanos:x}.{suffix}");
     if name.len() + mark.len() <= NAME_MAX {
         format!("{name}{mark}")
     } else {
@@ -307,9 +307,9 @@ mod tests {
     #[test]
     fn names_for_what_is_out_of_its_place() {
         let aside = name_aside("notes.txt", "old");
-        assert!(aside.starts_with("notes.txt.ow-") && aside.ends_with(".old"));
+        assert!(aside.starts_with("notes.txt.vk-") && aside.ends_with(".old"));
         let aside = name_aside(&"n".repeat(250), "old");
-        assert!(aside.starts_with(".ow-") && aside.ends_with(".old"));
+        assert!(aside.starts_with(".vk-") && aside.ends_with(".old"));
         assert!(differ_in_case("Año.txt", "AÑO.txt"));
         assert!(!differ_in_case("a", "a") && !differ_in_case("a", "b"));
     }

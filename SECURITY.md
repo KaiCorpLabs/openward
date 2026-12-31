@@ -55,7 +55,7 @@ Vaelik está en **beta** (0.4.0-beta.10) y **no tiene auditoría externa**. La a
 **Qué queda fuera:**
 
 - Los archivos de `~/.ssh`, que siguen con la protección que tengan, y `settings.json`, que no nombra hosts.
-- Las copias temporales de los archivos remotos que abres, las descargas y lo que exportes en claro (JSON, claves, `.txt` y `.cast`). Las copias portables `.owvault` sí van cifradas, y son tan fuertes como la contraseña: quien consiga una puede probar contraseñas sin conexión. Para lo que salga del equipo hay copias que solo abre el kit ([formato](spec/vault-backup-v1.md)).
+- Las copias temporales de los archivos remotos que abres, las descargas y lo que exportes en claro (JSON, claves, `.txt` y `.cast`). Las copias portables `.vaelik` sí van cifradas, y son tan fuertes como la contraseña: quien consiga una puede probar contraseñas sin conexión. Para lo que salga del equipo hay copias que solo abre el kit ([formato](spec/vault-backup-v1.md)).
 - Las copias en claro que ya existieran del perfil: activar el cifrado no las alcanza.
 - Las sesiones abiertas: bloquear oculta la app y olvida las claves del vault, pero las conexiones, transferencias y grabaciones en marcha continúan. También siguen en la memoria de la app, sin verse, lo ya leído para dibujarla (nombres, direcciones, usuarios, etiquetas, túneles y snippets con sus órdenes), el contenido de los terminales abiertos y lo que se estuviera editando. Lo que enseña o pide un secreto se cierra ([bloqueo](spec/vault-session-v1.md)).
 - Un equipo comprometido, u otro programa con tus permisos mientras el vault está abierto.

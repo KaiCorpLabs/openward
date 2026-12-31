@@ -4,7 +4,7 @@ use super::native::{Error, Key, Kind, Store};
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", windows))]
 use zeroize::Zeroizing;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", windows))]
-const SERVICE: &str = "dev.openward.device-only.v1";
+const SERVICE: &str = "com.hesperialabs.vaelik.device-only.v1";
 pub struct System;
 fn validate(id: &str) -> Result<(), Error> {
     let parts: Vec<_> = id.split('-').collect();

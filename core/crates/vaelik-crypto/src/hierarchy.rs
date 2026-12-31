@@ -80,14 +80,14 @@ impl AccountPublic {
         Sha256::digest(self.to_bytes()).into()
     }
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = codec::record(b"OWAP");
+        let mut out = codec::record(b"VKAP");
         out.push(self.suite.tag());
         out.extend(self.signing);
         out.extend(&self.kem);
         out
     }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        let mut r = codec::Reader::new(bytes, b"OWAP")?;
+        let mut r = codec::Reader::new(bytes, b"VKAP")?;
         let suite = KemSuite::parse(r.u8()?)?;
         let signing = r.fixed()?;
         let kem = r.take(suite.public_len())?.to_vec();
@@ -243,7 +243,7 @@ pub struct DeviceCertificate {
 }
 impl DeviceCertificate {
     fn prefix(&self) -> Vec<u8> {
-        let mut out = codec::record(b"OWDC");
+        let mut out = codec::record(b"VKDC");
         out.extend(self.account);
         out.extend(self.device);
         out.push(self.kind);
@@ -251,11 +251,7 @@ impl DeviceCertificate {
         out
     }
     fn message(&self) -> Vec<u8> {
-        [
-            b"openward device certificate v1\0".as_slice(),
-            &self.prefix(),
-        ]
-        .concat()
+        [b"vaelik device certificate v1\0".as_slice(), &self.prefix()].concat()
     }
     pub fn verify(&self, account: &AccountPublic, device: Id) -> Result<VerifyingKey, Error> {
         if self.account != account.id() || self.device != device || self.kind != 1 {
@@ -273,7 +269,7 @@ impl DeviceCertificate {
         out
     }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        let mut r = codec::Reader::new(bytes, b"OWDC")?;
+        let mut r = codec::Reader::new(bytes, b"VKDC")?;
         let c = Self {
             account: r.fixed()?,
             device: r.fixed()?,
@@ -300,7 +296,7 @@ pub struct WrappedVaultKey {
 }
 impl WrappedVaultKey {
     fn prefix(&self) -> Vec<u8> {
-        let mut out = codec::record(b"OWVK");
+        let mut out = codec::record(b"VKVK");
         out.push(self.suite.tag());
         out.extend(self.vault);
         out.extend(self.generation.to_be_bytes());
@@ -308,7 +304,7 @@ impl WrappedVaultKey {
         out
     }
     fn context(&self) -> Vec<u8> {
-        [b"openward vault generation v1\0".as_slice(), &self.prefix()].concat()
+        [b"vaelik vault generation v1\0".as_slice(), &self.prefix()].concat()
     }
     fn message(&self) -> Vec<u8> {
         [self.context(), self.enc.clone(), self.ct.clone()].concat()
@@ -335,7 +331,7 @@ impl WrappedVaultKey {
         out
     }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        let mut r = codec::Reader::new(bytes, b"OWVK")?;
+        let mut r = codec::Reader::new(bytes, b"VKVK")?;
         let suite = KemSuite::parse(r.u8()?)?;
         let vault = r.fixed()?;
         let generation = r.u32()?;
@@ -413,13 +409,13 @@ impl VaultIdentity {
         Ok(id)
     }
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.record(b"OWVI")
+        self.record(b"VKVI")
     }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() > 16 * 1024 {
             return Err(Error::Limit);
         }
-        let mut r = codec::Reader::new(bytes, b"OWVI")?;
+        let mut r = codec::Reader::new(bytes, b"VKVI")?;
         let id = Self::read(&mut r)?;
         r.finish()?;
         Ok(id)
@@ -472,7 +468,7 @@ pub struct VaultHeader {
 impl VaultHeader {
     /// Everything but the box itself: the box is bound to it.
     fn context(identity: &VaultIdentity) -> Vec<u8> {
-        identity.record(b"OWVH")
+        identity.record(b"VKVH")
     }
     pub fn create(
         vault: Id,
@@ -549,7 +545,7 @@ impl VaultHeader {
         if bytes.len() > 16 * 1024 {
             return Err(Error::Limit);
         }
-        let mut r = codec::Reader::new(bytes, b"OWVH")?;
+        let mut r = codec::Reader::new(bytes, b"VKVH")?;
         let identity = VaultIdentity::read(&mut r)?;
         let local = PasswordBox::from_bytes(r.blob(8192)?)?;
         r.finish()?;

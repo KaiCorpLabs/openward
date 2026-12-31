@@ -1,4 +1,4 @@
-//! Portable `OWVA`: authenticated whole-archive encryption, independent of
+//! Portable `VKVA`: authenticated whole-archive encryption, independent of
 //! paths. Version 1 carries the password box, and so is as strong as the
 //! password; version 2 leaves it out and only the kit opens it.
 use crate::{
@@ -24,7 +24,7 @@ pub enum Opens {
 impl Opens {
     /// As the file says it, before anything in it is verified.
     pub fn of(bytes: &[u8]) -> Result<Self, Error> {
-        match codec::Reader::versioned(bytes, b"OWVA", Self::KitOnly as u8)?.1 {
+        match codec::Reader::versioned(bytes, b"VKVA", Self::KitOnly as u8)?.1 {
             1 => Ok(Self::PasswordOrKit),
             _ => Ok(Self::KitOnly),
         }
@@ -37,8 +37,8 @@ fn key(vault: &VaultKey, opens: Opens) -> Result<Zeroizing<[u8; 32]>, Error> {
         .map_err(|_| Error::Authentication)?
         .expand(
             match opens {
-                Opens::PasswordOrKit => b"openward vault backup v1\0",
-                Opens::KitOnly => b"openward vault backup v2\0",
+                Opens::PasswordOrKit => b"vaelik vault backup v1\0",
+                Opens::KitOnly => b"vaelik vault backup v2\0",
             },
             out.as_mut(),
         )
@@ -59,7 +59,7 @@ pub fn seal(
     if UnlockBox::from_bytes(recovery)?.purpose() != Purpose::Recovery {
         return Err(Error::Context);
     }
-    let mut out = codec::record_v(b"OWVA", opens as u8);
+    let mut out = codec::record_v(b"VKVA", opens as u8);
     match opens {
         Opens::PasswordOrKit => codec::blob(&mut out, &header.to_bytes()),
         Opens::KitOnly => codec::blob(&mut out, &header.identity().to_bytes()),
@@ -86,7 +86,7 @@ pub fn open(bytes: &[u8], credential: &[u8], use_kit: bool) -> Result<Zeroizing<
         return Err(Error::Limit);
     }
     let opens = Opens::of(bytes)?;
-    let (mut r, _) = codec::Reader::versioned(bytes, b"OWVA", opens as u8)?;
+    let (mut r, _) = codec::Reader::versioned(bytes, b"VKVA", opens as u8)?;
     let h = r.blob(16 * 1024)?;
     let recovery = r.blob(512)?;
     let nonce: [u8; 24] = r.fixed()?;

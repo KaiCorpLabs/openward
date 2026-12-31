@@ -27,7 +27,7 @@ const IDENTITY: u8 = 2;
 fn context(header: &VaultHeader, purpose: Purpose, version: u8) -> [u8; 32] {
     if purpose == Purpose::Native && version == WHOLE_HEADER {
         let mut h = Sha256::new();
-        h.update(b"openward alternate local unlock v1\0");
+        h.update(b"vaelik alternate local unlock v1\0");
         h.update([purpose as u8]);
         h.update(header.to_bytes());
         h.finalize().into()
@@ -38,8 +38,8 @@ fn context(header: &VaultHeader, purpose: Purpose, version: u8) -> [u8; 32] {
 fn identity_context(id: &VaultIdentity, purpose: Purpose, version: u8) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(match version {
-        IDENTITY => b"openward alternate local unlock v2\0",
-        _ => b"openward alternate local unlock v1\0",
+        IDENTITY => b"vaelik alternate local unlock v2\0",
+        _ => b"vaelik alternate local unlock v1\0",
     });
     h.update([purpose as u8]);
     h.update(id.vault_id());
@@ -60,7 +60,7 @@ pub struct UnlockBox {
 }
 impl UnlockBox {
     fn prefix(&self) -> Vec<u8> {
-        let mut b = codec::record_v(b"OWLU", self.version);
+        let mut b = codec::record_v(b"VKLU", self.version);
         b.push(self.purpose as u8);
         b.extend(self.context);
         b.extend(self.nonce);
@@ -150,7 +150,7 @@ impl UnlockBox {
         if bytes.len() != 174 {
             return Err(Error::Encoding);
         }
-        let (mut r, version) = codec::Reader::versioned(bytes, b"OWLU", IDENTITY)?;
+        let (mut r, version) = codec::Reader::versioned(bytes, b"VKLU", IDENTITY)?;
         let purpose = match (r.u8()?, version) {
             (1, _) => Purpose::Native,
             (2, 1) => Purpose::Recovery,
@@ -177,7 +177,7 @@ impl UnlockBox {
     }
 }
 
-/// "OWRK1", sixteen groups of four and the checksum's eight.
+/// "VKRK1", sixteen groups of four and the checksum's eight.
 const TEXT_LEN: usize = 5 + 16 * 5 + 9;
 /// 256 random bits, independently rotatable from the account and password.
 /// Text is deliberately disclosed only for recovery-kit presentation.
@@ -196,7 +196,7 @@ impl RecoveryKit {
     }
     fn checksum(&self) -> [u8; 4] {
         let mut h = Sha256::new();
-        h.update(b"openward recovery kit checksum v1\0");
+        h.update(b"vaelik recovery kit checksum v1\0");
         h.update(self.0.as_ref());
         h.finalize()[..4].try_into().unwrap()
     }
@@ -204,7 +204,7 @@ impl RecoveryKit {
     /// nothing about the secret, which is 256 random bits.
     pub fn fingerprint(&self) -> String {
         let mut h = Sha256::new();
-        h.update(b"openward recovery kit fingerprint v1\0");
+        h.update(b"vaelik recovery kit fingerprint v1\0");
         h.update(self.0.as_ref());
         let [a, b, c, d] = h.finalize()[..4].try_into().unwrap();
         format!("{a:02X}{b:02X}-{c:02X}{d:02X}")
@@ -213,7 +213,7 @@ impl RecoveryKit {
         use std::fmt::Write;
         // As long as it gets: growing would leave part of a kit behind.
         let mut text = Zeroizing::new(String::with_capacity(TEXT_LEN));
-        text.push_str("OWRK1");
+        text.push_str("VKRK1");
         for group in self.0.as_chunks::<2>().0 {
             write!(&mut *text, "-{:02X}{:02X}", group[0], group[1]).unwrap();
         }
@@ -234,7 +234,7 @@ impl RecoveryKit {
             compact.push(c.to_ascii_uppercase());
         }
         let parts: Vec<_> = compact.split('-').collect();
-        if parts.len() != 18 || parts[0] != "OWRK1" || parts[17].len() != 8 {
+        if parts.len() != 18 || parts[0] != "VKRK1" || parts[17].len() != 8 {
             return Err(Error::Credential);
         }
         // `from_str_radix` also takes a sign: one kit, one text.

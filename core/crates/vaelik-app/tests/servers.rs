@@ -1556,7 +1556,7 @@ fn a_persistent_session_without_tmux_is_an_ordinary_shell() {
             .expect("no outcome")
         {
             Event::Persistent { session, state: s } => {
-                assert!(session.starts_with("ow-"), "{session}");
+                assert!(session.starts_with("vk-"), "{session}");
                 state = Some(s);
             }
             Event::Connected(_) => break,
@@ -1746,8 +1746,8 @@ fn a_saved_session_is_resumed_only_while_it_exists() {
 fn a_saved_session_with_another_name_is_refused() {
     let f = Fixture::new(PathBuf::new());
     let host = demo_host(&f, "keeps", 1, Some(true));
-    let good = format!("ow-{}", "0123456789abcdef".repeat(2));
-    for bad in ["", "main", "ow-1", format!("{good}'; reboot; '").as_str()] {
+    let good = format!("vk-{}", "0123456789abcdef".repeat(2));
+    for bad in ["", "main", "vk-1", format!("{good}'; reboot; '").as_str()] {
         assert!(
             matches!(
                 f.resume(host, bad),
@@ -1833,11 +1833,11 @@ fn a_persistent_session_comes_back_as_it_was() {
             .unwrap();
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
-    assert_eq!(sessions().matches("ow-").count(), 1, "{}", sessions());
+    assert_eq!(sessions().matches("vk-").count(), 1, "{}", sessions());
     // Closing the terminal ends it on the server.
     term.close();
     let deadline = Instant::now() + Duration::from_secs(10);
-    while sessions().contains("ow-") {
+    while sessions().contains("vk-") {
         assert!(Instant::now() < deadline, "still there: {}", sessions());
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -2760,7 +2760,7 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     );
     let (sftp, events) = f.sftp(host, |_| Answer::Cancel);
     outcome(&events).0.unwrap();
-    let dir = format!("/home/demo/ow-app-sftp-{}", std::process::id());
+    let dir = format!("/home/demo/vk-app-sftp-{}", std::process::id());
     block_on(sftp.site().remove(vec![dir.clone()])).unwrap();
     block_on(sftp.site().mkdir(dir.clone())).unwrap();
 
@@ -2843,7 +2843,7 @@ impl BigCopy {
         let pid = bastion_pid(&term);
         let (sftp, files) = f.sftp(host, |_| Answer::Cancel);
         outcome(&files).0.unwrap();
-        let dir = format!("/home/demo/ow-app-{name}-{}", std::process::id());
+        let dir = format!("/home/demo/vk-app-{name}-{}", std::process::id());
         block_on(sftp.site().remove(vec![dir.clone()])).unwrap();
         block_on(sftp.site().mkdir(dir.clone())).unwrap();
         let local = tempfile::tempdir().unwrap();

@@ -147,7 +147,7 @@ fn metadata_entries<'a>(
     mut bytes: &'a [u8],
     mut visit: impl FnMut(&'a str, &'a [u8]),
 ) -> Result<()> {
-    if bytes.len() > MAX_PLAINTEXT || take(&mut bytes, 5)? != b"OWPM\x01" {
+    if bytes.len() > MAX_PLAINTEXT || take(&mut bytes, 5)? != METADATA {
         return Err(Error::Invalid("invalid private metadata"));
     }
     let count = size(&mut bytes)?;
@@ -175,6 +175,8 @@ fn metadata_entries<'a>(
     }
     Ok(())
 }
+/// What the private metadata starts with.
+pub(crate) const METADATA: &[u8; 5] = b"VKPM\x01";
 pub(crate) fn validate_metadata(bytes: &[u8]) -> Result<()> {
     metadata_entries(bytes, |_, _| {})
 }
@@ -197,7 +199,7 @@ pub(crate) fn metadata_value(bytes: &[u8], name: &str) -> Result<Option<Zeroizin
     Ok(out)
 }
 fn private_metadata(source: Option<&Connection>) -> Result<Zeroizing<Vec<u8>>> {
-    let mut out = Zeroizing::new(b"OWPM\x01\0\0\0\0".to_vec());
+    let mut out = Zeroizing::new([METADATA.as_slice(), &[0; 4]].concat());
     let mut count = 0u32;
     if let Some(source) = source {
         let mut stmt = source.prepare(

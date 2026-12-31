@@ -702,7 +702,7 @@ enum PersistenceKind {
 }
 
 class PersistentView {
-  /// The tmux session's name (`ow-…`).
+  /// The tmux session's name (`vk-…`).
   final String session;
   final PersistenceKind state;
 

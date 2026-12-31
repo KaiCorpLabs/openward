@@ -16,7 +16,11 @@ use vaelik_crypto::{
 use zeroize::Zeroizing;
 
 /// How a plaintext copy names itself.
-pub const JSON_FORMAT: &str = "openward-vault";
+pub const JSON_FORMAT: &str = "vaelik-vault";
+/// How 0.4 named it, and the header of the private metadata inside. Read
+/// for one version, 0.5: what 0.4 encrypted comes over in a copy like this.
+const JSON_FORMAT_0_4: &str = "openward-vault";
+const METADATA_0_4: &[u8; 5] = b"OWPM\x01";
 const MAX_ITEMS: usize = 100_000;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,13 +109,17 @@ impl Snapshot {
         }
         let d: Document =
             serde_json::from_slice(bytes).map_err(|_| Error::Invalid("invalid backup JSON"))?;
-        if d.format != JSON_FORMAT || d.version != 1 {
+        let renamed = d.format == JSON_FORMAT_0_4;
+        if !(renamed || d.format == JSON_FORMAT) || d.version != 1 {
             return Err(Error::Invalid("unsupported backup format or version"));
         }
         if d.items.len() > MAX_ITEMS {
             return Err(vaelik_crypto::Error::Limit.into());
         }
-        let metadata = unhex(&d.private_metadata_hex)?;
+        let mut metadata = unhex(&d.private_metadata_hex)?;
+        if renamed && metadata.starts_with(METADATA_0_4) {
+            metadata[..5].copy_from_slice(crate::migration::METADATA);
+        }
         crate::migration::validate_metadata(&metadata)?;
         let mut ids = HashSet::new();
         let mut rows = Vec::with_capacity(d.items.len());
@@ -517,7 +525,7 @@ mod tests {
 
         // As 0.4.0-beta.5 left it: encrypted with the choice inside.
         let with = |name: &str| {
-            let mut metadata = Zeroizing::new(b"OWPM\x01\0\0\0\x01".to_vec());
+            let mut metadata = Zeroizing::new(b"VKPM\x01\0\0\0\x01".to_vec());
             metadata.extend((name.len() as u32).to_be_bytes());
             metadata.extend(name.as_bytes());
             metadata.extend([0, 0, 0, 1, 1]);
@@ -533,6 +541,53 @@ mod tests {
         with("plaintext_opt_in_v1").empty_for_restore().unwrap();
         // Anything else is somebody's.
         assert!(with("device_defaults").empty_for_restore().is_err());
+    }
+    /// What 0.4 encrypted comes over in a copy in JSON, and in the vault it
+    /// is as if it had always been here.
+    #[test]
+    fn a_copy_in_json_of_0_4_is_read_with_its_old_names() {
+        let entry = |header: &[u8]| {
+            let name = b"device_defaults";
+            let mut bytes = header.to_vec();
+            bytes.extend([0, 0, 0, 1, 0, 0, 0, name.len() as u8]);
+            bytes.extend(name);
+            bytes.extend([0, 0, 0, 2, 7, 8]);
+            bytes
+        };
+        let copy = |format: &str, header: &[u8]| {
+            serde_json::to_vec(&Document {
+                format: format.into(),
+                version: 1,
+                private_metadata_hex: hex(&entry(header)),
+                items: vec![],
+            })
+            .unwrap()
+        };
+        let old = copy(JSON_FORMAT_0_4, METADATA_0_4);
+        assert!(old.starts_with(br#"{"format":"openward-vault","version":1,"#));
+        let snapshot = Snapshot::parse(&old).unwrap();
+        assert_eq!(*snapshot.metadata, entry(b"VKPM\x01"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let (mut v, _) = fixture(&dir.path().join("vault.db"));
+        let import = v.prepare_restore(snapshot).unwrap();
+        v.apply_restore(import).unwrap();
+        let value = v.store.metadata("device_defaults").unwrap().unwrap();
+        assert_eq!(*value, [7, 8]);
+        let again = v.snapshot_json().unwrap().data;
+        assert!(!again.windows(8).any(|w| w == b"openward"));
+        Snapshot::parse(&again).unwrap();
+
+        // The old header does not come with the name of today, nor one that
+        // was never ours with the old one.
+        for bad in [
+            copy(JSON_FORMAT, METADATA_0_4),
+            copy(JSON_FORMAT_0_4, b"OWPM\x02"),
+            copy(JSON_FORMAT_0_4, b"XXPM\x01"),
+            copy("other-vault", METADATA_0_4),
+        ] {
+            assert!(Snapshot::parse(&bad).is_err());
+        }
     }
     /// DT-124: the rules an item has to meet today are for what is written
     /// today. A copy brings back what there was; what would leave the vault
@@ -707,7 +762,7 @@ mod tests {
     }
     #[test]
     fn archive_prefix_payload_and_truncation_authentication_and_opaque_cbor_are_preserved() {
-        let archive = include_bytes!("../tests/fixtures/vault-d7.owvault");
+        let archive = include_bytes!("../tests/fixtures/vault-d7.vaelik");
         let kit = RecoveryKit::from_secret(Zeroizing::new([42; 32]));
         for i in (0..archive.len()).step_by(137) {
             let mut altered = archive.to_vec();
@@ -730,7 +785,7 @@ mod tests {
         let doc = Document {
             format: JSON_FORMAT.into(),
             version: 1,
-            private_metadata_hex: hex(b"OWPM\x01\0\0\0\0"),
+            private_metadata_hex: hex(b"VKPM\x01\0\0\0\0"),
             items: vec![Row {
                 id: ItemId::new().to_string(),
                 revision: 1,

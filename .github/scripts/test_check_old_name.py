@@ -4,8 +4,8 @@ import unittest
 import check_old_name as c
 
 
-def found(files, exempt=(), formats=(), places=()):
-    return c.check(files, exempt=exempt, formats=formats, places=places)
+def found(files, exempt=(), places=()):
+    return c.check(files, exempt=exempt, places=places)
 
 
 class OldName(unittest.TestCase):
@@ -18,25 +18,16 @@ class OldName(unittest.TestCase):
         self.assertEqual(found([("docs/notas/v0.4.md", "OpenWard")]), [])
         self.assertEqual(len(found([("docs/README.md", "OpenWard")])), 1)
 
-    def test_a_format_is_allowed_and_the_rest_of_its_line_is_not(self):
-        label = (re.compile(r"openward vault backup v[12]\b"),)
-        self.assertEqual(found([("a.rs", 'b"openward vault backup v2\\0"')], formats=label), [])
-        both = 'b"openward vault backup v2\\0" // openward'
-        self.assertEqual(len(found([("a.rs", both)], formats=label)), 1)
-        self.assertEqual(len(found([("a.rs", 'b"openward vault backup v3\\0"')], formats=label)), 2)
+    def test_the_rest_of_the_line_of_a_place_is_not_allowed(self):
+        place = (("a.rs", re.compile(r"\"openward-vault\"")),)
+        good = 'const JSON_FORMAT_0_4: &str = "openward-vault";'
+        self.assertEqual(found([("a.rs", good)], places=place), [])
+        self.assertEqual(len(found([("a.rs", good + " // openward")], places=place)), 1)
+        self.assertEqual(len(found([("a.rs", good + "\nopenward-vault")], places=place)), 1)
 
-    def test_the_format_of_a_copy_is_not_the_crate(self):
-        label = tuple(p for p in c.FORMATS if "openward-vault" in p.pattern)
-        good = '{"format": "openward-vault"}\nb"{\\"format\\":\\"openward-vault\\""\nformat `openward-vault`, version'
-        self.assertEqual(found([("a.rs", good)], formats=label), [])
-        for crate in (
-            "crates/openward-vault/src",
-            "cargo test -p openward-vault",
-            "openward-vault.workspace = true",
-            'name = "openward-vault"',
-            "an example of `openward-vault`",
-        ):
-            self.assertEqual(len(found([("a.rs", good + "\n" + crate)], formats=label)), 1, crate)
+    def test_a_label_of_0_4_does_not_come_back(self):
+        for label in ('b"openward vault backup v2\\0"', "dev.openward.local-unlock.v1"):
+            self.assertEqual(len(c.check([("core/crates/vaelik-crypto/src/backup.rs", label)], exempt=(), places=())), 1)
 
     def test_a_place_is_only_that_place(self):
         place = (("a.rs", re.compile(r"openward-test\b")),)
@@ -47,7 +38,7 @@ class OldName(unittest.TestCase):
     def test_what_is_no_longer_needed_is_said(self):
         self.assertEqual(len(found([("make.sh", "vaelik")], exempt=("make.sh",))), 1)
         self.assertEqual(len(found([], exempt=("gone.sh",))), 1)
-        self.assertEqual(len(found([], formats=(re.compile("x"),))), 1)
+        self.assertEqual(len(found([], places=(("a.rs", re.compile("x")),))), 1)
 
 
 if __name__ == "__main__":

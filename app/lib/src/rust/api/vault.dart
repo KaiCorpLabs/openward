@@ -993,6 +993,9 @@ enum VaultErrorKind {
   /// Written by a newer version of Vaelik.
   newerFormat,
 
+  /// 0.4 or before encrypted it, and only a copy in JSON comes over.
+  beforeRename,
+
   /// Another Vaelik has it open.
   openElsewhere,
 

@@ -201,7 +201,7 @@ pub fn generate(
         public_key: public.to_openssh().map_err(|_| key_error(Error::Invalid))?,
     };
     let result = (|| {
-        let challenge = format!("dev.openward.ssh.secure-enclave.v1/enrol/{id}");
+        let challenge = format!("com.hesperialabs.vaelik.ssh.secure-enclave.v1/enrol/{id}");
         sign(backend, &d, &gate, epoch, challenge.as_bytes()).map_err(key_error)?;
         let permission = gate.read().map_err(|_| key_error(Error::Locked))?;
         if permission.epoch() != epoch {

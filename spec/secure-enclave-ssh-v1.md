@@ -10,7 +10,7 @@ software fallback and exposes no private-key export API.
 - P-256 only (`ecdsa-sha2-nistp256`), generated using Security.framework
   `SecKeyCreateRandomKey` / `Token::SecureEnclave`. No private key is imported.
 - Permanent, non-synchronizing Data Protection Keychain item, labelled
-  `dev.openward.ssh.secure-enclave.v1/<random canonical UUID>`.
+  `com.hesperialabs.vaelik.ssh.secure-enclave.v1/<random canonical UUID>`.
 - `AccessibleWhenUnlockedThisDeviceOnly`, `privateKeyUsage` and
   `biometryCurrentSet`. The OS authorizes the protected operation; a UI boolean
   cannot authorize a signature. Changing the enrolled biometric set may make
@@ -70,14 +70,16 @@ An already authorized network connection remains subject to the normal vault
 UI-lock policy. Deleting a native key cannot revoke an established connection
 or remove `authorized_keys` entries from servers.
 
-`.owvault` and JSON exports include **only the public reference**, never the
+`.vaelik` and JSON exports include **only the public reference**, never the
 Secure Enclave private key. Restoring on a different machine does not make it
 usable there. A vault recovery kit cannot recover a lost/deleted hardware key.
 Keep another server-login method and install a new public key after device loss.
 Deleting a reference on another system cannot delete the original Mac's key;
 deleting it on its original Mac removes the hardware key first. If locking
 interrupts deletion, retry after unlocking to remove the remaining reference.
-Old backup references do not resurrect a deleted hardware key.
+Old backup references do not resurrect a deleted hardware key. A key that 0.4
+created has [another label](README.md#los-nombres-de-la-04): its reference behaves
+here as one from another machine, even on the same Mac.
 
 ## Automated and physical validation
 

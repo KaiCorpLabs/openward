@@ -6329,6 +6329,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String startupBeforeRenameBody(String folder) {
+    return 'Estos datos los cifró OpenWard, el nombre de Vaelik hasta la 0.4, y Vaelik no los abre. Ábrelos con OpenWard y exporta una copia en JSON desde Ajustes → Seguridad (si el vault no tiene contraseña, pulsa antes allí «Crear contraseña y kit»). Después mueve a otro sitio todo lo que hay en $folder, menos settings.json, abre Vaelik y restaura la copia. No se ha borrado ni cambiado nada.';
+  }
+
+  @override
   String get startupNoFolderBody =>
       'Vaelik no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.';
 
@@ -7630,7 +7635,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Primero activa el cifrado y desbloquea el vault.';
 
   @override
-  String get backupExportEncrypted => 'Exportar .owvault';
+  String get backupExportEncrypted => 'Exportar .vaelik';
 
   @override
   String get backupExportJson => 'Exportar JSON en claro';
@@ -7698,7 +7703,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get backupKitOnlyExplain =>
-      'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y la versión 0.4.0-beta.5 y las anteriores no la abren.';
+      'Nadie podrá probar contraseñas con ella. Sin el kit no se abre.';
 
   @override
   String get backupExportedKitOnly =>
@@ -7977,7 +7982,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get newsPasswordBody =>
-      'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con la versión 0.4.0-beta.5 ni con las anteriores.';
+      'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma.';
 
   @override
   String get newsKitCopyTitle => 'Copias que solo abre el kit';
@@ -8054,7 +8059,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get newsRecoveryBody =>
-      'Guarda el kit fuera del equipo, cambia la contraseña y exporta o restaura copias .owvault. La exportación JSON está en claro y requiere contraseña y confirmación.';
+      'Guarda el kit fuera del equipo, cambia la contraseña y exporta o restaura copias .vaelik. La exportación JSON está en claro y requiere contraseña y confirmación.';
 
   @override
   String get vaultMissingKitStatus => 'Cifrado · kit de recuperación pendiente';
@@ -8399,6 +8404,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get errSystemKey => 'el sistema no ha entregado la clave que guarda';
 
   @override
+  String get errBeforeRename =>
+      'lo cifró OpenWard, el nombre de Vaelik hasta la 0.4: restaura la copia con OpenWard, exporta ese vault en JSON y restaura aquí el JSON';
+
+  @override
   String get errNotABackup =>
       'el archivo no es una copia de Vaelik, o está dañado';
 
@@ -8483,7 +8492,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String vaultKitHelp(String fingerprint) {
-    return 'Abre el vault si olvidas la contraseña. Huella del kit en uso: $fingerprint; compárala con la de tu hoja (las de la versión 0.4.0-beta.5 y anteriores no la llevan).';
+    return 'Abre el vault si olvidas la contraseña. Huella del kit en uso: $fingerprint; compárala con la de tu hoja.';
   }
 
   @override

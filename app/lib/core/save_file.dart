@@ -54,7 +54,7 @@ class SaveTarget {
   }
 }
 
-/// `vaelik-2026-12-23-1745.owvault`: a name the folder does not have yet,
+/// `vaelik-2026-12-23-1745.vaelik`: a name the folder does not have yet,
 /// and that says which copy is the last one.
 String datedName(String base, String extension, {DateTime? now}) {
   final t = now ?? DateTime.now();

@@ -108,7 +108,7 @@ async fn server(fx: &Path, port: u16, name: &str) -> Server {
     let remote = Remote::open(ssh.sftp().await.unwrap()).await.unwrap();
     let dir = join(
         remote.home(),
-        &format!("ow-sftp-{name}-{}-{port}", std::process::id()),
+        &format!("vk-sftp-{name}-{}-{port}", std::process::id()),
     );
     remote.remove(&dir).await.unwrap();
     remote.mkdir(&dir).await.unwrap();
@@ -3448,7 +3448,7 @@ async fn new_folders_keep_the_group_of_a_setgid_parent() {
         s.sh("mkdir shared && chmod 2775 shared").await;
         let mut parents = vec![join(&s.dir, "shared")];
         // `demo` is in its group, which is not the one of what it makes.
-        let team = format!("/srv/team/ow-sftp-{}-{port}", std::process::id());
+        let team = format!("/srv/team/vk-sftp-{}-{port}", std::process::id());
         let mine = s.remote.owner_ids(&s.dir).await.unwrap();
         if s.remote.lstat("/srv/team").await.unwrap().is_some() {
             s.remote.mkdir(&team).await.unwrap();

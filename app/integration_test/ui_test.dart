@@ -3386,7 +3386,7 @@ Host db
     await onFiles(Side.local);
 
     // The other one to a new folder.
-    final folder = 'ow-keys-$pid';
+    final folder = 'vk-keys-$pid';
     await press(LogicalKeyboardKey.tab);
     await onFiles(Side.remote);
     await press(LogicalKeyboardKey.keyN, [cmd, shift]);
@@ -3536,7 +3536,7 @@ Host db
       List<String> names(FilePane p) => [for (final e in p.entries) e.name];
 
       // A folder of its own on the server, opened with a double click.
-      final folder = 'ow-ui-$pid';
+      final folder = 'vk-ui-$pid';
       await tester.tap(find.byKey(const ValueKey('remote.newFolder')));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.enterText(find.byKey(const ValueKey('name.field')), folder);

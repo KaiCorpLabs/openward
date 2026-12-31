@@ -317,7 +317,7 @@ impl App {
         hash.update(self.data_dir.as_os_str().as_encoded_bytes());
         hash.update(self.vault().id().as_bytes());
         let prefix = u128::from_be_bytes(hash.finalize()[..16].try_into()?);
-        let sockets = PathBuf::from(format!("/tmp/ow-{prefix:032x}"));
+        let sockets = PathBuf::from(format!("/tmp/vk-{prefix:032x}"));
         Ok(LocalServer {
             executable,
             sockets,

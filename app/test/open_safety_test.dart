@@ -35,7 +35,7 @@ String? _dart() {
 
 void main() {
   late Directory tmp;
-  setUp(() => tmp = Directory.systemTemp.createTempSync('ow-open-test-'));
+  setUp(() => tmp = Directory.systemTemp.createTempSync('vk-open-test-'));
   tearDown(() => tmp.deleteSync(recursive: true));
 
   /// What each system runs instead of opening: asked about first (AM-2).
