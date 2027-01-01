@@ -388,26 +388,26 @@ fn store_as_file(
             Some(next)
         };
     use crate::vault::proto::Data;
+    let renamed = |data: &Data| -> Option<Data> {
+        Some(match data {
+            Data::Host(h) => Data::Host(crate::vault::proto::Host {
+                settings: rewrite(&h.settings)?,
+                ..h.clone()
+            }),
+            Data::Group(g) => Data::Group(crate::vault::proto::Group {
+                settings: rewrite(&g.settings)?,
+                ..g.clone()
+            }),
+            Data::Identity(i) => Data::Identity(crate::vault::proto::Identity {
+                settings: rewrite(&i.settings)?,
+                ..i.clone()
+            }),
+            _ => return None,
+        })
+    };
     let changes = vault
         .items()
-        .filter_map(|item| {
-            let data = match &item.body.data {
-                Data::Host(h) => Data::Host(crate::vault::proto::Host {
-                    settings: rewrite(&h.settings)?,
-                    ..h.clone()
-                }),
-                Data::Group(g) => Data::Group(crate::vault::proto::Group {
-                    settings: rewrite(&g.settings)?,
-                    ..g.clone()
-                }),
-                Data::Identity(i) => Data::Identity(crate::vault::proto::Identity {
-                    settings: rewrite(&i.settings)?,
-                    ..i.clone()
-                }),
-                _ => return None,
-            };
-            Some((item.id, item.rev, data))
-        })
+        .filter_map(|item| Some((item.id, item.rev, renamed(&item.body.data)?)))
         .collect();
     let data = Data::Secret(crate::vault::proto::StoredSecret {
         kind: SecretKind::PrivateKey,
@@ -419,6 +419,8 @@ fn store_as_file(
     vault
         .create_and_update(vec![(id, data)], changes)
         .map_err(|_| KeyError::Io("could not store key and update references".into()))?;
+    // A host deleted just now may still come back, when the file is gone.
+    vault.edit_deleted(renamed);
     let id = id.to_string();
     let saved = vault
         .secret(&id)
@@ -627,6 +629,40 @@ mod tests {
             key.public_key()
         );
         assert!(list(&open_vault(&s)).iter().any(|k| k.path == saved.path));
+    }
+
+    #[test]
+    fn a_deleted_host_comes_back_with_the_key_that_was_moved_meanwhile() {
+        let d = tempfile::tempdir().unwrap();
+        let s = encrypted(&d.path().join("vault.db"));
+        let key = ssh_key::PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+        let source = d.path().join("id_fixture");
+        let text = key.to_openssh(LineEnding::LF).unwrap();
+        fs::write(&source, text.as_bytes()).unwrap();
+        let other = "~/.ssh/other".to_owned();
+        let host = open_vault(&s)
+            .create(Data::Host(Host {
+                label: "fixture".into(),
+                address: "fixture.example".into(),
+                settings: Settings {
+                    identity_files: Some(vec![source.display().to_string(), other.clone()]),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }))
+            .unwrap();
+        open_vault(&s).delete(host).unwrap();
+        let path = source.to_str().unwrap();
+        let saved = store_file(&s, &local(d.path()), path, true, None).unwrap();
+        assert!(!source.exists());
+
+        let mut vault = open_vault(&s);
+        assert!(vault.host(host).is_err());
+        vault.undo_delete(host).unwrap();
+        assert_eq!(
+            vault.host(host).unwrap().settings.identity_files,
+            Some(vec![saved.path, other])
+        );
     }
 
     /// DT-113: the UI reads the vault on its own thread, so it stops while a

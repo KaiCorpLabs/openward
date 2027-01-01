@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -26,7 +27,10 @@ import '../terminal/controller.dart' show TerminalController;
 import '../terminal/keys.dart';
 import '../tunnels/tunnels.dart';
 import '../tunnels/tunnels_page.dart' show forwardText;
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/list_focus.dart';
+import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
@@ -77,8 +81,20 @@ class _StartPageState extends ConsumerState<StartPage> {
   final _focus = FocusNode(debugLabel: 'quick connection');
   String? _error;
 
+  /// The card (`favorite:<id>`) or the recent row (its place) chosen.
+  String? _selected;
+
+  void _select(String what) => setState(() => _selected = what);
+
+  /// Of both, by the same names: the second click connects.
+  final _clicks = DoubleClicks();
+
+  /// A suggestion ran since this was last put back.
+  bool _ran = false;
+
   @override
   void dispose() {
+    _clicks.dispose();
     _address.dispose();
     _focus.dispose();
     super.dispose();
@@ -88,7 +104,14 @@ class _StartPageState extends ConsumerState<StartPage> {
   void _connectTyped() {
     final target = QuickTarget.parse(_address.text);
     if (target == null) {
-      setState(() => _error = context.l10n.quickConnectInvalid);
+      final l = context.l10n;
+      setState(
+        () => _error = switch (QuickTarget.problemOf(_address.text)) {
+          TargetProblem.password => l.addressWithPassword,
+          TargetProblem.port => l.portRange,
+          _ => l.quickConnectInvalid,
+        },
+      );
       return;
     }
     ref.read(tabsProvider.notifier).openAddress(target);
@@ -96,19 +119,18 @@ class _StartPageState extends ConsumerState<StartPage> {
 
   Future<void> _save(QuickTarget t) async {
     final library = ref.read(libraryProvider.notifier);
-    final saved = await showHostEditor(
-      context,
-      ref,
-      draft: HostSpec(
-        label: t.address,
-        address: t.address,
-        settings: SettingsSpec(user: t.user, port: t.port),
-      ),
-    );
+    final saved = await showHostEditor(context, ref, draft: draftFromTarget(t));
     if (saved) library.refresh();
+    if (!mounted) return;
+    // The list stays as it was, and it does nothing with the suggestion it
+    // ran last: the same text again makes another list.
+    final typed = _address.value;
+    _address.clear();
+    _address.value = typed;
   }
 
   void _run(_Suggestion s) {
+    _ran = true;
     final tabs = ref.read(tabsProvider.notifier);
     switch (s) {
       case _Host(:final host):
@@ -121,7 +143,8 @@ class _StartPageState extends ConsumerState<StartPage> {
   }
 
   /// Saved hosts first (best match, then the most recent), the addresses
-  /// used before, then what was typed as it is and saving it.
+  /// used before, then what was typed as it is and saving it. What can only
+  /// be an address goes before the hosts that are not it ([typedFirst]).
   List<_Suggestion> _suggest(String text) {
     final q = text.trim().toLowerCase();
     if (q.isEmpty) return const [];
@@ -143,15 +166,24 @@ class _StartPageState extends ConsumerState<StartPage> {
     final used = [
       for (final r in recent)
         if (r.address case final a? when matchScore(a, q) != null)
-          if (QuickTarget.parse(a) case final t?) _Used(t, r.at),
+          if (QuickTarget.parseStored(a) case final t?) _Used(t, r.at),
     ];
-    final typed = QuickTarget.parse(text.trim());
-    final address = typed != null && RegExp(r'[@.:]').hasMatch(text);
-    final known = used.any((u) => u.target.label == typed?.label);
+    final typed = QuickTarget.parse(text);
+    // A word that finds something is a search; alone, it can be a name.
+    final address =
+        typed != null &&
+        ((hosts.isEmpty && used.isEmpty) || RegExp(r'[@.:]').hasMatch(text));
+    // The one typed, if it was used before: said once, and the first.
+    final same = used.where((u) => u.target.label == typed?.label).firstOrNull;
+    final asTyped = same ?? (address ? _Typed(typed) : null);
+    final first = typedFirst(typed, hosts.map((h) => h.$1), matcher);
+    final others = used.where((u) => u != same).take(same == null ? 3 : 2);
     return [
+      if (first) ?asTyped,
       for (final (h, _) in hosts.take(6)) _Host(h),
-      ...used.take(3),
-      if (address && !known) _Typed(typed),
+      if (!first) ?same,
+      ...others,
+      if (!first && same == null) ?asTyped,
       if (address) _Save(typed),
     ];
   }
@@ -196,11 +228,11 @@ class _StartPageState extends ConsumerState<StartPage> {
                       _firstDay(context),
                       if (favorites) ...[
                         const SizedBox(height: 28),
-                        const _Favorites(),
+                        _favorites(),
                       ],
                     ] else ...[
                       if (favorites) ...[
-                        const _Favorites(),
+                        _favorites(),
                         const SizedBox(height: 28),
                       ],
                       _recents(context, recent, library),
@@ -221,6 +253,9 @@ class _StartPageState extends ConsumerState<StartPage> {
       ),
     );
   }
+
+  Widget _favorites() =>
+      _Favorites(selected: _selected, onSelect: _select, clicks: _clicks);
 
   /// The title, and on its right what is opened from here most: a local
   /// terminal, a serial port and a new host.
@@ -350,7 +385,6 @@ class _StartPageState extends ConsumerState<StartPage> {
                     alignment: Alignment.centerRight,
                     child: t(l.hostsColLast),
                   ),
-                  log: const SizedBox.shrink(),
                 ),
               ),
             ),
@@ -400,6 +434,7 @@ class _StartPageState extends ConsumerState<StartPage> {
                       decoration: InputDecoration(
                         hintText: l.quickConnectHint,
                         errorText: _error,
+                        errorMaxLines: 3,
                         border: border(c.control),
                         enabledBorder: border(c.control),
                         focusedBorder: border(c.accent, 1.5),
@@ -417,11 +452,26 @@ class _StartPageState extends ConsumerState<StartPage> {
                         ),
                       ),
                       onChanged: (_) {
+                        // What the arrows chose was of another list: its
+                        // place in the new one can be another host's.
+                        if (focus.context case final field?) {
+                          Actions.maybeInvoke(
+                            field,
+                            const AutocompleteFirstOptionIntent(),
+                          );
+                        }
                         if (_error != null) setState(() => _error = null);
                       },
                       // A suggestion if there is one; else, as typed.
-                      onSubmitted: (text) =>
-                          _suggest(text).isEmpty ? _connectTyped() : submit(),
+                      onSubmitted: (text) {
+                        final options = _suggest(text);
+                        if (options.isEmpty) return _connectTyped();
+                        _ran = false;
+                        submit();
+                        // Nothing with the list put away (Esc): the first,
+                        // as the button.
+                        if (!_ran) _run(options.first);
+                      },
                     ),
                   ),
               optionsViewBuilder: (context, select, options) => Align(
@@ -466,96 +516,127 @@ class _StartPageState extends ConsumerState<StartPage> {
     final c = ow.colors;
     final hostId = r.hostId;
     final host = hostId == null ? null : library.host(hostId);
-    final target = r.address == null ? null : QuickTarget.parse(r.address!);
+    final target = r.address == null
+        ? null
+        : QuickTarget.parseStored(r.address!);
     if (host == null && target == null) return null;
     final tabs = ref.read(tabsProvider.notifier);
     final env = host?.environment;
     final length = r.length;
     final muted = TextStyle(fontSize: OwText.small, color: c.textMuted);
-    return FocusOutline(
-      radius: ow.shape.radius + 2,
-      child: Material(
-        color: Colors.transparent,
+    final selected = _selected == r.where;
+    void connect() =>
+        host != null ? tabs.openHost(host) : tabs.openAddress(target!);
+    Widget ink(FocusNode node) => _launcher(
+      context,
+      selected: selected,
+      connect: connect,
+      child: InkWell(
+        key: ValueKey('recent.${r.where}'),
+        focusNode: node,
         borderRadius: BorderRadius.circular(ow.shape.radius + 2),
-        child: InkWell(
-          key: ValueKey('recent.${r.where}'),
-          borderRadius: BorderRadius.circular(ow.shape.radius + 2),
-          onTap: () =>
-              host != null ? tabs.openHost(host) : tabs.openAddress(target!),
-          child: SizedBox(
-            height: 44,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: OwSpace.s6),
-              child: _cells(
-                cols,
-                // An address not saved has no system to tell.
-                badge: SystemBadge(
-                  code: host == null ? '?' : host.system?.code,
-                  env: env,
-                ),
-                name: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        host?.label ?? target!.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    if (env != null) ...[
-                      const SizedBox(width: 8),
-                      EnvChip(env),
-                    ],
-                  ],
-                ),
-                address: host != null
-                    ? Text(
-                        hostAddress(host),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: monoStyle(context, size: 12),
-                      )
-                    : Text(
-                        l.notSaved,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: muted.copyWith(color: c.textSubtle),
-                      ),
-                length: Text(
-                  length == null
-                      ? '—'
-                      : [
-                          durationText(l, length),
-                          if (r.tmux) 'tmux',
-                        ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: monoStyle(context, size: 12, color: c.textMuted),
-                ),
-                when: Text(
-                  agoText(
-                    l,
-                    DateTime.now().difference(
-                      DateTime.fromMillisecondsSinceEpoch(r.at),
+        excludeFromSemantics: true,
+        onTapDown: (_) => _clicks.down(r.where),
+        onTapCancel: _clicks.cancel,
+        onTap: touchFirst
+            ? connect
+            : () {
+                if (_clicks.second(r.where)) return connect();
+                node.requestFocus();
+                _select(r.where);
+              },
+        child: SizedBox(
+          height: 44,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: OwSpace.s6),
+            child: _cells(
+              cols,
+              // An address not saved has no system to tell.
+              badge: SystemBadge(
+                code: host == null ? '?' : host.system?.code,
+                env: env,
+              ),
+              name: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      host?.label ?? target!.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
                     ),
                   ),
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: muted,
+                  if (env != null) ...[const SizedBox(width: 8), EnvChip(env)],
+                ],
+              ),
+              address: host != null
+                  ? Text(
+                      hostAddress(host),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: monoStyle(context, size: 12),
+                    )
+                  : Text(
+                      l.notSaved,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: muted.copyWith(color: c.textSubtle),
+                    ),
+              length: Text(
+                length == null
+                    ? '—'
+                    : [durationText(l, length), if (r.tmux) 'tmux'].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: monoStyle(context, size: 12, color: c.textMuted),
+              ),
+              when: Text(
+                agoText(
+                  l,
+                  DateTime.now().difference(
+                    DateTime.fromMillisecondsSinceEpoch(r.at),
+                  ),
                 ),
-                log: log == null
-                    ? const SizedBox.shrink()
-                    : IconButton(
-                        key: ValueKey('recent.log.${r.where}'),
-                        tooltip: l.logSeeIt,
-                        visualDensity: OwSize.density,
-                        onPressed: () => openLogById(context, ref, log),
-                        icon: Icon(Icons.subject, size: 16, color: c.textMuted),
-                      ),
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: muted,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+    return RowKeys(
+      key: ValueKey(('recent', r.where)),
+      bindings: _connectKeys(connect),
+      builder: (context, node) => FocusOutline(
+        radius: ow.shape.radius + 2,
+        child: Material(
+          color: selected ? c.selected : Colors.transparent,
+          borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+          child: Stack(
+            children: [
+              ink(node),
+              // Over the row and not in it: two clicks on it are not the
+              // row's, and one does not wait for the second.
+              if (log != null)
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  right: OwSpace.s6,
+                  width: _Columns.logWidth,
+                  child: Center(
+                    child: IconButton(
+                      key: ValueKey('recent.log.${r.where}'),
+                      tooltip: l.logSeeIt,
+                      visualDensity: OwSize.density,
+                      onPressed: () => openLogById(context, ref, log),
+                      icon: Icon(Icons.subject, size: 16, color: c.textMuted),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -701,6 +782,9 @@ class _StartPageState extends ConsumerState<StartPage> {
         ),
       ],
     );
+    // A low window keeps its height for what is above: all of them are on
+    // the sheet.
+    final low = MediaQuery.sizeOf(context).height < 640;
     return LayoutBuilder(
       builder: (context, box) => SizedBox(
         width: box.maxWidth,
@@ -710,22 +794,23 @@ class _StartPageState extends ConsumerState<StartPage> {
           spacing: 16,
           runSpacing: 6,
           children: [
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                item('${key}T', l.startShortcutLocal),
-                item('${key}N', l.startShortcutNewHost),
-                item('${key}K', l.startShortcutSearch),
-                // A small window keeps the first three: the rest are on the
-                // sheet.
-                if (box.maxWidth >= 900) ...[
-                  item(hostsKeys(l), l.startShortcutHosts),
-                  item(sidebarKeys(l), l.shortcutSidebar),
+            if (!low)
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  item('${key}T', l.startShortcutLocal),
+                  item('${key}N', l.startShortcutNewHost),
+                  item('${key}K', l.startShortcutSearch),
+                  // A small window keeps the first three: the rest are on the
+                  // sheet.
+                  if (box.maxWidth >= 900) ...[
+                    item(hostsKeys(l), l.startShortcutHosts),
+                    item(sidebarKeys(l), l.shortcutSidebar),
+                  ],
                 ],
-              ],
-            ),
+              ),
             // The rest, on the sheet, at the end of the line; on one of its
             // own when it does not fit: «Ctrl+Mayús+» takes far more than
             // «⌘», and more yet with big text.
@@ -754,6 +839,38 @@ class _StartPageState extends ConsumerState<StartPage> {
   }
 }
 
+/// Enter connects with the row or the card that has the keyboard.
+Map<ShortcutActivator, VoidCallback> _connectKeys(VoidCallback connect) => {
+  const SingleActivator(LogicalKeyboardKey.enter): connect,
+  const SingleActivator(LogicalKeyboardKey.numpadEnter): connect,
+};
+
+/// What a screen reader has of a favorite or a recent connection, whose
+/// InkWell tells it nothing: its tap connects, where a click only selects.
+Widget _launcher(
+  BuildContext context, {
+  required bool selected,
+  required VoidCallback connect,
+  VoidCallback? onEarlier,
+  VoidCallback? onLater,
+  required Widget child,
+}) {
+  final l = context.l10n;
+  return MergeSemantics(
+    child: Semantics(
+      button: true,
+      selected: selected,
+      onTap: connect,
+      customSemanticsActions: {
+        CustomSemanticsAction(label: l.connect): connect,
+        CustomSemanticsAction(label: l.moveEarlier): ?onEarlier,
+        CustomSemanticsAction(label: l.moveLater): ?onLater,
+      },
+      child: child,
+    ),
+  );
+}
+
 /// How long, in a few words: «menos de 1 min», «38 min», «2 h 14 min».
 String durationText(AppLocalizations l, Duration d) {
   if (d.inMinutes < 1) return l.durationUnderMinute;
@@ -775,6 +892,7 @@ class _Columns {
 
   /// Some row has a log to open.
   final bool log;
+  static const logWidth = 36.0;
   final double lengthWidth;
   final double whenWidth;
 }
@@ -787,7 +905,6 @@ Widget _cells(
   required Widget address,
   required Widget length,
   required Widget when,
-  required Widget log,
 }) => Row(
   children: [
     SizedBox(width: 32, child: badge),
@@ -803,18 +920,24 @@ Widget _cells(
     ],
     const SizedBox(width: 12),
     SizedBox(width: cols.whenWidth, child: when),
-    // Where the log is, if a row has one: the columns stay in line.
-    if (cols.log) ...[
-      const SizedBox(width: 4),
-      SizedBox(width: 36, child: log),
-    ],
+    // Room for the log's button, if a row has one: the columns stay in line.
+    if (cols.log) const SizedBox(width: 4 + _Columns.logWidth),
   ],
 );
 
 /// The favorites as cards, in their order: a drag puts one before
 /// another (and so do the actions of a screen reader).
 class _Favorites extends ConsumerWidget {
-  const _Favorites();
+  const _Favorites({
+    required this.selected,
+    required this.onSelect,
+    required this.clicks,
+  });
+
+  /// As the page keeps it: `favorite:<id>`, if it is one of these.
+  final String? selected;
+  final ValueChanged<String> onSelect;
+  final DoubleClicks clicks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -878,15 +1001,21 @@ class _Favorites extends ConsumerWidget {
               // As many as fit at about 200 px each: 2 to 6.
               final columns = ((box.maxWidth + 8) / 208).floor().clamp(2, 6);
               final w = (box.maxWidth - 8 * (columns - 1)) / columns;
+              final marks = favorites.any((h) => h.environment != null);
               return Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (final (i, h) in favorites.indexed)
                     SizedBox(
+                      key: ValueKey(('favorite', h.id)),
                       width: w,
                       child: _FavoriteCard(
                         host: h,
+                        marks: marks,
+                        selected: selected == 'favorite:${h.id}',
+                        onSelect: () => onSelect('favorite:${h.id}'),
+                        clicks: clicks,
                         sessions: [
                           for (final s in sessions)
                             if (s.hostId == h.id) s,
@@ -913,6 +1042,10 @@ class _Favorites extends ConsumerWidget {
 class _FavoriteCard extends StatelessWidget {
   const _FavoriteCard({
     required this.host,
+    required this.marks,
+    required this.selected,
+    required this.onSelect,
+    required this.clicks,
     required this.sessions,
     required this.width,
     required this.onOpen,
@@ -922,6 +1055,15 @@ class _FavoriteCard extends StatelessWidget {
   });
 
   final HostView host;
+
+  /// Some favorite has an environment: every card keeps its line, so that
+  /// all are as high.
+  final bool marks;
+  final bool selected;
+  final VoidCallback onSelect;
+
+  /// The page's: a second click on it connects.
+  final DoubleClicks clicks;
 
   /// Its open sessions, to say how it is doing.
   final List<TerminalController> sessions;
@@ -933,14 +1075,15 @@ class _FavoriteCard extends StatelessWidget {
   final VoidCallback? onEarlier;
   final VoidCallback? onLater;
 
-  Widget _card(BuildContext context, {bool over = false}) {
+  /// Without `node`, a picture of it: what is dragged.
+  Widget _card(BuildContext context, {FocusNode? node, bool over = false}) {
     final ow = context.ow;
     final c = ow.colors;
     final h = host;
     final env = h.environment;
     final address = hostAddress(h);
     return Material(
-      color: c.raised,
+      color: selected ? c.selected : c.raised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: over ? c.accent : c.control),
@@ -948,7 +1091,17 @@ class _FavoriteCard extends StatelessWidget {
       ),
       child: InkWell(
         key: ValueKey('start.favorite.${h.label}'),
-        onTap: onOpen,
+        focusNode: node,
+        excludeFromSemantics: true,
+        onTapDown: (_) => clicks.down(host.id),
+        onTapCancel: clicks.cancel,
+        onTap: touchFirst
+            ? onOpen
+            : () {
+                if (clicks.second(host.id)) return onOpen();
+                node?.requestFocus();
+                onSelect();
+              },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -987,7 +1140,23 @@ class _FavoriteCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: monoStyle(context, size: 12),
                   ),
-                  if (env != null) ...[const SizedBox(height: 8), EnvChip(env)],
+                  if (marks) ...[
+                    const SizedBox(height: 8),
+                    Visibility(
+                      visible: env != null,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: EnvChip(
+                        env ??
+                            const EnvironmentView(
+                              name: '',
+                              short: ' ',
+                              color: '',
+                            ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -999,28 +1168,31 @@ class _FavoriteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
     final ow = context.ow;
-    return Semantics(
-      customSemanticsActions: {
-        CustomSemanticsAction(label: l.moveEarlier): ?onEarlier,
-        CustomSemanticsAction(label: l.moveLater): ?onLater,
-      },
-      child: DragTarget<String>(
-        onWillAcceptWithDetails: (d) => d.data != host.id,
-        onAcceptWithDetails: (d) => onDropped(d.data),
-        builder: (context, over, _) => Draggable<String>(
-          data: host.id,
-          feedback: Material(
-            color: Colors.transparent,
-            elevation: 8,
-            borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-            child: SizedBox(width: width, child: _card(context)),
-          ),
-          childWhenDragging: Opacity(opacity: 0.35, child: _card(context)),
-          child: FocusOutline(
-            radius: ow.shape.radiusLarge,
-            child: _card(context, over: over.isNotEmpty),
+    return _launcher(
+      context,
+      selected: selected,
+      connect: onOpen,
+      onEarlier: onEarlier,
+      onLater: onLater,
+      child: RowKeys(
+        bindings: _connectKeys(onOpen),
+        builder: (context, node) => DragTarget<String>(
+          onWillAcceptWithDetails: (d) => d.data != host.id,
+          onAcceptWithDetails: (d) => onDropped(d.data),
+          builder: (context, over, _) => Draggable<String>(
+            data: host.id,
+            feedback: Material(
+              color: Colors.transparent,
+              elevation: 8,
+              borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
+              child: SizedBox(width: width, child: _card(context)),
+            ),
+            childWhenDragging: Opacity(opacity: 0.35, child: _card(context)),
+            child: FocusOutline(
+              radius: ow.shape.radiusLarge,
+              child: _card(context, node: node, over: over.isNotEmpty),
+            ),
           ),
         ),
       ),
@@ -1106,7 +1278,7 @@ class _Row extends StatelessWidget {
 }
 
 /// The quick connection's suggestions, under the field.
-class _Suggestions extends StatelessWidget {
+class _Suggestions extends StatefulWidget {
   const _Suggestions({
     required this.width,
     required this.options,
@@ -1120,11 +1292,39 @@ class _Suggestions extends StatelessWidget {
   final String Function(HostView) hostAddress;
 
   @override
+  State<_Suggestions> createState() => _SuggestionsState();
+}
+
+class _SuggestionsState extends State<_Suggestions> {
+  /// Moved by the arrows, which scroll nothing themselves.
+  int _highlighted = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _highlighted = AutocompleteHighlightedOption.of(context);
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_Suggestions old) {
+    super.didUpdateWidget(old);
+    if (!listEquals(old.options, widget.options)) _reveal();
+  }
+
+  /// Keeps the highlighted row in view, once it is laid out.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _highlighted >= widget.options.length) return;
+    final row = GlobalObjectKey(widget.options[_highlighted]).currentContext;
+    if (row != null) revealRow(row);
+  });
+
+  @override
   Widget build(BuildContext context) {
+    final _Suggestions(:width, :options, :onSelect, :hostAddress) = widget;
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final highlighted = AutocompleteHighlightedOption.of(context);
     Widget row(int i, _Suggestion s) {
       Widget icon(IconData i) =>
           SizedBox(width: 32, child: Icon(i, size: 16, color: c.textMuted));
@@ -1168,7 +1368,8 @@ class _Suggestions extends StatelessWidget {
         _Save() => 'save',
       };
       return Material(
-        color: i == highlighted ? c.selected : Colors.transparent,
+        key: GlobalObjectKey(s),
+        color: i == _highlighted ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(ow.shape.radius),
         child: InkWell(
           key: ValueKey('quick.$kind.$title'),
@@ -1233,10 +1434,15 @@ class _Suggestions extends StatelessWidget {
           width: width,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 360),
-            child: ListView(
+            // All the rows built: one that is not cannot be brought into
+            // view.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(OwSpace.s3),
-              shrinkWrap: true,
-              children: [for (final (i, s) in options.indexed) row(i, s)],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final (i, s) in options.indexed) row(i, s)],
+              ),
             ),
           ),
         ),

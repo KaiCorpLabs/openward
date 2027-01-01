@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
+import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
@@ -24,7 +25,9 @@ import '../logs/logs.dart' show logsProvider;
 import '../src/rust/api/logs.dart' show LogEnd;
 import '../snippets/snippets.dart';
 import '../tunnels/tunnels.dart';
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
@@ -66,6 +69,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
   // opened, a rail) with the filter it left on.
   late final _search = TextEditingController(text: ref.read(searchProvider));
   String? _selected;
+  final _clicks = DoubleClicks();
 
   /// Each section opened or folded by hand; until then the open tabs show,
   /// and the favorites and recent ones fold while the start page shows
@@ -77,42 +81,46 @@ class _SidebarState extends ConsumerState<Sidebar> {
   @override
   void dispose() {
     _search.dispose();
+    _clicks.dispose();
     super.dispose();
   }
 
   HostActions get _actions => HostActions(context, ref);
 
-  /// What was typed, as an address, if it looks like one.
-  QuickTarget? _typed(String text) =>
-      RegExp(r'[@.:]').hasMatch(text) ? QuickTarget.parse(text.trim()) : null;
+  /// What was typed, as an address, when Enter goes to it: no host matches,
+  /// or it can only be an address, and that of none of them.
+  QuickTarget? _typed(List<HostView> found) {
+    final text = _search.text;
+    final target = QuickTarget.parse(text);
+    if (found.isEmpty) return target;
+    final matcher = HostMatcher(text, ref.read(libraryProvider));
+    return typedFirst(target, found, matcher) ? target : null;
+  }
 
   void _clearSearch() {
     _search.clear();
     ref.read(searchProvider.notifier).set('');
   }
 
-  /// Enter in the search: the first host found, or the address typed.
-  void _submit(List<HostView>? results) {
-    final first = results?.firstOrNull;
-    if (first != null) return _actions.connect(first);
-    final target = _typed(_search.text);
-    if (target == null) return;
+  /// Enter in the search: the address typed or the first host found, the
+  /// one that is at the top.
+  void _submit() {
+    // Of what the field says now: it may not have been drawn yet.
+    final results = ref.read(searchResultsProvider);
+    if (results == null) return;
+    final target = _typed(results);
+    if (target == null) {
+      if (results.firstOrNull case final first?) _actions.connect(first);
+      return;
+    }
     ref.read(tabsProvider.notifier).openAddress(target);
     _clearSearch();
   }
 
-  Future<void> _saveAddress(QuickTarget t) async {
-    final saved = await showHostEditor(
-      context,
-      ref,
-      draft: HostSpec(
-        label: t.address,
-        address: t.address,
-        settings: SettingsSpec(user: t.user, port: t.port),
-      ),
-    );
-    if (saved) _actions.refresh();
-  }
+  /// The editor reads the hosts again by itself: by then the sidebar may be
+  /// gone, if it was over the window.
+  void _saveAddress(QuickTarget t) =>
+      unawaited(showHostEditor(context, ref, draft: draftFromTarget(t)));
 
   @override
   Widget build(BuildContext context) {
@@ -134,20 +142,18 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final least = heightForText(context, touchFirst ? 700 : 580);
     const under = [_HostsEntry(), _Library()];
     final Widget Function(bool short) body;
-    if (empty) {
+    // An address can be typed with no host saved.
+    if (empty && results == null) {
       final none = _Empty(
         onNew: () => actions.editHost(),
         onImport: actions.import,
       );
       body = (short) =>
           short ? ListView(children: [none, const _Library()]) : none;
-    } else if (results != null && results.isEmpty) {
-      final target = _typed(_search.text);
-      body = (short) => ListView(
-        padding: const EdgeInsets.all(OwSpace.s4),
-        children: [
-          if (target != null)
-            _addressRow(
+    } else if (results != null) {
+      final target = _typed(results);
+      final top = target != null
+          ? _addressRow(
               target,
               key: 'sidebar.connectTyped',
               title: l.connectToAddress(target.label),
@@ -155,31 +161,35 @@ class _SidebarState extends ConsumerState<Sidebar> {
               trailing: const KeyCap('↩'),
               clearAfter: true,
             )
-          else
-            Padding(
+          : results.isEmpty
+          ? Padding(
               padding: const EdgeInsets.all(OwSpace.s6),
               child: Text(
-                l.noResults,
+                QuickTarget.problemOf(_search.text) == TargetProblem.password
+                    ? l.addressWithPassword
+                    : l.noResults,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: ow.colors.textSubtle),
               ),
-            ),
-          if (short) ...under,
-        ],
-      );
-    } else if (results != null) {
+            )
+          : null;
+      final over = [?top];
       // A search can find hundreds: rows are made as they show.
       body = (short) => ListView.builder(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           OwSpace.s4,
-          0,
+          results.isEmpty ? OwSpace.s4 : 0,
           OwSpace.s4,
           OwSpace.s4,
         ),
-        itemCount: results.length + (short ? under.length : 0),
-        itemBuilder: (context, i) => i < results.length
-            ? _hostRow(results[i], sessions)
-            : under[i - results.length],
+        itemCount: over.length + results.length + (short ? under.length : 0),
+        itemBuilder: (context, i) {
+          if (i < over.length) return over[i];
+          final host = i - over.length;
+          return host < results.length
+              ? _hostRow(results[host], sessions)
+              : under[host - results.length];
+        },
       );
     } else {
       final rows = [
@@ -210,7 +220,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
   /// the hosts, the library (unless they are `short` of height, and in it)
   /// and the buttons.
   Widget _around(Widget Function(bool short) body, bool short, bool empty) {
-    final results = ref.read(searchResultsProvider);
     final ow = context.ow;
     final l = context.l10n;
     final actions = _actions;
@@ -231,10 +240,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
             child: _SearchField(
               controller: _search,
               focusNode: widget.searchFocus,
-              onSubmitted: () => _submit(results),
+              onSubmitted: _submit,
             ),
           ),
-          Expanded(child: body(short)),
+          Expanded(child: RowsFocus(child: body(short))),
           if (!short) ...[if (!empty) const _HostsEntry(), const _Library()],
           Container(
             padding: const EdgeInsets.all(OwSpace.s6),
@@ -405,7 +414,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final l = context.l10n;
     final recent = ref.watch(recentProvider).connections;
     final open = {for (final s in sessions) ?s.hostId};
-    final openAddresses = {for (final s in sessions) ?s.target?.label};
+    final places = {for (final s in sessions) ?s.target?.label};
     final rows = <Widget>[];
     for (final r in recent) {
       if (rows.length == 5) break;
@@ -414,8 +423,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
         if (h == null || h.favorite != null || open.contains(id)) continue;
         rows.add(_hostRow(h, sessions, at: r.at));
       } else if (r.address case final a?) {
-        final t = QuickTarget.parse(a);
-        if (t == null || openAddresses.contains(t.label)) continue;
+        final t = QuickTarget.parseStored(a);
+        // Once, however it was written each time.
+        if (t == null || !places.add(t.label)) continue;
         rows.add(
           _addressRow(
             t,
@@ -470,27 +480,28 @@ class _SidebarState extends ConsumerState<Sidebar> {
     }
 
     final actions = _actions;
-    return GestureDetector(
-      excludeFromSemantics: true,
-      onSecondaryTapDown: (d) => actions.menu(d.globalPosition, [
+    void menu(Offset at) => unawaited(
+      actions.menu(at, [
         actions.item(l.connect, connect),
         actions.item(l.saveAsHost, () => _saveAddress(t)),
       ]),
+    );
+    return GestureDetector(
+      // The keyboard goes with its row, and not with its place in the list.
+      key: ValueKey('row.$key'),
+      excludeFromSemantics: true,
+      onSecondaryTapDown: (d) => menu(d.globalPosition),
       // A touch screen's right click.
-      onLongPressStart: touchFirst
-          ? ((d) => actions.menu(d.globalPosition, [
-              actions.item(l.connect, connect),
-              actions.item(l.saveAsHost, () => _saveAddress(t)),
-            ]))
-          : null,
+      onLongPressStart: touchFirst ? (d) => menu(d.globalPosition) : null,
       child: Padding(
         padding: const EdgeInsets.only(bottom: OwSpace.s1),
-        child: CallbackShortcuts(
+        child: RowKeys(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.enter): connect,
             const SingleActivator(LogicalKeyboardKey.numpadEnter): connect,
           },
-          child: FocusOutline(
+          onMenu: menu,
+          builder: (context, node) => FocusOutline(
             child: Material(
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(ow.shape.radius + 2),
@@ -507,9 +518,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   },
                   child: InkWell(
                     key: ValueKey(key),
+                    focusNode: node,
                     borderRadius: BorderRadius.circular(ow.shape.radius + 2),
-                    onTap: clearAfter || touchFirst ? connect : null,
-                    onDoubleTap: clearAfter || touchFirst ? null : connect,
+                    onTapDown: (_) => _clicks.down(key),
+                    onTapCancel: _clicks.cancel,
+                    onTap: clearAfter || touchFirst
+                        ? connect
+                        : () {
+                            if (_clicks.second(key)) connect();
+                          },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: OwSpace.s4,
@@ -568,22 +585,22 @@ class _SidebarState extends ConsumerState<Sidebar> {
       for (final c in sessions)
         if (c.hostId == h.id) c,
     ];
+    void menu(Offset at) {
+      setState(() => _selected = h.id);
+      unawaited(actions.menu(at, actions.hostMenu(h)));
+    }
+
     return WindowDraggable(
+      // The keyboard goes with its host, and not with its place in the list:
+      // Enter would connect to the one that took it.
+      key: ValueKey('row.${h.id}'),
       data: HostDrag(h),
       subtitle: hostAddress(h),
       child: GestureDetector(
         excludeFromSemantics: true,
-        onSecondaryTapDown: (d) {
-          setState(() => _selected = h.id);
-          unawaited(actions.menu(d.globalPosition, actions.hostMenu(h)));
-        },
+        onSecondaryTapDown: (d) => menu(d.globalPosition),
         // A touch screen's right click.
-        onLongPressStart: touchFirst
-            ? ((d) {
-                setState(() => _selected = h.id);
-                unawaited(actions.menu(d.globalPosition, actions.hostMenu(h)));
-              })
-            : null,
+        onLongPressStart: touchFirst ? (d) => menu(d.globalPosition) : null,
         child: Padding(
           padding: const EdgeInsets.only(bottom: OwSpace.s1),
           child: Material(
@@ -591,16 +608,17 @@ class _SidebarState extends ConsumerState<Sidebar> {
             shadowColor: Colors.black26,
             elevation: selected && !ow.colors.dark ? 1 : 0,
             borderRadius: BorderRadius.circular(ow.shape.radius + 2),
-            // Enter connects; the row is named by its status, label and
-            // address, with «connect» among its actions.
-            child: CallbackShortcuts(
+            // Enter connects, but not from the star; the row is named by its
+            // status, label and address, with «connect» among its actions.
+            child: RowKeys(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.enter): () =>
                     actions.connect(h),
                 const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
                     actions.connect(h),
               },
-              child: FocusOutline(
+              onMenu: menu,
+              builder: (context, node) => FocusOutline(
                 child: MergeSemantics(
                   child: Semantics(
                     button: true,
@@ -620,7 +638,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                       ): () =>
                           actions.toggleFavorite(h),
                     },
-                    child: _hostInk(h, mine, at),
+                    child: _hostInk(h, mine, at, node),
                   ),
                 ),
               ),
@@ -631,7 +649,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
     );
   }
 
-  Widget _hostInk(HostView h, List<TerminalController> mine, int? at) {
+  Widget _hostInk(
+    HostView h,
+    List<TerminalController> mine,
+    int? at,
+    FocusNode node,
+  ) {
     final ow = context.ow;
     final l = context.l10n;
     final env = h.environment;
@@ -640,19 +663,19 @@ class _SidebarState extends ConsumerState<Sidebar> {
     return _Hovered(
       builder: (hovered) => InkWell(
         key: ValueKey('sidebar.host.${h.label}'),
+        focusNode: node,
         borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+        onTapDown: (_) => _clicks.down(h.id),
+        onTapCancel: _clicks.cancel,
         // A tap connects on a phone, as a double click does here.
         onTap: touchFirst
             ? () {
                 setState(() => _selected = h.id);
                 actions.connect(h);
               }
-            : () => setState(() => _selected = h.id),
-        onDoubleTap: touchFirst
-            ? null
             : () {
                 setState(() => _selected = h.id);
-                actions.connect(h);
+                if (_clicks.second(h.id)) actions.connect(h);
               },
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -909,114 +932,85 @@ class _OpenRow extends ConsumerWidget {
     final closeText = indices.length == 1
         ? l.closeTab
         : l.closeTabs(indices.length);
+    final actions = HostActions(context, ref);
+    void menu(Offset at) =>
+        unawaited(actions.menu(at, [actions.item(closeText, close)]));
     return GestureDetector(
       excludeFromSemantics: true,
-      onSecondaryTapDown: (d) async {
-        final action = await showMenu<VoidCallback>(
-          context: context,
-          position: RelativeRect.fromLTRB(
-            d.globalPosition.dx,
-            d.globalPosition.dy,
-            d.globalPosition.dx,
-            d.globalPosition.dy,
-          ),
-          items: [
-            PopupMenuItem(
-              value: close,
-              height: OwSize.control(36),
-              child: Text(closeText),
-            ),
-          ],
-        );
-        action?.call();
-      },
+      onSecondaryTapDown: (d) => menu(d.globalPosition),
       // A touch screen's right click.
-      onLongPressStart: touchFirst
-          ? ((d) async {
-              final action = await showMenu<VoidCallback>(
-                context: context,
-                position: RelativeRect.fromLTRB(
-                  d.globalPosition.dx,
-                  d.globalPosition.dy,
-                  d.globalPosition.dx,
-                  d.globalPosition.dy,
-                ),
-                items: [
-                  PopupMenuItem(
-                    value: close,
-                    height: OwSize.control(36),
-                    child: Text(closeText),
-                  ),
-                ],
-              );
-              action?.call();
-            })
-          : null,
+      onLongPressStart: touchFirst ? (d) => menu(d.globalPosition) : null,
       child: Padding(
         padding: const EdgeInsets.only(bottom: OwSpace.hair),
-        child: FocusOutline(
-          child: Material(
-            color: selected ? c.selected : Colors.transparent,
-            borderRadius: BorderRadius.circular(ow.shape.radius + 2),
-            child: Semantics(
-              button: true,
-              selected: selected,
-              label: [
-                title,
-                if (env != null) shownEnv(l, env).name,
-                if (indices.length > 1) l.openTabsCount(indices.length),
-                if (status != null) hostStatusText(l, status),
-              ].join(', '),
-              onTap: open,
-              customSemanticsActions: {
-                CustomSemanticsAction(label: closeText): close,
-              },
-              excludeSemantics: true,
-              child: InkWell(
-                key: ValueKey('sidebar.open.$title'),
-                borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+        child: RowKeys(
+          onMenu: menu,
+          builder: (context, node) => FocusOutline(
+            child: Material(
+              color: selected ? c.selected : Colors.transparent,
+              borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+              child: Semantics(
+                button: true,
+                selected: selected,
+                label: [
+                  title,
+                  if (env != null) shownEnv(l, env).name,
+                  if (indices.length > 1) l.openTabsCount(indices.length),
+                  if (status != null) hostStatusText(l, status),
+                ].join(', '),
                 onTap: open,
-                child: SizedBox(
-                  height: OwSize.control(32),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: OwSpace.s4),
-                    child: Row(
-                      children: [
-                        lead,
-                        const SizedBox(width: 9),
-                        // The name and its mark together; the count and
-                        // how it is doing, at the end.
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
+                customSemanticsActions: {
+                  CustomSemanticsAction(label: closeText): close,
+                },
+                excludeSemantics: true,
+                child: InkWell(
+                  key: ValueKey('sidebar.open.$title'),
+                  focusNode: node,
+                  borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+                  onTap: open,
+                  child: SizedBox(
+                    height: OwSize.control(32),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: OwSpace.s4,
+                      ),
+                      child: Row(
+                        children: [
+                          lead,
+                          const SizedBox(width: 9),
+                          // The name and its mark together; the count and
+                          // how it is doing, at the end.
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (env != null) ...[
-                                const SizedBox(width: 8),
-                                EnvChip(env),
+                                if (env != null) ...[
+                                  const SizedBox(width: 8),
+                                  EnvChip(env),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (indices.length > 1)
-                          Padding(
-                            padding: const EdgeInsets.only(right: OwSpace.s4),
-                            child: Text(
-                              '× ${indices.length}',
-                              style: monoStyle(context, size: 12),
                             ),
                           ),
-                        if (status != null) StatusDot(status, size: 7),
-                      ],
+                          const SizedBox(width: 8),
+                          if (indices.length > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(right: OwSpace.s4),
+                              child: Text(
+                                '× ${indices.length}',
+                                style: monoStyle(context, size: 12),
+                              ),
+                            ),
+                          if (status != null) StatusDot(status, size: 7),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1281,7 +1275,6 @@ class _SearchField extends StatelessWidget {
     return Consumer(
       builder: (context, ref, _) => CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.enter): onSubmitted,
           const SingleActivator(LogicalKeyboardKey.escape): () {
             controller.clear();
             ref.read(searchProvider.notifier).set('');
@@ -1292,6 +1285,10 @@ class _SearchField extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           onChanged: ref.read(searchProvider.notifier).set,
+          textInputAction: TextInputAction.go,
+          onSubmitted: (_) => onSubmitted(),
+          // A phone's keyboard goes; a real one goes on here.
+          onEditingComplete: touchFirst ? null : () {},
           style: const TextStyle(fontSize: OwText.body),
           decoration: InputDecoration(
             hintText: l.sidebarSearchHint,

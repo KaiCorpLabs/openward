@@ -6,7 +6,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 
-import '../../core/address.dart' show defaultSerialLine;
+import '../../core/address.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 
@@ -222,11 +222,34 @@ class SettingsForm extends ChangeNotifier {
   /// focus, «Advanced» opened if it is under it.
   final problem = ValueNotifier<FieldProblem?>(null);
 
-  /// The fields a problem can be on, to take the focus.
+  /// The fields a problem can be on that take the focus.
   final focus = {
-    for (final f in ['port', 'socket', 'command', 'proxy', 'env'])
+    for (final f in [
+      'port',
+      'socket',
+      'identity',
+      'route',
+      'jump',
+      'command',
+      'proxy',
+      'env',
+      'serial',
+    ])
       f: FocusNode(),
   };
+
+  /// The setting whose row has the field of a problem.
+  static String? rowOf(String? field) => switch (field) {
+    'socket' => 'agent',
+    'jump' || 'command' => 'route',
+    _ => field,
+  };
+
+  /// Shows what stops it from saving, also when it is what stopped it
+  /// before: its field may be out of view again.
+  void point(FieldProblem? found) => problem
+    ..value = null
+    ..value = found;
 
   /// The problem's text if it is on `field`.
   String? errorOn(String field) =>
@@ -235,6 +258,25 @@ class SettingsForm extends ChangeNotifier {
   /// Typing in `field` puts its problem away.
   void edited(String field) {
     if (problem.value?.field == field) problem.value = null;
+  }
+
+  /// The setting `row` is another now: no problem is left in it.
+  void settled(String row) {
+    if (rowOf(problem.value?.field) == row) problem.value = null;
+  }
+
+  /// Adds the jump that was typed and not added yet. False if it is not an
+  /// address, and it stays there.
+  bool takeJump() {
+    if (route != RouteKind.jump || jumpAddress.text.trim().isEmpty) return true;
+    final jump = parseJumpAddress(jumpAddress.text);
+    if (jump == null) return false;
+    settled('route');
+    update(() {
+      jumps.add(jump);
+      jumpAddress.clear();
+    });
+    return true;
   }
 
   @override
@@ -355,9 +397,14 @@ class SettingsForm extends ChangeNotifier {
       (setHere.contains('protocol') ? protocol : inherited.protocol) ??
       ProtocolKind.ssh;
 
+  /// The route in force, told the same way.
+  RouteKind routeWith(SettingsSpec inherited) =>
+      (setHere.contains('route') ? route : inherited.route) ?? RouteKind.direct;
+
   /// Goes back to inheriting `field`.
   void drop(String field) {
     setHere.remove(field);
+    settled(field);
     switch (field) {
       case 'user':
         user.clear();
@@ -371,6 +418,7 @@ class SettingsForm extends ChangeNotifier {
       case 'route':
         route = null;
         jumps.clear();
+        jumpAddress.clear();
         command.clear();
       case 'proxy':
         proxy = null;
@@ -502,28 +550,26 @@ class SettingsForm extends ChangeNotifier {
   /// is saved as it was: see [validate] and [toSpec].
   bool get _badPort {
     final p = port.text.trim();
-    return setHere.contains('port') && p.isNotEmpty && !_isPort(p);
+    return setHere.contains('port') && p.isNotEmpty && parsePort(p) == null;
   }
 
   bool get _badSocket =>
       agent == AgentKind.socket && socket.text.trim().isEmpty;
+  bool get _badIdentity =>
+      identityChoice == IdentityChoice.use && identityId.isEmpty;
   bool get _badRoute =>
       (route == RouteKind.jump && jumps.isEmpty) ||
       (route == RouteKind.command && command.text.trim().isEmpty);
   bool get _badProxy =>
       proxyServer &&
-      (proxyHost.text.trim().isEmpty || !_isPort(proxyPort.text.trim()));
+      (proxyHost.text.trim().isEmpty || parsePort(proxyPort.text) == null);
   bool get _badEnv => setHere.contains('env') && _env == null;
   bool get _badSerial => setHere.contains('serial') && (serial?.baud ?? 0) < 1;
 
-  static bool _isPort(String text) {
-    final n = int.tryParse(text);
-    return n != null && n >= 1 && n <= 65535;
-  }
-
   /// What stops it from saving, and on which field; null if nothing. Only
   /// what `protocol`, the one in force, has a row for: nobody could put
-  /// right what is not on show.
+  /// right what is not on show. What was typed for a jump goes first through
+  /// [takeJump]: here, it is what it could not take.
   FieldProblem? validate(
     AppLocalizations l, {
     ProtocolKind protocol = ProtocolKind.ssh,
@@ -532,13 +578,18 @@ class SettingsForm extends ChangeNotifier {
     final network = protocol != ProtocolKind.serial;
     if (network && _badPort) return (field: 'port', text: l.portRange);
     if (ssh && _badSocket) return (field: 'socket', text: l.missingSocket);
-    if (identityChoice == IdentityChoice.use && identityId.isEmpty) {
+    if (ssh && _badIdentity) {
       return (field: 'identity', text: l.pickIdentity);
     }
     if (setHere.contains('environment') &&
         envKind == EnvironmentKind.mark &&
         envName.trim().isEmpty) {
       return (field: 'environment', text: l.envNeedsName);
+    }
+    if (network &&
+        route == RouteKind.jump &&
+        jumpAddress.text.trim().isNotEmpty) {
+      return (field: 'jump', text: l.jumpInvalid);
     }
     if (network && _badRoute) {
       return route == RouteKind.jump
@@ -610,13 +661,13 @@ class SettingsForm extends ChangeNotifier {
         ? (
             proxy,
             proxyHost.text.trim(),
-            int.parse(proxyPort.text.trim()),
+            parsePort(proxyPort.text)!,
             proxyUser.text.trim(),
           )
         : (setHere.contains('proxy') ? proxy : null, '', 0, '');
     return SettingsSpec(
       user: text('user', user),
-      port: _badPort ? was.port : int.tryParse(text('port', port) ?? ''),
+      port: _badPort ? was.port : parsePort(text('port', port) ?? ''),
       identityFiles: files.isEmpty ? null : files,
       certificateFiles: setHere.contains('certificate_files')
           ? paths(certificates)
@@ -652,8 +703,12 @@ class SettingsForm extends ChangeNotifier {
       legacyHostKeys: setHere.contains('legacy_host_keys')
           ? legacyHostKeys
           : null,
-      identity: identityChoice,
-      identityId: identityChoice == IdentityChoice.use ? identityId : '',
+      identity: _badIdentity ? was.identity : identityChoice,
+      identityId: _badIdentity
+          ? was.identityId
+          : identityChoice == IdentityChoice.use
+          ? identityId
+          : '',
       environment: setHere.contains('environment') ? envKind : null,
       environmentName: envMark?.name ?? '',
       environmentShort: envMark?.short ?? '',

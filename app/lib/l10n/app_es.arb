@@ -14,6 +14,8 @@
   "addCertificate": "+ Añadir certificado",
   "addFavorite": "Añadir a favoritos",
   "addKeyEllipsis": "Añadir clave…",
+  "addressInvalid": "Escribe solo el nombre o la dirección del servidor, sin espacios.",
+  "addressWithPassword": "Quita la contraseña de la dirección: se pide al conectar. Si el usuario lleva «:», guarda el host y escríbelo en su campo.",
   "addSavedHost": "Añadir un host guardado",
   "addTag": "Añadir",
   "address": "Dirección",
@@ -775,6 +777,22 @@
   },
   "deleteGroup": "Eliminar grupo…",
   "deleteGroupBody": "Lo que contiene pasa a su grupo padre.",
+  "deleteGroupInherit": "{count, plural, =1{1 host dejará de heredar los ajustes de este grupo.} other{{count} hosts dejarán de heredar los ajustes de este grupo.}}",
+  "@deleteGroupInherit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteGroupMark": "También pierden la marca «{name}», salvo los que tengan la suya.",
+  "@deleteGroupMark": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "deleteGroupTitle": "¿Eliminar el grupo «{name}»?",
   "@deleteGroupTitle": {
     "placeholders": {
@@ -783,7 +801,14 @@
       }
     }
   },
-  "deleteHostBody": "Desaparece de la lista. Esto no se puede deshacer.",
+  "deleteHostBody": "{tunnels, plural, =0{Desaparece de la lista.} =1{Desaparece de la lista, con su túnel.} other{Desaparece de la lista, con sus {tunnels} túneles.}}",
+  "@deleteHostBody": {
+    "placeholders": {
+      "tunnels": {
+        "type": "int"
+      }
+    }
+  },
   "deleteHostTitle": "¿Eliminar el host «{name}»?",
   "@deleteHostTitle": {
     "placeholders": {
@@ -1132,6 +1157,14 @@
   "envPreviewHost": "web-1",
   "envProduction": "Producción",
   "envProductionShort": "prod",
+  "envSameName": "Ya hay un entorno «{name}» con otro color. El filtro de Hosts los junta.",
+  "@envSameName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "envShort": "Nombre corto",
   "envShortHelp": "En las pestañas y en la barra lateral",
   "envStaging": "Preproducción",
@@ -1495,6 +1528,35 @@
       }
     }
   },
+  "groupDeleted": "Grupo «{name}» eliminado",
+  "@groupDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hostDeleted": "Host «{name}» eliminado",
+  "@hostDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hostsFindTag": "Buscar una etiqueta",
+  "hostsMoreTags": "+ {count} más",
+  "@hostsMoreTags": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hostsNoTagMatches": "Ninguna etiqueta coincide.",
+  "hostsPickTags": "Filtrar por etiqueta",
+  "jumpInvalid": "Escribe el salto como usuario@host:puerto.",
+  "logAddressUnclear": "El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.",
   "nameNotText": "El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.",
   "namesNotText": "{count, plural, =1{Se deja 1 elemento: su nombre no es texto válido.} other{Se dejan {count} elementos: sus nombres no son texto válido.}}",
   "@namesNotText": {
@@ -1671,7 +1733,7 @@
       }
     }
   },
-  "fromNowhere": "Sin valor: lo decide la conexión",
+  "fromNowhere": "Lo decide la conexión",
   "fromSshConfig": "de ~/.ssh/config",
   "fromThere": "desde allí",
   "goToPage": "Ir a {page}",
@@ -3278,6 +3340,7 @@
     }
   },
   "noGroup": "Sin grupo",
+  "noGroupMatches": "Ningún grupo coincide.",
   "noHostsBody": "Añade uno o tráelos de tu ~/⁠.ssh/⁠config.",
   "noHostsTitle": "Aún no tienes hosts",
   "noIdentities": "Aún no hay identidades",
@@ -4225,6 +4288,7 @@
     }
   },
   "noConnection": "Sin conexión.",
+  "searchGroups": "Buscar grupos",
   "seeTerminal": "Ver el terminal",
   "serverSays": "«{label}» dice:",
   "@serverSays": {
@@ -4296,6 +4360,7 @@
     }
   },
   "runSnippetTitle": "Ejecutar «{name}»",
+  "settingsNotSaved": "No se han podido guardar los ajustes. Los cambios valen hasta que cierres Vaelik.",
   "snippetReviewHelp": "Se enviará exactamente este texto. Revisa todas las líneas y el destino antes de continuar.",
   "snippetStartupReview": "Snippet al conectar",
   "@runSnippetTitle": {

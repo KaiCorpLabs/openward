@@ -22,8 +22,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use vaelik_proto::{
-    Agent, Extra, ForwardKind, Host, HostKeyPolicy, ItemId, Jump, PortForward, Route, Settings,
-    Source,
+    Agent, Extra, ForwardKind, Host, HostKeyPolicy, ItemId, Jump, PortForward, Protocol, Route,
+    Settings, Source, parse_stored_target,
 };
 
 /// OpenSSH's limit on nested `Include`s.
@@ -653,30 +653,14 @@ fn parse_forward(kind: ForwardKind, args: &[String]) -> Option<ForwardSpec> {
     })
 }
 
-/// `[ssh://][user@]host[:port]`, with `[…]` around IPv6 addresses.
+/// One hop, `[ssh://][user@]host[:port]`. Only SSH ones: nothing jumps
+/// through Telnet. A `:` in the user is part of it, as OpenSSH reads it.
 fn parse_jump(spec: &str) -> Option<JumpSpec> {
-    let spec = spec.strip_prefix("ssh://").unwrap_or(spec);
-    let (user, rest) = match spec.rsplit_once('@') {
-        Some((user, rest)) => (Some(user.to_owned()), rest),
-        None => (None, spec),
-    };
-    let (host, port) = if let Some(bracketed) = rest.strip_prefix('[') {
-        let (host, after) = bracketed.split_once(']')?;
-        let port = match after {
-            "" => None,
-            p => Some(p.strip_prefix(':')?.parse().ok()?),
-        };
-        (host, port)
-    } else {
-        match rest.split_once(':') {
-            Some((host, port)) => (host, Some(port.parse().ok()?)),
-            None => (rest, None),
-        }
-    };
-    (!host.is_empty()).then(|| JumpSpec {
-        user: user.filter(|u| !u.is_empty()),
-        host: host.to_owned(),
-        port,
+    let target = parse_stored_target(spec).ok()?;
+    (target.protocol == Protocol::Ssh).then_some(JumpSpec {
+        user: target.user,
+        host: target.host,
+        port: target.port,
     })
 }
 
@@ -966,7 +950,31 @@ mod tests {
             parse_jump("ssh://ops@[::1]:22"),
             Some(spec(Some("ops"), "::1", Some(22)))
         );
-        assert_eq!(parse_jump("b:port"), None);
+        assert_eq!(
+            parse_jump("2001:db8::1"),
+            Some(spec(None, "2001:db8::1", None))
+        );
+        assert_eq!(
+            parse_jump("ops@[bastion.example.com]:2222"),
+            Some(spec(Some("ops"), "bastion.example.com", Some(2222)))
+        );
+        assert_eq!(
+            parse_jump("[10.0.0.5]:22"),
+            Some(spec(None, "10.0.0.5", Some(22)))
+        );
+        assert_eq!(
+            parse_jump("admin:web@warpgate:2222"),
+            Some(spec(Some("admin:web"), "warpgate", Some(2222)))
+        );
+        for refused in [
+            "b:port",
+            "bastion:0",
+            "@bastion",
+            "telnet://u@b",
+            "-oProxyCommand=x",
+        ] {
+            assert_eq!(parse_jump(refused), None, "{refused}");
+        }
     }
 
     #[test]

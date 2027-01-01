@@ -5,9 +5,12 @@ import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/tabs/tabs.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
 void main() {
+  setUpAll(initAddresses);
+
   late FakeVaelik app;
   late TabsNotifier tabs;
   late TabsState Function() state;

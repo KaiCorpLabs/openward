@@ -5,6 +5,21 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// Brings a row into view, as little as it takes and whichever side it is
+/// out by; nothing moves if it is in view already. For lists that move a
+/// highlight while the focus stays in a search field: give the chosen row a
+/// `GlobalKey` and call this once it is laid out (after the frame). The row
+/// must be built: a lazy list that goes round from one end to the other has
+/// none there yet.
+void revealRow(BuildContext row) {
+  for (final side in const [
+    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+  ]) {
+    unawaited(Scrollable.ensureVisible(row, alignmentPolicy: side));
+  }
+}
+
 /// Tab, Shift+Tab and the arrows, in a list between other controls.
 ///
 /// They go to what is built, which in a lazy list is the view and little
@@ -90,20 +105,10 @@ class ListFocus {
     // Next in line, before it: see [_edge].
     if (_side(to) == 0) _edge.requestFocus();
     to.requestFocus();
-    _show(to);
+    revealRow(to.context!);
     // Past rows that were not built, how far it was is a guess until now.
     await WidgetsBinding.instance.endOfFrame;
-    if (to.hasPrimaryFocus) _show(to);
-  }
-
-  /// Into view, whichever side it is out by.
-  void _show(FocusNode node) {
-    for (final side in const [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    ]) {
-      unawaited(Scrollable.ensureVisible(node.context!, alignmentPolicy: side));
-    }
+    if (to.hasPrimaryFocus) revealRow(to.context!);
   }
 
   /// Moves the list on, back or not, until there is something in it that

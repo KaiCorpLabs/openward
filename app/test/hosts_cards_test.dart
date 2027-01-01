@@ -5,8 +5,10 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/hosts/hosts_page.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 
@@ -216,6 +218,27 @@ void main() {
       await press(tester, arrow);
       expect(focused(), 'hosts.card.$to-1');
     }
+    await end(tester);
+  });
+
+  testWidgets('a card that goes leaves the keyboard in its place, and on no '
+      'other', (tester) async {
+    core.hostList = manyHosts(12);
+    await show(tester, const Size(1400, 900));
+    await focus(tester, 'host1-1');
+    await focus(tester, 'host2-1');
+    core.hostList = [
+      for (final h in core.hostList)
+        if (h.id != 'host2') h,
+    ];
+    ProviderScope.containerOf(tester.element(find.byType(HostsPage)))
+        .read(libraryProvider.notifier)
+        .refresh();
+    await tester.pump();
+    expect(card('host2'), findsNothing);
+    expect(focused(), isNull);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(), 'hosts.card.host3-1');
     await end(tester);
   });
 

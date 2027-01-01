@@ -13,6 +13,7 @@
 //!   field instead.
 
 mod settings;
+mod target;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -25,6 +26,7 @@ pub use settings::{
     Agent, Backspace, Environment, EnvironmentMark, FlowControl, HostKeyPolicy, IDENTITY_FIELDS,
     Jump, Parity, Protocol, Proxy, ProxyServer, Route, SerialLine, Settings, UseIdentity,
 };
+pub use target::{TargetError, TypedTarget, parse_stored_target, parse_target};
 
 /// Fields a newer version wrote that this one does not know.
 pub type Extra = BTreeMap<String, ciborium::Value>;

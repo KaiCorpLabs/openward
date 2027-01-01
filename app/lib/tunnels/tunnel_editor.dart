@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/address.dart' show parsePort;
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../hosts/editor/pickers.dart';
 import '../hosts/editors.dart';
 import '../hosts/host_actions.dart' show overSsh;
 import '../l10n/l10n.dart';
@@ -144,10 +146,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     super.dispose();
   }
 
-  int? _port(TextEditingController c) {
-    final n = int.tryParse(c.text.trim());
-    return n == null || n < 1 || n > 65535 ? null : n;
-  }
+  int? _port(TextEditingController c) => parsePort(c.text);
 
   String? _validate(AppLocalizations l) {
     if (_label.text.trim().isEmpty) return l.tunnelNeedsName;
@@ -252,6 +251,18 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     );
   }
 
+  Future<void> _pickHost() async {
+    final library = ref.read(libraryProvider);
+    final id = await pickHost(
+      context,
+      library,
+      // Tunnels go over SSH.
+      hosts: library.hosts.where((h) => overSsh(h) || h.id == _host),
+      title: context.l10n.host,
+    );
+    if (id != null && mounted) setState(() => _host = id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ow = context.ow;
@@ -282,6 +293,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       onSave: _save,
       onSaveAndConnect: () => _save(open: true),
       saveAndConnectLabel: l.saveAndOpen,
+      connectIsMain: widget.tunnel == null,
       onDelete: widget.tunnel == null ? null : _delete,
       snapshot: _snapshot,
       children: [
@@ -302,21 +314,11 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
             Expanded(
               child: labelled(
                 l.host,
-                DropdownButtonFormField<String>(
+                PickerField(
                   key: const ValueKey('tunnel.host'),
-                  style: fieldTextStyle(context),
-                  isExpanded: true,
-                  initialValue: _host,
-                  items: [
-                    // Tunnels go over SSH.
-                    for (final h in library.hosts)
-                      if (overSsh(h) || h.id == _host)
-                        DropdownMenuItem(
-                          value: h.id,
-                          child: Text(h.label, overflow: TextOverflow.ellipsis),
-                        ),
-                  ],
-                  onChanged: (v) => setState(() => _host = v),
+                  label: l.host,
+                  value: _host == null ? null : library.host(_host!)?.label,
+                  onTap: _pickHost,
                 ),
               ),
             ),

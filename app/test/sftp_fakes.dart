@@ -20,6 +20,7 @@ import 'package:vaelik/tabs/tabs.dart';
 import 'package:flutter_test/flutter_test.dart' show Fake;
 import 'package:vaelik/ui/themes.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
 FileEntry fileEntry(
@@ -41,7 +42,7 @@ FileEntry fileEntry(
 );
 
 /// This machine's side as the core tells it: a home with a folder in it.
-class LocalSideApi extends Fake implements RustLibApi {
+class LocalSideApi extends Fake with CoreAddresses implements RustLibApi {
   final tree = <String, List<FileEntry>>{
     '/home/me': [fileEntry('docs', kind: FileKind.dir), fileEntry('here.txt')],
     '/home': [fileEntry('me', kind: FileKind.dir)],

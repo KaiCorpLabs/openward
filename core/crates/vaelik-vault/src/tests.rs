@@ -417,6 +417,188 @@ fn deleting_a_group_moves_its_contents_up() {
     assert_eq!(v.get(h).unwrap().rev, 2);
 }
 
+/// Whatever names it (a workspace, the recent connections) finds it again.
+#[test]
+fn a_deleted_host_comes_back_as_it_was_with_its_tunnels() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.db");
+    let params = vaelik_crypto::password::KdfParams::new(65536, 1).unwrap();
+    let mut v = Vault::create_encrypted(&path, b"public password", params).unwrap();
+    let prod = v.create(group("prod", None, Settings::default())).unwrap();
+    let Data::Host(mut h) = host("db", Some(prod), Settings::default()) else {
+        unreachable!()
+    };
+    h.favorite = Some(3);
+    h.tags = vec!["postgres".into()];
+    h.extra
+        .insert("color".into(), ciborium::Value::Text("teal".into()));
+    let db = v.create(Data::Host(h)).unwrap();
+    let pg = v
+        .create(tunnel("pg", db, ForwardKind::Local, Some(("::1", 5432))))
+        .unwrap();
+    let socks = v
+        .create(tunnel("socks", db, ForwardKind::Dynamic, None))
+        .unwrap();
+    let all = [db, pg, socks];
+    let before = all.map(|id| v.get(id).unwrap().clone());
+
+    v.delete(db).unwrap();
+    assert!(all.iter().all(|id| v.get(*id).is_none()));
+    v.undo_delete(db).unwrap();
+    let as_before = |v: &Vault| {
+        for old in &before {
+            let now = v.get(old.id).unwrap();
+            assert_eq!(now.body.data, old.body.data);
+            assert_eq!(now.body.created, old.body.created);
+            assert_eq!(now.rev, old.rev + 1);
+        }
+        assert_eq!(v.items().count(), 4);
+    };
+    as_before(&v);
+    // Once is enough.
+    assert!(matches!(v.undo_delete(db), Err(Error::NotFound(id)) if id == db));
+
+    drop(v);
+    let v = Vault::open_encrypted(&path, b"public password").unwrap();
+    assert!(v.set_aside().is_empty());
+    as_before(&v);
+}
+
+#[test]
+fn a_deleted_group_takes_back_what_is_still_where_it_left_it() {
+    let mut v = Vault::open_in_memory().unwrap();
+    let root = v.create(group("root", None, Settings::default())).unwrap();
+    let other = v.create(group("other", None, Settings::default())).unwrap();
+    let deploy = Settings {
+        user: Some("deploy".into()),
+        ..Settings::default()
+    };
+    let mid = v.create(group("mid", Some(root), deploy)).unwrap();
+    let leaf = v
+        .create(group("leaf", Some(mid), Settings::default()))
+        .unwrap();
+    let mut inside = |label: &str, group| {
+        v.create(host(label, Some(group), Settings::default()))
+            .unwrap()
+    };
+    let (web, db, deep) = (inside("web", mid), inside("db", mid), inside("deep", leaf));
+    let sibling = inside("sibling", root);
+
+    v.delete(mid).unwrap();
+    assert_eq!(v.effective(deep).unwrap().settings.user, None);
+    // Meanwhile one is renamed, and another is moved.
+    v.update(web, 2, host("web-1", Some(root), Settings::default()))
+        .unwrap();
+    v.update(db, 2, host("db", Some(other), Settings::default()))
+        .unwrap();
+
+    v.undo_delete(mid).unwrap();
+    assert_eq!(v.group(mid).unwrap().parent, Some(root));
+    assert_eq!(v.group(leaf).unwrap().parent, Some(mid));
+    assert_eq!(v.host(web).unwrap().group, Some(mid));
+    assert_eq!(v.host(web).unwrap().label, "web-1");
+    assert_eq!(v.host(db).unwrap().group, Some(other));
+    assert_eq!(v.host(sibling).unwrap().group, Some(root));
+    for id in [web, deep] {
+        let e = v.effective(id).unwrap();
+        assert_eq!(e.settings.user.as_deref(), Some("deploy"));
+        assert_eq!(e.origin("user"), Some(Origin::Group(mid)));
+    }
+}
+
+#[test]
+fn only_the_last_host_or_group_deleted_comes_back() {
+    let mut v = Vault::open_in_memory().unwrap();
+    let bastion = v
+        .create(host("bastion", None, Settings::default()))
+        .unwrap();
+    let jump = Settings {
+        route: Some(Route::Jump(vec![Jump::Host(bastion)])),
+        ..Settings::default()
+    };
+    let web = v.create(host("web", None, jump)).unwrap();
+    v.delete(web).unwrap();
+    // One that is refused takes nobody's place.
+    assert!(v.delete(web).is_err());
+    v.undo_delete(web).unwrap();
+    assert!(matches!(v.delete(bastion), Err(Error::InUse(..))));
+
+    v.delete(web).unwrap();
+    v.delete(bastion).unwrap();
+    // It would jump through one that is not there.
+    assert!(matches!(v.undo_delete(web), Err(Error::NotFound(id)) if id == web));
+    assert!(v.hosts().is_empty());
+    v.undo_delete(bastion).unwrap();
+    assert_eq!(v.hosts().len(), 1);
+}
+
+#[test]
+fn a_deletion_is_forgotten_when_the_vault_is_locked() {
+    let dir = tempfile::tempdir().unwrap();
+    let params = vaelik_crypto::password::KdfParams::new(65536, 1).unwrap();
+    let mut v =
+        Vault::create_encrypted(&dir.path().join("vault.db"), b"public password", params).unwrap();
+    let web = v.create(host("web", None, Settings::default())).unwrap();
+    v.delete(web).unwrap();
+    v.lock_in_place().unwrap();
+    assert!(v.last_deleted.is_none());
+    assert!(matches!(v.undo_delete(web), Err(Error::Locked)));
+    v.unlock_in_place(b"public password").unwrap();
+    assert!(matches!(v.undo_delete(web), Err(Error::NotFound(_))));
+    assert!(v.hosts().is_empty());
+}
+
+/// As if it had been there when they were deleted.
+#[test]
+fn a_host_that_comes_back_does_not_name_an_identity_or_a_key_deleted_since() {
+    let dir = tempfile::tempdir().unwrap();
+    let params = vaelik_crypto::password::KdfParams::new(65536, 1).unwrap();
+    let mut v =
+        Vault::create_encrypted(&dir.path().join("vault.db"), b"public password", params).unwrap();
+    let ops = v.create(identity("ops", "ops", "~/.ssh/o")).unwrap();
+    let key = v
+        .create_secret(SecretKind::PrivateKey, "key", "key", "value-TEST")
+        .unwrap();
+    let file = "~/.ssh/id_fixture".to_owned();
+    let settings = Settings {
+        identity_files: Some(vec![file.clone(), format!("vault:{key}")]),
+        ..uses(ops)
+    };
+    let web = v.create(host("web", None, settings)).unwrap();
+    v.delete(web).unwrap();
+    v.delete(ops).unwrap();
+    v.delete_secret(&key).unwrap();
+    assert!(v.get(web).is_none());
+
+    v.undo_delete(web).unwrap();
+    let back = &v.host(web).unwrap().settings;
+    assert_eq!(back.identity, None);
+    assert_eq!(back.identity_files, Some(vec![file]));
+}
+
+#[test]
+fn an_undo_that_cannot_be_written_changes_nothing_and_can_be_tried_again() {
+    let mut v = Vault::open_in_memory().unwrap();
+    let prod = v.create(group("prod", None, Settings::default())).unwrap();
+    let web = v
+        .create(host("web", Some(prod), Settings::default()))
+        .unwrap();
+    v.delete(prod).unwrap();
+    v.store
+        .conn()
+        .execute_batch(
+            "CREATE TRIGGER full BEFORE INSERT ON items
+             BEGIN SELECT RAISE(FAIL, 'injected'); END;",
+        )
+        .unwrap();
+    assert!(matches!(v.undo_delete(prod), Err(Error::Sql(_))));
+    assert!(v.get(prod).is_none());
+    assert_eq!(v.host(web).unwrap().group, None);
+    v.store.conn().execute_batch("DROP TRIGGER full").unwrap();
+    v.undo_delete(prod).unwrap();
+    assert_eq!(v.host(web).unwrap().group, Some(prod));
+}
+
 #[test]
 fn a_jump_host_in_use_cannot_be_deleted() {
     let mut v = Vault::open_in_memory().unwrap();

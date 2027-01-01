@@ -603,6 +603,17 @@ impl Vaelik {
         })?
     }
 
+    /// Brings back the host or group `id`, with its tunnels and what was
+    /// inside. Only the last one deleted, and not once the vault is locked:
+    /// otherwise it is not found, and nothing changes.
+    pub fn undo_delete(&self, id: String) -> Result<(), VaultError> {
+        let gate = self.app.security().gate();
+        super::security::access(&gate, false, || {
+            self.app.undo_delete(super::vault::id(&id)?)?;
+            Ok(())
+        })?
+    }
+
     /// What importing `~/.ssh/config` (or `file`) would bring, in the
     /// file's order. An empty list: no file, or no hosts in it.
     pub fn preview_ssh_config(&self, file: Option<String>) -> Vec<ImportPreview> {

@@ -666,15 +666,19 @@ impl SettingsSpec {
                             port: j.port,
                             extra,
                         }),
-                        (None, None) => Err(anyhow::anyhow!("a jump needs a host or an address")),
+                        (None, None) => Err(anyhow::Error::new(vaelik_app::vault::Error::Invalid(
+                            "a jump needs a host or an address",
+                        ))),
                     })
                     .collect::<anyhow::Result<_>>()?,
             )),
         };
-        let server = || {
+        let server = || -> anyhow::Result<ProxyServer> {
             let host = self.proxy_host.trim();
             if host.is_empty() || self.proxy_port == 0 {
-                anyhow::bail!("a proxy needs a host and a port");
+                return Err(
+                    vaelik_app::vault::Error::Invalid("a proxy needs a host and a port").into(),
+                );
             }
             Ok(ProxyServer {
                 host: host.to_owned(),
@@ -711,7 +715,9 @@ impl SettingsSpec {
             Some(EnvironmentKind::Mark) => {
                 let name = self.environment_name.trim();
                 if name.is_empty() {
-                    anyhow::bail!("an environment needs a name");
+                    return Err(
+                        vaelik_app::vault::Error::Invalid("an environment needs a name").into(),
+                    );
                 }
                 let short = self.environment_short.trim();
                 Some(Environment::Mark(EnvironmentMark {
@@ -1235,6 +1241,33 @@ mod tests {
         let installed = VaultError::from(E::MigrationInstalled("directory sync failed".into()));
         assert_eq!(installed.kind, VaultErrorKind::Storage);
         assert!(installed.message.contains("was installed; reopen"));
+    }
+
+    #[test]
+    fn settings_that_miss_something_are_invalid() {
+        let jump = SettingsSpec {
+            route: Some(RouteKind::Jump),
+            jumps: vec![JumpSpec::default()],
+            ..SettingsSpec::default()
+        };
+        let proxy = SettingsSpec {
+            proxy: Some(ProxyKind::Http),
+            proxy_port: 8080,
+            ..SettingsSpec::default()
+        };
+        let mark = SettingsSpec {
+            environment: Some(EnvironmentKind::Mark),
+            ..SettingsSpec::default()
+        };
+        for (spec, message) in [
+            (jump, "a jump needs a host or an address"),
+            (proxy, "a proxy needs a host and a port"),
+            (mark, "an environment needs a name"),
+        ] {
+            let e = VaultError::from(spec.apply(&mut Settings::default()).unwrap_err());
+            assert_eq!(e.kind, VaultErrorKind::Invalid, "{message}");
+            assert_eq!(e.message, message);
+        }
     }
 
     /// A wrong password or kit is told apart from data that is damaged:

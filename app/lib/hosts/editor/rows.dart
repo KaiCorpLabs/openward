@@ -3,11 +3,13 @@
 
 import 'package:flutter/material.dart';
 
-import '../../core/address.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
+
+import 'form.dart';
+import 'pickers.dart';
 
 /// «Advanced»: folds the settings that are changed less often, and says
 /// how many of them are set here.
@@ -156,8 +158,11 @@ class SettingRow extends StatelessWidget {
       ),
     );
     final inheritedBox = Tooltip(
-      message: l.setHereHint,
+      // With the origin: a long one does not fit whole in the box.
+      message: '$origin. ${l.setHereHint}',
       waitDuration: OwMotion.hint,
+      // What is below says it already.
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
         label: '$label: $inherited',
@@ -197,7 +202,7 @@ class SettingRow extends StatelessWidget {
                       Flexible(
                         child: Text(
                           origin,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.right,
                           style: TextStyle(
@@ -446,31 +451,26 @@ class _DashedBorder extends CustomPainter {
 class JumpChain extends StatelessWidget {
   const JumpChain({
     super.key,
-    required this.jumps,
-    required this.hosts,
-    required this.address,
+    required this.form,
     required this.label,
-    required this.onChanged,
+    required this.onPickHost,
   });
 
-  final List<JumpSpec> jumps;
-  final List<(String, String)> hosts;
-  final TextEditingController address;
+  final SettingsForm form;
   final String Function(JumpSpec) label;
-  final VoidCallback onChanged;
 
-  void _addAddress() {
-    final j = parseJumpAddress(address.text);
-    if (j == null) return;
-    jumps.add(j);
-    address.clear();
-    onChanged();
+  /// Asks for a saved host, and adds it.
+  final VoidCallback onPickHost;
+
+  void _addAddress(AppLocalizations l) {
+    if (!form.takeJump()) form.point((field: 'jump', text: l.jumpInvalid));
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
     final l = context.l10n;
+    final jumps = form.jumps;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -493,10 +493,7 @@ class JumpChain extends StatelessWidget {
                   jumps[i].hostId != null ? Icons.dns_outlined : Icons.lan,
                   size: 14,
                 ),
-                onDeleted: () {
-                  jumps.removeAt(i);
-                  onChanged();
-                },
+                onDeleted: () => form.update(() => jumps.removeAt(i)),
               ),
             ],
             if (jumps.isEmpty)
@@ -507,67 +504,60 @@ class JumpChain extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          style: fieldTextStyle(context),
-          key: ValueKey(jumps.length),
-          decoration: InputDecoration(hintText: l.addSavedHost),
-          items: [
-            for (final (id, name) in hosts)
-              DropdownMenuItem(value: id, child: Text(name)),
-          ],
-          onChanged: (id) {
-            if (id == null) return;
-            jumps.add(JumpSpec(hostId: id));
-            onChanged();
-          },
+        PickerField(
+          key: const ValueKey('jump.host'),
+          label: l.addSavedHost,
+          hint: l.addSavedHost,
+          onTap: onPickHost,
         ),
         const SizedBox(height: 8),
         TextField(
-          controller: address,
+          key: const ValueKey('jump.address'),
+          controller: form.jumpAddress,
+          focusNode: form.focus['jump'],
+          onChanged: (_) => form.edited('jump'),
           decoration: InputDecoration(
             hintText: l.orAnAddress,
+            errorText: form.errorOn('jump'),
+            errorMaxLines: 3,
             suffixIcon: IconButton(
               tooltip: l.add,
               icon: const Icon(Icons.add, size: 16),
-              onPressed: _addAddress,
+              onPressed: () => _addAddress(l),
             ),
           ),
-          onSubmitted: (_) => _addAddress(),
+          onSubmitted: (_) => _addAddress(l),
         ),
       ],
     );
   }
 }
 
+/// Adds to `tags` those in `text`, separated by commas.
+void addTags(List<String> tags, String text) {
+  for (final t in text.split(',').map((t) => t.trim())) {
+    if (t.isNotEmpty && !tags.contains(t)) tags.add(t);
+  }
+}
+
 /// Tags as chips, with a field to add more (Enter or a comma).
 class TagsField extends StatefulWidget {
-  const TagsField({super.key, required this.tags});
+  const TagsField({super.key, required this.tags, required this.typed});
 
   final List<String> tags;
+
+  /// The one being typed: whoever saves adds it too, with [addTags].
+  final TextEditingController typed;
 
   @override
   State<TagsField> createState() => _TagsFieldState();
 }
 
 class _TagsFieldState extends State<TagsField> {
-  final _field = TextEditingController();
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  void _add(String text) {
-    final tags = text
-        .split(',')
-        .map((t) => t.trim())
-        .where((t) => t.isNotEmpty && !widget.tags.contains(t));
-    setState(() {
-      widget.tags.addAll(tags);
-      _field.clear();
-    });
-  }
+  void _add(String text) => setState(() {
+    addTags(widget.tags, text);
+    widget.typed.clear();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -622,7 +612,7 @@ class _TagsFieldState extends State<TagsField> {
             constraints: const BoxConstraints(minWidth: 80, maxWidth: 160),
             child: TextField(
               key: const ValueKey('host.tags'),
-              controller: _field,
+              controller: widget.typed,
               decoration: InputDecoration(
                 hintText: l.addTag,
                 isCollapsed: true,

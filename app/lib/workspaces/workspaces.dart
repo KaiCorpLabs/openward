@@ -47,7 +47,7 @@ WorkspaceTarget _targetOf(ConnectionController c) {
 QuickTarget? _quick(WorkspaceTarget t) {
   final address = t.address;
   if (address == null) return null;
-  if (address.contains('://')) return QuickTarget.parse(address);
+  if (address.contains('://')) return QuickTarget.parseStored(address);
   return QuickTarget(address: address, user: t.user, port: t.port);
 }
 

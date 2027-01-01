@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vaelik/core/rust_init.dart';
 import 'package:vaelik/core/version.dart';
+import 'package:vaelik/src/rust/api/address.dart';
 import 'package:vaelik/src/rust/api/app.dart';
 import 'package:vaelik/src/rust/api/backups.dart';
 import 'package:vaelik/src/rust/api/highlight.dart';
@@ -33,6 +34,7 @@ import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/workspaces.dart';
 import 'package:vaelik/terminal/rule_engine.dart';
 
+import '../test/address_fake.dart';
 import '../test/core_folder.dart';
 import '../test/measure.dart' show measured;
 
@@ -746,6 +748,68 @@ void main() {
     expect(app.hosts().single.groupId, isNull);
   });
 
+  test('a host or a group deleted comes back as it was', () async {
+    final group = await app.createGroup(
+      spec: const GroupSpec(
+        name: 'prod',
+        settings: SettingsSpec(user: 'deploy'),
+      ),
+    );
+    final host = await app.createHost(
+      spec: HostSpec(
+        label: 'db',
+        address: 'db.example.com',
+        groupId: group,
+        tags: const ['postgres'],
+      ),
+    );
+    final tunnel = await app.createTunnel(
+      spec: TunnelSpec(
+        label: 'Postgres',
+        hostId: host,
+        kind: TunnelKind.local,
+        listenPort: 15432,
+        destHost: 'localhost',
+        destPort: 5432,
+        autostart: false,
+      ),
+    );
+
+    await app.delete(id: host);
+    expect(app.hosts(), isEmpty);
+    expect(app.tunnels(), isEmpty);
+    await app.undoDelete(id: host);
+    final back = app.hosts().single;
+    expect((back.id, back.label, back.groupId), (host, 'db', group));
+    expect(back.tags, ['postgres']);
+    expect(app.tunnels().single.id, tunnel);
+    expect(app.tunnels().single.spec.hostId, host);
+    // Once: it is no longer deleted.
+    await expectLater(
+      app.undoDelete(id: host),
+      throwsA(isVault(VaultErrorKind.notFound)),
+    );
+
+    // A group, with the hosts that were in it and what they inherit.
+    await app.delete(id: group);
+    expect(app.groups(), isEmpty);
+    expect(app.hosts().single.groupId, isNull);
+    expect(app.hosts().single.user, isNot('deploy'));
+    await app.undoDelete(id: group);
+    expect(app.groups().single.id, group);
+    expect(app.hosts().single.groupId, group);
+    expect(app.hosts().single.user, 'deploy');
+
+    // Only the last one deleted.
+    await app.delete(id: host);
+    await app.delete(id: group);
+    await expectLater(
+      app.undoDelete(id: host),
+      throwsA(isVault(VaultErrorKind.notFound)),
+    );
+    expect(app.hosts(), isEmpty);
+  });
+
   test('importing an ssh config', () async {
     final config = File('${dir.path}/config')
       ..writeAsStringSync('''
@@ -933,6 +997,31 @@ Host db
       top.origins.firstWhere((o) => o.field == 'port').origin,
       OriginKind.default_,
     );
+  });
+
+  // The tests that run without the core read addresses with a copy of its
+  // rules: this is what keeps it a copy.
+  test('addresses are read by the core as the tests read them', () {
+    Object read(TargetView Function(String) parse, String text) {
+      try {
+        return parse(text);
+      } on TargetProblem catch (problem) {
+        return problem;
+      }
+    }
+
+    for (final text in addressesToRead) {
+      expect(
+        read((t) => parseTarget(text: t), text),
+        read(readAddress, text),
+        reason: '«$text»',
+      );
+      expect(
+        read((t) => parseStoredTarget(text: t), text),
+        read((t) => readAddress(t, colonInUser: true), text),
+        reason: '«$text», stored',
+      );
+    }
   });
 
   test('a local shell', () async {

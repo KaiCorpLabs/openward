@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -21,7 +22,12 @@ import '../tabs/drag.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
 import '../terminal/keys.dart';
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/focus_ring.dart';
+import '../ui/list_focus.dart' show revealRow;
+import '../ui/row_keys.dart';
+import '../ui/search_picker.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../ui/wolf.dart';
@@ -50,13 +56,21 @@ class _Section {
   final List<HostView> hosts;
 }
 
-/// Which columns the list has room for.
+/// How many tags have a filter in sight, and on a phone: the rest are in a
+/// list to search, or they would leave no room for the hosts.
+const _tagsShown = 12;
+const _tagsShownCompact = 6;
+
+/// Which columns the list has room for, of those that say something.
 class _Columns {
-  const _Columns(this.width)
-    : star = width >= 480,
-      address = width >= 620,
-      environment = width >= 760,
-      system = width >= 900;
+  const _Columns(
+    this.width, {
+    required bool hasEnvironment,
+    required bool hasSystem,
+  }) : star = width >= 480,
+       address = width >= 620,
+       environment = width >= 760 && hasEnvironment,
+       system = width >= 900 && hasSystem;
 
   final double width;
 
@@ -86,9 +100,19 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   /// another line, and takes the focus along.
   final _cardKeys = <String, GlobalKey>{};
 
+  /// What takes the keyboard in each host's row or card and in each group's
+  /// title, by their ids: the search sends it there.
+  final _nodes = <String, FocusNode>{};
+
+  FocusNode _node(String id) =>
+      _nodes[id] ??= FocusNode(debugLabel: 'HostsPage');
+
   @override
   void dispose() {
     _query.dispose();
+    for (final node in _nodes.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
@@ -107,6 +131,24 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     _systems.clear();
   });
 
+  /// Lets go of the filters that no host has any more: they have nothing to
+  /// press, and would go on hiding hosts.
+  void _prune(Library library) {
+    final hosts = library.hosts;
+    if (!hosts.any((h) => h.environment?.name == _env)) _env = null;
+    if (!hosts.any((h) => h.favorite != null)) _favorites = false;
+    final tags = {for (final h in hosts) ...h.tags};
+    _tags.removeWhere((t) => !tags.contains(t));
+    final systems = {for (final h in hosts) _systemKey(h)};
+    _systems.removeWhere(
+      (s) => !systems.contains(s) || !systems.any(systemKnown),
+    );
+  }
+
+  void _select(String id) {
+    if (mounted && id != _selected) setState(() => _selected = id);
+  }
+
   /// The system's filter: unknown («?») whether connecting could not tell
   /// it or has not yet.
   static String _systemKey(HostView h) {
@@ -121,32 +163,11 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     return s.name.isEmpty ? systemName(context.l10n, s.code) : s.name;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ow = context.ow;
-    final c = ow.colors;
-    final library = ref.watch(libraryProvider);
-    // Which sessions there are, not every change of focus or panes.
-    ref.watch(tabsProvider.select((s) => Object.hashAll(s.sessions)));
-    final sessions = ref.read(tabsProvider).sessions.toList();
-    final recent = ref.watch(recentProvider).connections;
-    final actions = HostActions(context, ref);
-    // When each host was last connected: the newest entry comes first.
-    final last = <String, int>{};
-    for (final r in recent) {
-      if (r.hostId case final id?) last.putIfAbsent(id, () => r.at);
-    }
-    final q = _query.text.trim();
-    final matcher = HostMatcher(q, ref.read(libraryProvider));
-    final lower = q.toLowerCase();
+  /// What the filters leave, in the order it is shown.
+  List<_Section> _sections(Library library) {
+    final matcher = HostMatcher(_query.text, library);
     bool keep(HostView h) {
-      if (!matcher.isEmpty &&
-          !matcher.matches(h) &&
-          !(h.system != null &&
-              (h.system!.code == lower ||
-                  systemText(context, h).toLowerCase().contains(lower)))) {
-        return false;
-      }
+      if (!matcher.isEmpty && !matcher.matches(h)) return false;
       if (_env != null && h.environment?.name != _env) return false;
       if (_favorites && h.favorite == null) return false;
       if (_tags.isNotEmpty && !h.tags.any(_tags.contains)) return false;
@@ -186,6 +207,87 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     if (loose.isNotEmpty) {
       sections.add(_Section(null, 0, loose.length, true, loose));
     }
+    return sections;
+  }
+
+  /// Enter in the search: the host called what was typed, or else the first
+  /// one in sight.
+  void _connectFound() {
+    final library = ref.read(libraryProvider);
+    final matcher = HostMatcher(_query.text, library);
+    if (matcher.isEmpty) return;
+    final found = [for (final s in _sections(library)) ...s.hosts];
+    final host = found.where(matcher.isExact).firstOrNull ?? found.firstOrNull;
+    if (host != null) HostActions(context, ref).connect(host);
+  }
+
+  /// Down in the search: to the first host, or to the first group when it
+  /// has none near.
+  void _toList() {
+    bool there(FocusNode? node) => node?.context?.mounted ?? false;
+    // A list that was scrolled down has to build its start again.
+    if (_nodes.values.where(there).firstOrNull case final any?) {
+      final list = Scrollable.of(any.context!).position;
+      if (list.pixels > list.minScrollExtent) list.jumpTo(list.minScrollExtent);
+    }
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        final sections = _sections(ref.read(libraryProvider));
+        final host = sections.expand((s) => s.hosts).firstOrNull;
+        final group = sections.map((s) => s.group).nonNulls.firstOrNull;
+        final node = [
+          _nodes[host?.id],
+          _nodes[group?.id],
+        ].where(there).firstOrNull;
+        if (node == null) return;
+        node.requestFocus();
+        revealRow(node.context!);
+      })
+      ..ensureVisualUpdate();
+  }
+
+  KeyEventResult _onSearchKey(FocusNode _, KeyEvent event) {
+    // An input method picks its words with these keys. Android's marks every
+    // word being written, and gets the keys of a keyboard first.
+    if (_query.value.composing.isValid &&
+        defaultTargetPlatform != TargetPlatform.android) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (const SingleActivator(LogicalKeyboardKey.escape).accepts(event, keys)) {
+      setState(_query.clear);
+      return KeyEventResult.handled;
+    }
+    if (const SingleActivator(LogicalKeyboardKey.arrowDown)
+        .accepts(event, keys)) {
+      _toList();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = context.ow;
+    final c = ow.colors;
+    final library = ref.watch(libraryProvider);
+    // Watched too: it is built again with what is left.
+    ref.listen(libraryProvider, (_, now) => _prune(now));
+    // Of all the hosts, not of those found: the columns stay while typing.
+    final hasEnvironment = library.hosts.any((h) => h.environment != null);
+    final hasSystem = library.hosts.any((h) => systemKnown(h.system?.code));
+    // Which sessions there are, not every change of focus or panes.
+    ref.watch(tabsProvider.select((s) => Object.hashAll(s.sessions)));
+    final sessions = ref.read(tabsProvider).sessions.toList();
+    final recent = ref.watch(recentProvider).connections;
+    final actions = HostActions(context, ref);
+    // When each host was last connected: the newest entry comes first.
+    final last = <String, int>{};
+    for (final r in recent) {
+      if (r.hostId case final id?) last.putIfAbsent(id, () => r.at);
+    }
+    final sections = _sections(library);
     final empty = library.hosts.isEmpty && library.groups.isEmpty;
     final top = [
       _header(context, library, actions),
@@ -213,27 +315,33 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!short) ...top,
-            if (empty)
-              Expanded(
-                child: short
-                    ? ListView(children: [...top, _empty(context, actions)])
-                    : Center(
-                        child: SingleChildScrollView(
-                          child: _empty(context, actions),
-                        ),
-                      ),
-              )
-            else ...[
-              Expanded(
-                // On its side always the list, with the search in it: another
-                // one would drop what is being typed.
-                child: sections.isEmpty && !short
+            // The same one with no host left: the keyboard stays in it.
+            Expanded(
+              key: const ValueKey('hosts.list'),
+              child: RowsFocus(
+                child: empty
+                    ? short
+                          ? ListView(
+                              children: [...top, _empty(context, actions)],
+                            )
+                          : Center(
+                              child: SingleChildScrollView(
+                                child: _empty(context, actions),
+                              ),
+                            )
+                    // On its side always the list, with the search in it:
+                    // another one would drop what is being typed.
+                    : sections.isEmpty && !short
                     ? _nothing(context)
                     : LayoutBuilder(
                         builder: (context, box) => _list(
                           context,
                           sections,
-                          _Columns(box.maxWidth),
+                          _Columns(
+                            box.maxWidth,
+                            hasEnvironment: hasEnvironment,
+                            hasSystem: hasSystem,
+                          ),
                           sessions,
                           last,
                           actions,
@@ -242,12 +350,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                         ),
                       ),
               ),
-              // Its keys and its drag are the desktop's.
-              if (!touchFirst) ...[
-                Divider(height: 1, color: c.border),
-                const SizedBox(height: 10),
-                _hints(context),
-              ],
+            ),
+            // Its keys and its drag are the desktop's.
+            if (!empty && !touchFirst) ...[
+              Divider(height: 1, color: c.border),
+              const SizedBox(height: 10),
+              _hints(context),
             ],
           ],
         ),
@@ -406,17 +514,21 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     return Row(
       children: [
         Expanded(
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): () =>
-                  setState(_query.clear),
-            },
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            includeSemantics: false,
+            onKeyEvent: _onSearchKey,
             child: TextField(
               key: const ValueKey('hosts.search'),
               controller: _query,
               // A finger comes to tap a host; the keyboard would cover them.
               autofocus: !touchFirst,
               onChanged: (_) => setState(() {}),
+              textInputAction: TextInputAction.go,
+              onSubmitted: (_) => _connectFound(),
+              // A phone's keyboard goes; a real one goes on here.
+              onEditingComplete: touchFirst ? null : () {},
               style: const TextStyle(fontSize: OwText.body),
               decoration: InputDecoration(
                 isDense: OwSize.dense,
@@ -486,6 +598,14 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       return n != 0 ? n : a.key.compareTo(b.key);
     }
 
+    final sorted = tags.entries.toList()..sort(byCount);
+    final most = compactLayout(context) ? _tagsShownCompact : _tagsShown;
+    // One that is on is always in sight.
+    final shown = [
+      ...sorted.take(most),
+      ...sorted.skip(most).where((t) => _tags.contains(t.key)),
+    ];
+    final more = sorted.length - shown.length;
     final favorites = hosts.where((h) => h.favorite != null).length;
     Widget gap() => Container(
       width: 1,
@@ -529,7 +649,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
               onTap: () => setState(() => _favorites = !_favorites),
             ),
           if (tags.isNotEmpty) gap(),
-          for (final t in tags.entries.toList()..sort(byCount))
+          for (final t in shown)
             FilterPill(
               key: ValueKey('hosts.filter.tag.${t.key}'),
               text: t.key,
@@ -540,6 +660,15 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                     ? _tags.remove(t.key)
                     : _tags.add(t.key),
               ),
+            ),
+          if (more > 0)
+            FilterPill(
+              key: const ValueKey('hosts.filter.tags.more'),
+              text: l.hostsMoreTags(more),
+              semanticLabel: '${l.hostsPickTags}, ${l.hostsMoreTags(more)}',
+              count: null,
+              on: false,
+              onTap: () => _pickTags(sorted),
             ),
           // Only with some system known: «unknown» alone is all of them.
           if (systems.keys.any(systemKnown)) ...[
@@ -566,6 +695,30 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     );
   }
 
+  /// Any of the tags, when there are too many to have them all in sight.
+  Future<void> _pickTags(List<MapEntry<String, int>> tags) async {
+    final l = context.l10n;
+    final picked = await pickSeveral<String>(
+      context,
+      title: l.hostsPickTags,
+      hint: l.hostsFindTag,
+      nothing: l.hostsNoTagMatches,
+      items: [
+        for (final t in tags)
+          PickerItem(value: t.key, title: t.key, trailing: '${t.value}'),
+      ],
+      chosen: {..._tags},
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _tags
+        ..clear()
+        ..addAll(picked);
+      // The hosts may have changed meanwhile.
+      _prune(ref.read(libraryProvider));
+    });
+  }
+
   Widget _list(
     BuildContext context,
     List<_Section> sections,
@@ -589,7 +742,8 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       sessions: mine(h),
       last: last[h.id],
       selected: h.id == _selected,
-      onSelect: () => setState(() => _selected = h.id),
+      node: _node(h.id),
+      onSelect: () => _select(h.id),
       actions: actions,
     );
     // A host dropped on a group goes into it; on «No group», out of any.
@@ -603,6 +757,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         count: s.count,
         depth: s.depth,
         open: s.open,
+        node: s.group == null ? null : _node(s.group!.id),
         onToggle: s.group == null || _filtering
             ? null
             : () => setState(() {
@@ -769,10 +924,13 @@ class FilterPill extends StatelessWidget {
     this.env,
     this.star = false,
     this.system,
+    this.semanticLabel,
   });
 
   final String text;
-  final int count;
+
+  /// Null for one that filters nothing by itself: it has more of them.
+  final int? count;
   final bool on;
   final VoidCallback onTap;
   final EnvironmentView? env;
@@ -780,6 +938,9 @@ class FilterPill extends StatelessWidget {
 
   /// A system's code, for its logo before the name.
   final String? system;
+
+  /// For a screen reader, when the text alone does not say what it does.
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -795,7 +956,7 @@ class FilterPill extends StatelessWidget {
     return Semantics(
       button: true,
       selected: on,
-      label: '$text, $count',
+      label: semanticLabel ?? (count == null ? text : '$text, $count'),
       onTap: onTap,
       excludeSemantics: true,
       child: FocusOutline(
@@ -836,16 +997,25 @@ class FilterPill extends StatelessWidget {
                     SystemGlyph(code: code, color: fg, size: 14),
                     const SizedBox(width: 5),
                   ],
-                  Text(text, style: style),
-                  const SizedBox(width: 6),
-                  Text(
-                    '$count',
-                    style: monoStyle(
-                      context,
-                      size: 12,
-                      color: fg.withValues(alpha: 0.75),
+                  Flexible(
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
                     ),
                   ),
+                  if (count case final count?) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '$count',
+                      style: monoStyle(
+                        context,
+                        size: 12,
+                        color: fg.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -992,6 +1162,7 @@ class _GroupHeader extends StatelessWidget {
     required this.count,
     required this.depth,
     required this.open,
+    required this.node,
     required this.onToggle,
     required this.onEdit,
     required this.onMenu,
@@ -1002,6 +1173,9 @@ class _GroupHeader extends StatelessWidget {
   final int count;
   final int depth;
   final bool open;
+
+  /// What takes the keyboard; null where there is nothing to do with it.
+  final FocusNode? node;
   final VoidCallback? onToggle;
   final VoidCallback? onEdit;
   final ValueChanged<Offset>? onMenu;
@@ -1053,14 +1227,16 @@ class _GroupHeader extends StatelessWidget {
       onLongPressStart: touchFirst
           ? (onMenu == null ? null : (d) => onMenu!(d.globalPosition))
           : null,
-      child: CallbackShortcuts(
+      child: RowKeys(
+        focusNode: node,
+        onMenu: onMenu,
         bindings: {
           if (onToggle != null && open)
             const SingleActivator(LogicalKeyboardKey.arrowLeft): onToggle!,
           if (onToggle != null && !open)
             const SingleActivator(LogicalKeyboardKey.arrowRight): onToggle!,
         },
-        child: FocusOutline(
+        builder: (context, node) => FocusOutline(
           radius: ow.shape.radius,
           child: MergeSemantics(
             child: Semantics(
@@ -1072,8 +1248,15 @@ class _GroupHeader extends StatelessWidget {
               },
               child: InkWell(
                 borderRadius: BorderRadius.circular(ow.shape.radius),
-                canRequestFocus: onToggle != null,
-                onTap: onToggle,
+                focusNode: node,
+                // While filtering it does not fold, but has its menu.
+                canRequestFocus: onToggle != null || onMenu != null,
+                onTap: onToggle == null
+                    ? null
+                    : () {
+                        if (!touchFirst) node.requestFocus();
+                        onToggle!();
+                      },
                 onDoubleTap: onEdit,
                 child: row,
               ),
@@ -1085,9 +1268,9 @@ class _GroupHeader extends StatelessWidget {
   }
 }
 
-/// A host as a row or a card: a click picks it, a double click or Enter
-/// connects; ⌥Enter opens its files, E its editor, F stars it. Dragged to
-/// the tab bar, it opens there.
+/// A host as a row or a card: a click picks it and leaves the keyboard on
+/// it, a double click or Enter connects; ⌥Enter opens its files, E its
+/// editor, F stars it. Dragged to the tab bar, it opens there.
 class _HostItem extends StatefulWidget {
   const _HostItem({
     required this.host,
@@ -1097,6 +1280,7 @@ class _HostItem extends StatefulWidget {
     required this.sessions,
     required this.last,
     required this.selected,
+    required this.node,
     required this.onSelect,
     required this.actions,
   });
@@ -1112,6 +1296,9 @@ class _HostItem extends StatefulWidget {
   /// When it was last connected, in ms since the epoch.
   final int? last;
   final bool selected;
+
+  /// What takes the keyboard in it.
+  final FocusNode node;
   final VoidCallback onSelect;
   final HostActions actions;
 
@@ -1121,7 +1308,34 @@ class _HostItem extends StatefulWidget {
 
 class _HostItemState extends State<_HostItem> {
   bool _hovered = false;
-  bool _focused = false;
+  final _clicks = DoubleClicks();
+
+  @override
+  void initState() {
+    super.initState();
+    KeyboardMode.active.addListener(_onKeyboard);
+  }
+
+  @override
+  void dispose() {
+    KeyboardMode.active.removeListener(_onKeyboard);
+    _clicks.dispose();
+    super.dispose();
+  }
+
+  /// The first key on a row that was clicked shows its buttons, for Tab to
+  /// go to them. They do not go with a press of the pointer: it may be on
+  /// one of them.
+  void _onKeyboard() {
+    if (KeyboardMode.active.value && widget.node.hasFocus) setState(() {});
+  }
+
+  /// A click on it, with either button.
+  void _pick() {
+    // A phone's keyboard, if it is up, stays.
+    if (!touchFirst) widget.node.requestFocus();
+    widget.onSelect();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1134,19 +1348,23 @@ class _HostItemState extends State<_HostItem> {
     final item = InkWell(
       key: ValueKey('hosts.${widget.card ? 'card' : 'row'}.${h.label}'),
       borderRadius: BorderRadius.circular(radius),
-      onFocusChange: (f) => setState(() => _focused = f),
+      focusNode: widget.node,
+      // Tab and the arrows pick it too.
+      onFocusChange: (focused) {
+        setState(() {});
+        if (focused) widget.onSelect();
+      },
+      onTapDown: (_) => _clicks.down(h.id),
+      onTapCancel: _clicks.cancel,
       // A tap connects on a phone, as a double click does here.
       onTap: touchFirst
           ? () {
               widget.onSelect();
               a.connect(h);
             }
-          : widget.onSelect,
-      onDoubleTap: touchFirst
-          ? null
           : () {
-              widget.onSelect();
-              a.connect(h);
+              _pick();
+              if (_clicks.second(h.id)) a.connect(h);
             },
       child: widget.card ? _card(context) : _row(context),
     );
@@ -1156,7 +1374,7 @@ class _HostItemState extends State<_HostItem> {
       child: GestureDetector(
         excludeFromSemantics: true,
         onSecondaryTapDown: (d) {
-          widget.onSelect();
+          _pick();
           unawaited(a.menu(d.globalPosition, a.hostMenu(h)));
         },
         // A touch screen's right click.
@@ -1169,7 +1387,9 @@ class _HostItemState extends State<_HostItem> {
         child: MouseRegion(
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
-          child: CallbackShortcuts(
+          child: RowKeys(
+            focusNode: widget.node,
+            onMenu: (at) => unawaited(a.menu(at, a.hostMenu(h))),
             bindings: {
               const SingleActivator(LogicalKeyboardKey.enter): () =>
                   a.connect(h),
@@ -1177,10 +1397,13 @@ class _HostItemState extends State<_HostItem> {
                   a.connect(h),
               const SingleActivator(LogicalKeyboardKey.enter, alt: true): () =>
                   a.sftp(h),
-              const CharacterActivator('e'): () => a.editHost(id: h.id),
-              const CharacterActivator('f'): () => a.toggleFavorite(h),
+              // Held down, they are still for one host, and once.
+              const CharacterActivator('e', includeRepeats: false): () =>
+                  a.editHost(id: h.id),
+              const CharacterActivator('f', includeRepeats: false): () =>
+                  a.toggleFavorite(h),
             },
-            child: FocusOutline(
+            builder: (context, _) => FocusOutline(
               radius: radius,
               child: Padding(
                 padding: EdgeInsets.only(bottom: widget.card ? 0 : OwSpace.s1),
@@ -1249,14 +1472,15 @@ class _HostItemState extends State<_HostItem> {
     );
   }
 
-  /// How it is doing and when it was last used; on hover or focus, its
-  /// actions instead.
+  /// How it is doing and when it was last used, if it is known; on hover or
+  /// with the keyboard on it, its actions instead.
   Widget _trailing(BuildContext context, {required bool compact}) {
     final l = context.l10n;
     final c = context.ow.colors;
     final h = widget.host;
     final a = widget.actions;
-    if (!touchFirst && (_hovered || _focused)) {
+    final keyboard = widget.node.hasFocus && KeyboardMode.active.value;
+    if (!touchFirst && (_hovered || keyboard)) {
       Widget small(String key, IconData icon, String tip, VoidCallback f) =>
           SizedBox.square(
             dimension: OwSize.control(28),
@@ -1315,8 +1539,10 @@ class _HostItemState extends State<_HostItem> {
               ? l.hostsOpenNow
               : status == Status.warning || status == Status.connecting
               ? hostStatusText(l, status)
+              // The list of the recent ones is short, and can be off: that it
+              // is not there does not mean never.
               : last == null
-              ? '—'
+              ? ''
               : agoText(
                   l,
                   DateTime.now().difference(
@@ -1460,14 +1686,6 @@ class _HostItemState extends State<_HostItem> {
                       Semantics(
                         label: shownEnv(l, env).name,
                         child: EnvChip(env),
-                      )
-                    else
-                      Text(
-                        l.envNoneNote,
-                        style: TextStyle(
-                          fontSize: OwText.small,
-                          color: c.textSubtle,
-                        ),
                       ),
                     const SizedBox(width: 8),
                     Expanded(

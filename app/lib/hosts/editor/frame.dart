@@ -31,6 +31,7 @@ class EditorFrame extends StatefulWidget {
     this.slivers,
     this.onSaveAndConnect,
     this.saveAndConnectLabel,
+    this.connectIsMain = false,
     this.onDelete,
     this.saveLabel,
     this.saveEnabled = true,
@@ -47,6 +48,10 @@ class EditorFrame extends StatefulWidget {
 
   /// The second way to save; "save and connect" by default.
   final String? saveAndConnectLabel;
+
+  /// The second way to save is the main button, as for what is new: one
+  /// makes a host to connect to it. Ctrl or ⌘ and Enter only save, always.
+  final bool connectIsMain;
   final VoidCallback? onDelete;
 
   /// The form, all of it built at once.
@@ -56,7 +61,7 @@ class EditorFrame extends StatefulWidget {
   /// not built.
   final List<Widget>? slivers;
 
-  /// The main button's text; "Save" by default.
+  /// The saving button's text; "Save" by default.
   final String? saveLabel;
   final bool saveEnabled;
 
@@ -117,33 +122,103 @@ class _EditorFrameState extends State<EditorFrame> {
     if (mounted) Navigator.pop(context, false);
   }
 
+  /// What closes the panel: «Delete» alone on the left and the rest on the
+  /// right, the main one last. They take more lines where they do not fit.
+  Widget _foot(BuildContext context) {
+    final l = context.l10n;
+    final EditorFrame(
+      :onSave,
+      :onSaveAndConnect,
+      :onDelete,
+      :saveEnabled,
+      :working,
+    ) = widget;
+    final ready = saveEnabled && !working;
+    final saveText = Text(widget.saveLabel ?? l.save);
+    final saveChild = working
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Flexible(child: Semantics(liveRegion: true, child: saveText)),
+            ],
+          )
+        : saveText;
+    Widget button(VoidCallback onPressed, Widget child, {required bool main}) =>
+        main
+        ? FilledButton(onPressed: ready ? onPressed : null, child: child)
+        : OutlinedButton(onPressed: ready ? onPressed : null, child: child);
+    final connectIsMain = widget.connectIsMain && onSaveAndConnect != null;
+    final saves = [
+      if (onSaveAndConnect != null)
+        button(
+          onSaveAndConnect,
+          Text(widget.saveAndConnectLabel ?? l.saveAndConnect),
+          main: connectIsMain,
+        ),
+      button(onSave, saveChild, main: !connectIsMain),
+    ];
+    final right = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: OwSpace.s4,
+      runSpacing: OwSpace.s4,
+      children: [
+        OutlinedButton(onPressed: _leave, child: Text(l.cancel)),
+        ...connectIsMain ? saves.reversed : saves,
+      ],
+    );
+    if (onDelete == null) {
+      return SizedBox(width: double.infinity, child: right);
+    }
+    final delete = TextButton(
+      onPressed: onDelete,
+      style: TextButton.styleFrom(foregroundColor: context.ow.colors.danger),
+      child: Text(l.delete),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final text =
+            MediaQuery.textScalerOf(context).scale(OwText.body) / OwText.body;
+        // Narrow, or with large text, it has a line of its own: beside it,
+        // the others would be left with no room.
+        if (box.maxWidth < 400 * text) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(alignment: Alignment.centerLeft, child: delete),
+              const SizedBox(height: OwSpace.s4),
+              right,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            delete,
+            const SizedBox(width: OwSpace.s4),
+            Expanded(child: right),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
     final theme = Theme.of(context);
-    final EditorFrame(
-      :title,
-      :subtitle,
-      :error,
-      :onSave,
-      :onSaveAndConnect,
-      :saveAndConnectLabel,
-      :onDelete,
-      :children,
-      :slivers,
-      :saveLabel,
-      :saveEnabled,
-      :working,
-    ) = widget;
+    final EditorFrame(:title, :subtitle, :error, :children, :slivers) = widget;
     const padding = EdgeInsets.fromLTRB(
       OwSpace.s12,
       OwSpace.s8,
       OwSpace.s8,
       OwSpace.s8,
     );
-    final saveText = Text(saveLabel ?? l.save);
     // Every way out but saving comes here (a click outside the panel
     // too): saving pops the route itself.
     return PopScope<bool>(
@@ -275,44 +350,7 @@ class _EditorFrameState extends State<EditorFrame> {
                   decoration: BoxDecoration(
                     border: Border(top: BorderSide(color: c.border)),
                   ),
-                  child: Row(
-                    children: [
-                      if (onDelete != null)
-                        TextButton(
-                          onPressed: onDelete,
-                          style: TextButton.styleFrom(
-                            foregroundColor: c.danger,
-                          ),
-                          child: Text(l.delete),
-                        ),
-                      if (onSaveAndConnect != null)
-                        TextButton(
-                          onPressed: onSaveAndConnect,
-                          child: Text(saveAndConnectLabel ?? l.saveAndConnect),
-                        ),
-                      const Spacer(),
-                      OutlinedButton(onPressed: _leave, child: Text(l.cancel)),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: saveEnabled && !working ? onSave : null,
-                        child: working
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const SizedBox.square(
-                                    dimension: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Semantics(liveRegion: true, child: saveText),
-                                ],
-                              )
-                            : saveText,
-                      ),
-                    ],
-                  ),
+                  child: _foot(context),
                 ),
               ],
             ),

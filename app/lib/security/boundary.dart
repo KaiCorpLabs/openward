@@ -14,6 +14,7 @@ import '../sftp/transfers.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' show quitQuestionProvider;
 import '../tabs/tabs.dart';
+import '../ui/undo.dart' show dropUndoUntilLock;
 import 'backups.dart';
 import 'lock_routes.dart';
 import 'quarantine.dart';
@@ -243,6 +244,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     _focus ??= FocusManager.instance.primaryFocus;
     ref.read(quitQuestionProvider).withdraw();
     ref.read(lockRoutesProvider).locked = true;
+    dropUndoUntilLock();
     ref.read(searchProvider.notifier).set('');
     clearLogViews(ref);
     for (final tab in ref.read(tabsProvider).tabs) {

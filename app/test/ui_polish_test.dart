@@ -26,9 +26,10 @@ import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart';
 import 'package:vaelik/ui/widgets.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
-class _MockRustApi extends Fake implements RustLibApi {
+class _MockRustApi extends Fake with CoreAddresses implements RustLibApi {
   @override
   String crateApiAppCoreVersion() => '0.1.0-test';
 }

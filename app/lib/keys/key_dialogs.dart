@@ -20,6 +20,7 @@ import '../src/rust/api/vault.dart';
 import '../tabs/connection_panels.dart';
 import '../tabs/messages.dart';
 import '../tabs/prompt_card.dart';
+import '../ui/list_focus.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'keys.dart';
@@ -791,6 +792,14 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
   KeyInstall? _install;
   int _selected = 0;
 
+  /// The chosen row, wherever it is.
+  final _row = GlobalKey();
+
+  /// Keeps it in view, once it is laid out.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_row.currentContext case final row?) revealRow(row);
+  });
+
   @override
   void dispose() {
     _query.dispose();
@@ -804,11 +813,9 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
     if (mounted) setState(() {});
   }
 
-  List<HostView> _hosts() {
-    final library = ref.read(libraryProvider);
-    final matcher = HostMatcher(_query.text, library);
+  List<HostView> _hosts(HostMatcher matcher) {
     // A key goes over SSH.
-    final hosts = library.hosts.where(overSsh).toList();
+    final hosts = matcher.library.hosts.where(overSsh).toList();
     return matcher.isEmpty ? hosts : matcher.filter(hosts);
   }
 
@@ -865,17 +872,37 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
   Widget _pick(BuildContext context) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final hosts = _hosts();
-    final typed = QuickTarget.parse(_query.text);
-    final pick = hosts.isEmpty
-        ? null
-        : hosts[_selected.clamp(0, hosts.length - 1)];
+    final matcher = HostMatcher(_query.text, ref.read(libraryProvider));
+    final hosts = _hosts(matcher);
+    // A key goes over SSH.
+    final typed = switch (QuickTarget.parse(_query.text)) {
+      final t? when t.protocol == ProtocolKind.ssh => t,
+      _ => null,
+    };
+    // Before the hosts: 10.0.0.5 is not to end up on 10.0.0.50.
+    final offered =
+        typed != null && (hosts.isEmpty || typedFirst(typed, hosts, matcher))
+        ? typed
+        : null;
+    final before = offered == null ? 0 : 1;
+    final count = before + hosts.length;
+    final selected = count == 0 ? -1 : _selected.clamp(0, count - 1);
+    final nothing = switch (QuickTarget.problemOf(_query.text)) {
+      TargetProblem.password => l.addressWithPassword,
+      TargetProblem.port => l.portRange,
+      _ => l.installKeyNoHosts,
+    };
     void go() {
-      if (pick != null) {
-        _start(host: pick);
-      } else if (typed != null) {
-        _start(target: typed);
-      }
+      if (count == 0) return;
+      selected < before
+          ? _start(target: offered)
+          : _start(host: hosts[selected - before]);
+    }
+
+    void move(int by) {
+      if (count == 0) return;
+      setState(() => _selected = (selected + by) % count);
+      _reveal();
     }
 
     return OverlayPanel(
@@ -884,15 +911,8 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): () =>
               Navigator.pop(context),
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () => setState(
-            () =>
-                _selected = hosts.isEmpty ? 0 : (_selected + 1) % hosts.length,
-          ),
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () => setState(
-            () => _selected = hosts.isEmpty
-                ? 0
-                : (_selected - 1 + hosts.length) % hosts.length,
-          ),
+          const SingleActivator(LogicalKeyboardKey.arrowDown): () => move(1),
+          const SingleActivator(LogicalKeyboardKey.arrowUp): () => move(-1),
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -909,7 +929,10 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
               key: const ValueKey('installKey.query'),
               controller: _query,
               autofocus: true,
-              onChanged: (_) => setState(() => _selected = 0),
+              onChanged: (_) {
+                setState(() => _selected = 0);
+                _reveal();
+              },
               onSubmitted: (_) => go(),
               decoration: InputDecoration(
                 isDense: OwSize.dense,
@@ -920,63 +943,76 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
             const SizedBox(height: 8),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 260),
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final (i, h) in hosts.indexed)
-                    Material(
-                      color: i == _selected ? c.selected : Colors.transparent,
-                      borderRadius: BorderRadius.circular(
-                        context.ow.shape.radius,
-                      ),
-                      child: InkWell(
-                        key: ValueKey('installKey.host.${h.label}'),
+              // All the rows built: the arrows go round from one end to the
+              // other.
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (offered != null)
+                      // Its ink needs a Material above the panel's colour.
+                      Material(
+                        key: selected == 0 ? _row : null,
+                        color: selected == 0 ? c.selected : Colors.transparent,
                         borderRadius: BorderRadius.circular(
                           context.ow.shape.radius,
                         ),
-                        onTap: () => _start(host: h),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: OwSpace.s5,
-                            vertical: OwSpace.s3,
+                        child: ListTile(
+                          key: const ValueKey('installKey.typed'),
+                          dense: true,
+                          leading: const Icon(Icons.lan_outlined, size: 18),
+                          title: Text(l.installKeyToAddress(offered.label)),
+                          onTap: () => _start(target: offered),
+                        ),
+                      ),
+                    for (final (i, h) in hosts.indexed)
+                      Material(
+                        key: i + before == selected ? _row : null,
+                        color: i + before == selected
+                            ? c.selected
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(
+                          context.ow.shape.radius,
+                        ),
+                        child: InkWell(
+                          key: ValueKey('installKey.host.${h.label}'),
+                          borderRadius: BorderRadius.circular(
+                            context.ow.shape.radius,
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(child: Text(h.label)),
-                              Text(
-                                '${h.user.isEmpty ? '' : '${h.user}@'}'
-                                '${h.address}${h.port == 22 ? '' : ':${h.port}'}',
-                                style: monoStyle(
-                                  context,
-                                  size: 12,
-                                  color: c.textSubtle,
+                          onTap: () => _start(host: h),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: OwSpace.s5,
+                              vertical: OwSpace.s3,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(h.label)),
+                                Text(
+                                  '${h.user.isEmpty ? '' : '${h.user}@'}'
+                                  '${h.address}${h.port == 22 ? '' : ':${h.port}'}',
+                                  style: monoStyle(
+                                    context,
+                                    size: 12,
+                                    color: c.textSubtle,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  if (hosts.isEmpty && typed != null)
-                    // Its ink needs a Material above the panel's colour.
-                    Material(
-                      type: MaterialType.transparency,
-                      child: ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.lan_outlined, size: 18),
-                        title: Text(l.installKeyToAddress(_query.text.trim())),
-                        onTap: go,
+                    if (count == 0)
+                      Padding(
+                        padding: const EdgeInsets.all(OwSpace.s5),
+                        child: Text(
+                          nothing,
+                          style: TextStyle(color: c.textMuted),
+                        ),
                       ),
-                    ),
-                  if (hosts.isEmpty && typed == null)
-                    Padding(
-                      padding: const EdgeInsets.all(OwSpace.s5),
-                      child: Text(
-                        l.installKeyNoHosts,
-                        style: TextStyle(color: c.textMuted),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 12),

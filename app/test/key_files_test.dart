@@ -24,6 +24,7 @@ import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/ui/themes.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
 const _stored = 'vault:019a7ed0-c040-73a6-a9ca-cd0680665dce';
@@ -228,6 +229,8 @@ bool enabled(WidgetTester t, String key) =>
     t.widget<FilledButton>(keyed(key)).onPressed != null;
 
 void main() {
+  setUpAll(initAddresses);
+
   late Directory dir;
   setUp(() {
     dir = Directory.systemTemp.createTempSync('vaelik-keys-');

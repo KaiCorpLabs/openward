@@ -915,6 +915,32 @@ Lo que se ve y se toca, con las pruebas del sistema de diseño subidas al nivel 
 - los atajos de la ayuda, del menú de macOS y de la paleta salen de la misma tabla;
 - `design_tokens_test` cubre separaciones, iconos y pesos.
 
+**Se hace en cuatro bloques, cada uno con su PR:** hosts, direcciones y formularios; teclado, atajos y pestañas; temas y sistema de diseño; y snippets, lector de pantalla y textos.
+
+**Qué deja hecho, hosts, direcciones y formularios** (UI-109, UI-110, UI-111, UI-113, UI-114, UI-121, UI-143, UI-144, UI-145, UI-151, DS-103, DS-105, DS-106, DS-107, DS-110, DS-120, DS-129, DS-130, DS-138, DS-141, DS-142, DS-144, DS-147, AR-109, AR-110 y PR-119):
+- **Una dirección se entiende igual en toda la app** ([AR-110](auditoria-0.4-hallazgos.md#ar-110)): la lee el núcleo, con las mismas reglas que un `ProxyJump`. Vale una IPv6 sin corchetes, `ssh://` y un nombre sin punto, y si lleva la contraseña dentro lo dice y no la guarda ([UI-113](auditoria-0.4-hallazgos.md#ui-113)).
+- **Lo escrito gana a un host guardado que solo se parece** ([UI-109](auditoria-0.4-hallazgos.md#ui-109)), si es una IP entera o lleva puerto o protocolo. Con un nombre a medias se sigue abriendo el host guardado. Vale también al instalar una clave, donde podía acabar en otro servidor.
+- **El editor separa `usuario@host:puerto`** en sus campos y avisa antes de guardar si la dirección no vale ([UI-114](auditoria-0.4-hallazgos.md#ui-114)). Lo escrito sin confirmar (una etiqueta, un salto, la ruta de una clave) se guarda con lo demás ([UI-110](auditoria-0.4-hallazgos.md#ui-110)), y «Guardar como host» conserva el protocolo y la línea serie ([UI-111](auditoria-0.4-hallazgos.md#ui-111)). Un fallo lleva a su campo ([UI-143](auditoria-0.4-hallazgos.md#ui-143)).
+- **El grupo, el host de salto y el host de un túnel se eligen en una lista con búsqueda** ([DS-110](auditoria-0.4-hallazgos.md#ds-110)). Al crear un host o un túnel, el botón principal es el que también conecta o abre; Ctrl+Intro o ⌘+Intro solo guarda ([DS-120](auditoria-0.4-hallazgos.md#ds-120)).
+- **Borrar un host o un grupo dice lo que arrastra y se puede deshacer** ([DS-103](auditoria-0.4-hallazgos.md#ds-103)): vuelve el mismo, con sus túneles, su grupo y lo que lo nombraba. Mover un host de grupo también se deshace ([DS-130](auditoria-0.4-hallazgos.md#ds-130)).
+- **El teclado en las listas de hosts:** Intro sobre la estrella o «Editar» pulsa ese botón ([DS-105](auditoria-0.4-hallazgos.md#ds-105)); E, F e Intro actúan sobre la fila elegida con el ratón, y del buscador se baja a la lista con la flecha ([DS-106](auditoria-0.4-hallazgos.md#ds-106)). El menú de un host o de un grupo se abre con la tecla de menú o Mayús+F10, que es la primera parte de [DS-112](auditoria-0.4-hallazgos.md#ds-112). Si la fila elegida desaparece, el siguiente Intro no es para otro host.
+- **Un clic en Inicio selecciona,** y conectan el doble clic o Intro, como en Hosts y en la barra ([DS-129](auditoria-0.4-hallazgos.md#ds-129)). En un teléfono, un toque sigue conectando.
+- **Con muchos hosts:** la página enseña las doce etiquetas más usadas y las demás en una lista con búsqueda ([UI-121](auditoria-0.4-hallazgos.md#ui-121)), y se busca por sistema desde cualquier sitio ([UI-145](auditoria-0.4-hallazgos.md#ui-145)). La paleta pone delante lo que mejor coincide, sea del tipo que sea ([DS-107](auditoria-0.4-hallazgos.md#ds-107)).
+- **Nada que no se sepa:** las columnas sin ningún dato no salen, y «Última conexión» se queda vacía en vez de decir «nunca» ([DS-147](auditoria-0.4-hallazgos.md#ds-147)). Con dos sesiones a un mismo host, cerrar una no lo da por terminado ([UI-144](auditoria-0.4-hallazgos.md#ui-144)).
+- **Las marcas de entorno propias** se ofrecen al editar otro host, y avisa si dos se llaman igual con otro color ([DS-142](auditoria-0.4-hallazgos.md#ds-142)). El origen de un valor heredado se lee entero ([DS-138](auditoria-0.4-hallazgos.md#ds-138)), las tarjetas de Inicio miden lo mismo ([DS-141](auditoria-0.4-hallazgos.md#ds-141)) y el ejemplo de un agente es el de cada sistema ([DS-144](auditoria-0.4-hallazgos.md#ds-144)).
+- **Si los ajustes no se pueden guardar, lo dice** ([UI-151](auditoria-0.4-hallazgos.md#ui-151)), y un salto, un proxy o un entorno a medias ya no salen como error interno ([AR-109](auditoria-0.4-hallazgos.md#ar-109)).
+- **Pruebas** ([PR-119](auditoria-0.4-hallazgos.md#pr-119)): las listas, los filtros, las sugerencias, las etiquetas y borrar y deshacer tienen las suyas, también con 2000 hosts.
+
+**Límites, hosts, direcciones y formularios:**
+- Solo se deshace lo último que se borró, y mientras el aviso está a la vista: diez segundos, o un minuto con un lector de pantalla. Bloquear el vault lo olvida. Los túneles vuelven cerrados.
+- Un host por el que saltan otros sigue sin poder borrarse. Y uno borrado que saltaba por otro no vuelve si ese otro también se borró: conectaría sin pasar por él.
+- El aviso de «Deshacer» quita los que esperan detrás, también los de error.
+- Un host importado con una dirección que no vale se tiene que corregir para guardarlo. Con ProxyCommand vale cualquier nombre, porque solo lo lee el comando.
+- Un usuario con «:», como piden algunas pasarelas, no se puede escribir en la conexión rápida, porque se toma por una contraseña. Sí en el campo del usuario de un host, y se importa bien.
+- Cuando haya sincronización, tendrá que aceptar que un elemento borrado vuelva con el mismo identificador.
+
+**Sin probar, hosts, direcciones y formularios:** nada a mano. Faltan un lector de pantalla en los selectores con búsqueda, el teclado de un teléfono en ellos, el Intro del bloque numérico y un `~/.ssh/config` de verdad con saltos raros.
+
 Todos los hallazgos del hito: TM-112, UI-109, UI-110, UI-111, UI-113, UI-114, UI-115, UI-116, UI-117, UI-121, UI-123, UI-124, UI-128, UI-134, UI-135, UI-143, UI-144, UI-145, UI-146, UI-151, UI-152, UI-153, UI-154, UI-155, UI-156, UI-157, UI-158, UI-160, UI-163, DS-103, DS-104, DS-105, DS-106, DS-107, DS-109, DS-110, DS-112, DS-113, DS-114, DS-115, DS-118, DS-119, DS-120, DS-121, DS-122, DS-123, DS-124, DS-127, DS-129, DS-130, DS-135, DS-136, DS-138, DS-139, DS-140, DS-141, DS-142, DS-143, DS-144, DS-145, DS-146, DS-147, DS-152, DS-154, DS-155, DS-156, DS-157, DS-158, DS-159, DS-160, DS-162, DS-163, DS-164, DS-165, DS-166, PR-105, PR-113, PR-119, AR-105, AR-109, AR-110.
 
 ### Q7 · Pruebas, arquitectura, distribución y documentación (~45 jornadas)
@@ -966,7 +992,19 @@ Cada una bloquea el hito que se indica. La primera opción es la que se propone.
 | Base del paquete de Linux ([BR-109](auditoria-0.4-hallazgos.md#br-109)) | Medir y compilar sobre la LTS anterior · declarar el mínimo actual | Q7 |
 | Qué se hace con el russh vendorizado ([BR-101](auditoria-0.4-hallazgos.md#br-101)) | Parche como archivo, comprobado en la CI, y proponerlo upstream con criterio de salida escrito · mantenerlo como está | Q7 |
 | El motor alacritty y `spikes/` ([AR-111](auditoria-0.4-hallazgos.md#ar-111), [AR-112](auditoria-0.4-hallazgos.md#ar-112)) | Sacar alacritty de la compilación y mover a `core/` lo que las pruebas del producto usan de `spikes/` · dejarlo | Q0 y Q7 |
-| Vocabulario visible ([DS-145](auditoria-0.4-hallazgos.md#ds-145)) | Un glosario corto que fije «vault», «broadcast» y compañía, o sus traducciones, y aplicarlo · dejarlo | Q6 |
+| Vocabulario visible ([DS-145](auditoria-0.4-hallazgos.md#ds-145)) | **Aprobada el 2027-01-01:** «vault», «snippet» y «kit» se quedan; «Broadcast» pasa a «Difusión», «banner» a «mensaje del servidor» y «host chaining» a «saltos entre hosts»; «poscuántico» se queda, con una frase que lo explica. Se aplica con los textos del último bloque | Q6 |
+| Cuándo gana lo escrito a un host guardado ([UI-109](auditoria-0.4-hallazgos.md#ui-109)) | **Aprobada el 2027-01-01:** solo si es una IP entera o lleva puerto o protocolo. Un nombre a medias abre el host guardado, que es como se busca | Q6 |
+| Un clic en Inicio ([DS-129](auditoria-0.4-hallazgos.md#ds-129)) | **Aprobada el 2027-01-01:** selecciona; conectan el doble clic o Intro. En un teléfono, un toque conecta | Q6 |
+| Ctrl+Intro o ⌘+Intro al crear un host ([DS-120](auditoria-0.4-hallazgos.md#ds-120)) | **Aprobada el 2027-01-01:** solo guarda, aunque el botón principal sea «Guardar y conectar» | Q6 |
+| «Última conexión» sin datos ([DS-147](auditoria-0.4-hallazgos.md#ds-147)) | **Aprobada el 2027-01-01:** vacía. «Nunca» podría no ser cierto: solo se guardan las últimas conexiones de este equipo | Q6 |
+| Ir a otro panel con uno maximizado ([UI-123](auditoria-0.4-hallazgos.md#ui-123)) | **Aprobada el 2027-01-01:** se maximiza el panel al que se va | Q6 |
+| Bloquear el vault en Windows y Linux ([UI-117](auditoria-0.4-hallazgos.md#ui-117)) | **Aprobada el 2027-01-01:** se añade Ctrl+Mayús+Alt+L y se queda Ctrl+Alt+L | Q6 |
+| El sistema pide más contraste ([DS-162](auditoria-0.4-hallazgos.md#ds-162)) | **Aprobada el 2027-01-01:** «Alto contraste» sustituye a cualquier tema, con un ajuste para evitarlo | Q6 |
+| Elegir tema ([DS-121](auditoria-0.4-hallazgos.md#ds-121)) | **Aprobada el 2027-01-01:** una sola galería, con «Tema en claro» y «Tema en oscuro», sin los dos desplegables | Q6 |
+| Variables vacías en «Ejecutar en hosts» ([UI-124](auditoria-0.4-hallazgos.md#ui-124)) | **Aprobada el 2027-01-01:** se envían como `{{nombre}}` | Q6 |
+| «Ejecutar en hosts» ([DS-109](auditoria-0.4-hallazgos.md#ds-109)) | **Aprobada el 2027-01-01:** en dos pasos: elegir y revisar | Q6 |
+| Reintentar una conexión que falló ([UI-153](auditoria-0.4-hallazgos.md#ui-153)) | **Aprobada el 2027-01-01:** no envía el snippet que se había aprobado | Q6 |
+| Borrar un snippet ([UI-154](auditoria-0.4-hallazgos.md#ui-154)) | **Aprobada el 2027-01-01:** pregunta solo si algún host lo ejecuta al conectar; si no, lo borra y ofrece «Deshacer» | Q6 |
 
 ## Riesgos
 

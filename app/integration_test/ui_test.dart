@@ -18,6 +18,7 @@ import 'package:flutter/gestures.dart'
     show
         PointerDeviceKind,
         kDoubleTapMinTime,
+        kDoubleTapTimeout,
         kPrimaryMouseButton,
         kSecondaryButton;
 import 'package:flutter/material.dart';
@@ -187,6 +188,36 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
   await tester.pump();
   await Scrollable.ensureVisible(tester.element(finder), alignment: 0.4);
   await tester.pump(const Duration(milliseconds: 100));
+}
+
+/// A right click on `row` and `entry` of the menu it opens. Without the
+/// entry, it fails saying what there was instead.
+Future<void> _menu(WidgetTester tester, Finder row, String entry) async {
+  // The menu's route cancels the pointer that opened it. Here that is taken
+  // for a real mouse's and dropped, and the row would go on waiting for this
+  // click to end: it would hear no other.
+  final binding = tester.binding;
+  binding.shouldPropagateDevicePointerEvents = true;
+  try {
+    await tester.tap(row, buttons: kSecondaryButton);
+  } finally {
+    binding.shouldPropagateDevicePointerEvents = false;
+  }
+  await _settle(tester);
+  final found = find.text(entry);
+  if (found.evaluate().isEmpty) {
+    final texts = [
+      for (final e in find.byType(Text).evaluate())
+        ?((e.widget as Text).data ??
+            (e.widget as Text).textSpan?.toPlainText()),
+    ];
+    fail(
+      'no «$entry» after a right click at ${tester.getCenter(row)}; the '
+      'focus is on $primaryFocus; there is: ${texts.join(' | ')}',
+    );
+  }
+  await tester.tap(found);
+  await _settle(tester);
 }
 
 /// A tab of the tab bar, by its title.
@@ -1484,10 +1515,9 @@ done
     },
   );
 
-  testWidgets('a group and a host from the editors, with inheritance', (
-    tester,
-  ) async {
-    await launch(tester);
+  testWidgets('a group and a host from the editors, with inheritance, and '
+      'the host deleted and back', (tester) async {
+    final container = await launch(tester);
     Finder field(String key) => find.byKey(ValueKey(key));
 
     await tester.tap(find.byTooltip('Más acciones'));
@@ -1540,8 +1570,9 @@ done
     await _reveal(tester, field('host.group'));
     await tester.tap(field('host.group'));
     await _settle(tester);
-    await tester.tap(find.text('prod').last);
+    await tester.tap(field('picker.row.prod'));
     await _settle(tester);
+    expect(field('picker.query'), findsNothing);
     // The group's user shows in the host, with where it comes from.
     expect(find.text('Del grupo prod'), findsWidgets);
     await tester.tap(find.text('Guardar'));
@@ -1554,10 +1585,7 @@ done
     expect(detail.effective.user, 'deploy');
 
     // The editor says where inherited values come from.
-    await tester.tap(find.text('web'), buttons: kSecondaryButton);
-    await _settle(tester);
-    await tester.tap(find.text('Editar…'));
-    await _settle(tester);
+    await _menu(tester, find.text('web'), 'Editar…');
     expect(find.text('deploy'), findsOneWidget);
     expect(find.text('Del grupo prod'), findsWidgets);
     expect(find.text('Cambiado aquí; heredaría 22'), findsOneWidget);
@@ -1591,6 +1619,49 @@ done
     await _settle(tester);
     expect(field('setting.agent'), findsNothing);
     expect(app.host(id: app.hosts().single.id).spec.settings.port, 2222);
+
+    // Deleted from its menu, and back from the notice: the same host, in
+    // its group and with its tunnel.
+    final web = app.hosts().single;
+    final tunnel = await app.createTunnel(
+      spec: TunnelSpec(
+        label: 'Postgres',
+        hostId: web.id,
+        kind: TunnelKind.local,
+        listenPort: 15432,
+        destHost: 'localhost',
+        destPort: 5432,
+        autostart: false,
+      ),
+    );
+    final board = container.read(tunnelBoardProvider)..refresh();
+    await _menu(tester, field('hosts.row.web'), 'Eliminar…');
+    expect(find.text('Desaparece de la lista, con su túnel.'), findsOneWidget);
+    await tester.tap(field('host.delete.confirm'));
+    await _until(
+      tester,
+      () => field('hosts.row.web').evaluate().isEmpty,
+      'the host gone',
+    );
+    expect(app.hosts(), isEmpty);
+    expect(board.tunnels, isEmpty);
+    final undo = find.widgetWithText(SnackBarAction, 'Deshacer');
+    await _until(
+      tester,
+      () => undo.hitTestable().evaluate().isNotEmpty,
+      'the undo action to be interactive',
+    );
+    expect(find.text('Host «web» eliminado'), findsOneWidget);
+    await tester.tap(undo);
+    await _until(
+      tester,
+      () => field('hosts.row.web').evaluate().isNotEmpty,
+      'the host back',
+    );
+    expect(app.hosts().single.id, web.id);
+    expect(app.hosts().single.groupId, web.groupId);
+    expect(board.tunnels.single.id, tunnel);
+    await _settle(tester);
   });
 
   testWidgets('telnet and serial: a Telnet host from its editor, a switch '
@@ -2665,7 +2736,8 @@ Host db
     expect(find.widgetWithText(TextField, 'admin'), findsOneWidget);
     expect(find.widgetWithText(TextField, '2222'), findsOneWidget);
     await _shot(tester, '93-save-as-host');
-    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    // A new host's main button connects too: this one only saves.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Guardar'));
     await _settle(tester);
     expect(
       app.hosts().any(
@@ -2847,7 +2919,14 @@ Host db
     await _settle(tester);
     expect(key('palette.query'), findsNothing);
 
+    // A click only chooses the card: it is the second that connects.
+    await tester.tap(key('start.favorite.lab'));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 100));
+    expect(container.read(tabsProvider).tabs, isEmpty);
+
     // Its tab and its terminal carry the mark.
+    await tester.tap(key('start.favorite.lab'));
+    await tester.pump(kDoubleTapMinTime);
     await tester.tap(key('start.favorite.lab'));
     await tester.pump(const Duration(milliseconds: 300));
     final c = container.read(tabsProvider).currentSession!;
@@ -3801,9 +3880,10 @@ Host db
       'SSH del bastión',
     );
     await tester.tap(find.byKey(const ValueKey('tunnel.host')));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('bastion').last);
-    await tester.pump(const Duration(milliseconds: 300));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('picker.row.bastion')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('picker.query')), findsNothing);
     await tester.enterText(
       find.byKey(const ValueKey('tunnel.listen')),
       '$port',

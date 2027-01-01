@@ -33,6 +33,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addKeyEllipsis => 'Add a key…';
 
   @override
+  String get addressInvalid =>
+      'Type only the server\'s name or address, without spaces.';
+
+  @override
+  String get addressWithPassword =>
+      'Take the password out of the address: you are asked for it when connecting. If the user has a “:”, save the host and type it in its own field.';
+
+  @override
   String get addSavedHost => 'Add a saved host';
 
   @override
@@ -986,13 +994,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleteGroupBody => 'What it holds moves up to its parent group.';
 
   @override
+  String deleteGroupInherit(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts will no longer inherit this group\'s settings.',
+      one: '1 host will no longer inherit this group\'s settings.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deleteGroupMark(String name) {
+    return 'They also lose the “$name” mark, except those with their own.';
+  }
+
+  @override
   String deleteGroupTitle(String name) {
     return 'Delete the group “$name”?';
   }
 
   @override
-  String get deleteHostBody =>
-      'It disappears from the list. This cannot be undone.';
+  String deleteHostBody(int tunnels) {
+    String _temp0 = intl.Intl.pluralLogic(
+      tunnels,
+      locale: localeName,
+      other: 'It disappears from the list, with its $tunnels tunnels.',
+      one: 'It disappears from the list, with its tunnel.',
+      zero: 'It disappears from the list.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String deleteHostTitle(String name) {
@@ -1374,6 +1406,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envProductionShort => 'prod';
 
   @override
+  String envSameName(String name) {
+    return 'There is already an environment named “$name” with another color. The Hosts filter shows them as one.';
+  }
+
+  @override
   String get envShort => 'Short name';
 
   @override
@@ -1696,6 +1733,37 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String groupDeleted(String name) {
+    return 'Group “$name” deleted';
+  }
+
+  @override
+  String hostDeleted(String name) {
+    return 'Host “$name” deleted';
+  }
+
+  @override
+  String get hostsFindTag => 'Find a tag';
+
+  @override
+  String hostsMoreTags(int count) {
+    return '+ $count more';
+  }
+
+  @override
+  String get hostsNoTagMatches => 'No tags match.';
+
+  @override
+  String get hostsPickTags => 'Filter by tag';
+
+  @override
+  String get jumpInvalid => 'Type the jump as user@host:port.';
+
+  @override
+  String get logAddressUnclear =>
+      'The log does not make clear which address it connected to. Type it yourself to connect.';
+
+  @override
   String get nameNotText =>
       'The name is not valid text: it cannot be opened, copied, renamed or deleted from here.';
 
@@ -1923,7 +1991,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get fromNowhere => 'Not set: the connection decides';
+  String get fromNowhere => 'The connection decides';
 
   @override
   String get fromSshConfig => 'from ~/.ssh/config';
@@ -4191,6 +4259,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noGroup => 'No group';
 
   @override
+  String get noGroupMatches => 'No group matches.';
+
+  @override
   String get noHostsBody => 'Add one or bring them from your ~/⁠.ssh/⁠config.';
 
   @override
@@ -5494,6 +5565,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noConnection => 'Disconnected.';
 
   @override
+  String get searchGroups => 'Search groups';
+
+  @override
   String get seeTerminal => 'See the terminal';
 
   @override
@@ -5603,6 +5677,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String runSnippetTitle(String name) {
     return 'Run “$name”';
   }
+
+  @override
+  String get settingsNotSaved =>
+      'The settings could not be saved. The changes last until you quit Vaelik.';
 
   @override
   String get snippetReviewHelp =>

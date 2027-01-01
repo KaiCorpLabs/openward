@@ -1,4 +1,10 @@
+import 'dart:io' show InternetAddress;
+
+import '../src/rust/api/address.dart';
 import '../src/rust/api/vault.dart';
+import 'match.dart';
+
+export '../src/rust/api/address.dart' show TargetProblem;
 
 /// 9600 8N1 without flow control: what most consoles use.
 const defaultSerialLine = SerialLineSpec(
@@ -25,6 +31,7 @@ class QuickTarget {
     this.port,
     this.protocol = ProtocolKind.ssh,
     this.serial,
+    this.scheme = false,
   });
 
   /// A serial port (`/dev/cu.usbserial-1410`, `COM3`) with its settings.
@@ -40,7 +47,18 @@ class QuickTarget {
   /// With a serial port.
   final SerialLineSpec? serial;
 
+  /// It was written with its protocol in front (`ssh://web`).
+  final bool scheme;
+
   bool get isSerial => protocol == ProtocolKind.serial;
+
+  /// It can only be an address, and not the start of a name: a whole IP
+  /// address, or one with its port or its protocol.
+  bool get isComplete =>
+      scheme ||
+      port != null ||
+      protocol != ProtocolKind.ssh ||
+      InternetAddress.tryParse(address.split('%').first) != null;
 
   /// As the user would write it: `ops@[::1]:2222`, `telnet://10.0.9.2`,
   /// `serial://COM3:115200`. [parse] reads it back.
@@ -74,62 +92,57 @@ class QuickTarget {
     ParityKind.even: 'E',
   };
 
-  /// `[user@]host[:port]`, with `[…]` around IPv6 addresses, after
-  /// `telnet://` for Telnet; or `serial://port[:baud[,8N1[,flow]]]`. Null
-  /// if it does not parse.
-  static QuickTarget? parse(String text) {
+  /// `[ssh://|telnet://][user@]host[:port]`, with `[…]` around an IPv6
+  /// address that has a port, read by the core; or
+  /// `serial://port[:baud[,8N1[,flow]]]`. Null if it does not parse:
+  /// [problemOf] says why.
+  static QuickTarget? parse(String text) => _read(text, parseTarget);
+
+  /// [parse], for an address that the app wrote before: a recent connection,
+  /// a log, a workspace. A `:` in its user is part of the name, as some
+  /// gateways want (`admin:web@warpgate`), and not a password typed by
+  /// mistake.
+  static QuickTarget? parseStored(String text) =>
+      _read(text, parseStoredTarget);
+
+  static QuickTarget? _read(
+    String text,
+    TargetView Function({required String text}) read,
+  ) {
     final trimmed = text.trim();
-    final lower = trimmed.toLowerCase();
-    if (lower.startsWith('serial://')) {
+    if (_isSerial(trimmed)) {
       return _serial(trimmed.substring('serial://'.length));
     }
-    if (lower.startsWith('telnet://')) {
-      final t = _plain(trimmed.substring('telnet://'.length));
-      return t == null
-          ? null
-          : QuickTarget(
-              address: t.address,
-              user: t.user,
-              port: t.port,
-              protocol: ProtocolKind.telnet,
-            );
-    }
-    return _plain(trimmed);
-  }
-
-  static QuickTarget? _plain(String text) {
-    var rest = text;
-    if (rest.isEmpty || rest.contains(' ')) return null;
-    String? user;
-    final at = rest.lastIndexOf('@');
-    if (at >= 0) {
-      user = rest.substring(0, at);
-      rest = rest.substring(at + 1);
-      if (user.isEmpty) return null;
-    }
-    String host = rest;
-    int? port;
-    if (rest.startsWith('[')) {
-      final close = rest.indexOf(']');
-      if (close < 0) return null;
-      host = rest.substring(1, close);
-      final after = rest.substring(close + 1);
-      if (after.isNotEmpty) {
-        if (!after.startsWith(':')) return null;
-        port = int.tryParse(after.substring(1));
-        if (port == null) return null;
-      }
-    } else if (rest.contains(':')) {
-      final colon = rest.lastIndexOf(':');
-      host = rest.substring(0, colon);
-      port = int.tryParse(rest.substring(colon + 1));
-      if (port == null || host.contains(':')) return null;
-    }
-    if (host.isEmpty || (port != null && (port < 1 || port > 65535))) {
+    try {
+      final t = read(text: trimmed);
+      return QuickTarget(
+        address: t.host,
+        user: t.user,
+        port: t.port,
+        protocol: t.protocol,
+        scheme: t.scheme,
+      );
+    } on TargetProblem {
       return null;
     }
-    return QuickTarget(address: host, user: user, port: port);
   }
+
+  /// Why [parse] gives nothing; null if it gives an address.
+  static TargetProblem? problemOf(String text) {
+    final trimmed = text.trim();
+    if (_isSerial(trimmed)) {
+      return parse(trimmed) == null ? TargetProblem.invalid : null;
+    }
+    try {
+      parseTarget(text: trimmed);
+      return null;
+    } on TargetProblem catch (problem) {
+      return problem;
+    }
+  }
+
+  static bool _isSerial(String text) =>
+      text.toLowerCase().startsWith('serial://');
 
   static QuickTarget? _serial(String text) {
     var path = text;
@@ -192,3 +205,33 @@ JumpSpec? parseJumpAddress(String text) {
       ? null
       : JumpSpec(address: t.address, user: t.user, port: t.port);
 }
+
+/// A port written in a field: digits only, from 1 to 65535.
+int? parsePort(String text) {
+  final trimmed = text.trim();
+  if (!RegExp(r'^[0-9]{1,5}$').hasMatch(trimmed)) return null;
+  final port = int.parse(trimmed);
+  return port >= 1 && port <= 65535 ? port : null;
+}
+
+/// What to fill in to save an address as a host. SSH is left unsaid, so
+/// that the group of the host can still choose.
+HostSpec draftFromTarget(QuickTarget t) => HostSpec(
+  label: t.address,
+  address: t.address,
+  settings: SettingsSpec(
+    user: t.user,
+    port: t.port,
+    protocol: t.protocol == ProtocolKind.ssh ? null : t.protocol,
+    serial: t.serial,
+  ),
+);
+
+/// Whether what is typed goes before the saved hosts that match it:
+/// `10.0.0.5` is an address, and not the start of 10.0.0.50. A host that is
+/// called so, or is there, still goes first.
+bool typedFirst(
+  QuickTarget? typed,
+  Iterable<HostView> found,
+  HostMatcher matcher,
+) => typed != null && typed.isComplete && !found.any(matcher.isExact);

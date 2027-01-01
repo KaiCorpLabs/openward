@@ -756,15 +756,22 @@ class _PeekState extends ConsumerState<_Peek> {
     super.dispose();
   }
 
+  void _leaveSoon() {
+    _leave?.cancel();
+    _leave = Timer(OwMotion.hoverLeave, () {
+      // A menu of one of its rows, or what it opened: that is over it, and
+      // needs it until it closes.
+      if (ModalRoute.of(context)?.isCurrent == false) return _leaveSoon();
+      ref.read(sidebarProvider.notifier).setPeek(false);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
     return MouseRegion(
       onEnter: (_) => _leave?.cancel(),
-      onExit: (_) => _leave = Timer(
-        OwMotion.hoverLeave,
-        () => ref.read(sidebarProvider.notifier).setPeek(false),
-      ),
+      onExit: (_) => _leaveSoon(),
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): () =>

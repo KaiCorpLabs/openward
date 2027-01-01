@@ -366,14 +366,7 @@ impl App {
         terminal.end_log_later(logs::End::Closed);
         terminal.detach();
         let hop = plan.hops.last().expect("a plan ends with its target");
-        let address = match plan.protocol {
-            Protocol::Telnet if hop.port == vault::TELNET_PORT => {
-                format!("telnet://{}", hop.address)
-            }
-            Protocol::Telnet => format!("telnet://{}:{}", hop.address, hop.port),
-            _ if hop.port == 22 => format!("{}@{}", hop.user, hop.address),
-            _ => format!("{}@{}:{}", hop.user, hop.address, hop.port),
-        };
+        let address = log_address(plan.protocol, hop);
         let label = hop.label.clone();
         let begin = self.log_begin(&target, &label, address, &plan.term);
         let sink: Arc<dyn EventSink> = logs::LogSink::new(sink, &self.logs, terminal, begin);
@@ -646,6 +639,12 @@ impl App {
             self.tunnels.forget(t);
         }
         Ok(())
+    }
+
+    /// Brings back the last host or group deleted (see
+    /// [`Vault::undo_delete`]). Its tunnels come back closed.
+    pub fn undo_delete(&self, id: ItemId) -> vault::Result<()> {
+        self.vault().undo_delete(id)
     }
 
     /// Tells the system of a saved host again over its connection, if one
@@ -1062,6 +1061,22 @@ pub struct TunnelInfo {
     pub scope: ListenScope,
     pub host_label: String,
     pub state: TunnelState,
+}
+
+/// Where a session went, as its log says it: an address to be read again
+/// and connected to, so an IPv6 one goes in brackets.
+fn log_address(protocol: Protocol, hop: &plan::Hop) -> String {
+    let host = if hop.address.contains(':') && !hop.address.starts_with('[') {
+        format!("[{}]", hop.address)
+    } else {
+        hop.address.clone()
+    };
+    match protocol {
+        Protocol::Telnet if hop.port == vault::TELNET_PORT => format!("telnet://{host}"),
+        Protocol::Telnet => format!("telnet://{host}:{}", hop.port),
+        _ if hop.port == 22 => format!("{}@{host}", hop.user),
+        _ => format!("{}@{host}:{}", hop.user, hop.port),
+    }
 }
 
 /// What a connection goes to.
@@ -1942,6 +1957,77 @@ mod tests {
             std::fs::metadata(&data).unwrap().permissions().mode() & 0o7777,
             0o777
         );
+    }
+
+    #[test]
+    fn the_address_of_a_log_can_be_read_again() {
+        use vault::proto::parse_stored_target;
+        let local = Local::from_env();
+        let written = |protocol, address: &str, port| {
+            let plan = Plan::for_address(address, Some("ops".into()), port, protocol, &local);
+            let text = log_address(protocol, plan.hops.last().unwrap());
+            let read = parse_stored_target(&text).unwrap();
+            assert_eq!((read.protocol, read.port), (protocol, port), "{text}");
+            assert_eq!(read.host, address.trim_matches(['[', ']']), "{text}");
+            text
+        };
+        let (ssh, telnet) = (Protocol::Ssh, Protocol::Telnet);
+        for (protocol, address, port, text) in [
+            (ssh, "2001:db8::1", None, "ops@[2001:db8::1]"),
+            (ssh, "2001:db8::1", Some(2222), "ops@[2001:db8::1]:2222"),
+            (telnet, "2001:db8::1", None, "telnet://[2001:db8::1]"),
+            (telnet, "::1", Some(2323), "telnet://[::1]:2323"),
+            // Saved with them.
+            (ssh, "[::1]", Some(2222), "ops@[::1]:2222"),
+            (ssh, "web.example.com", None, "ops@web.example.com"),
+            (telnet, "192.0.2.1", Some(2323), "telnet://192.0.2.1:2323"),
+        ] {
+            assert_eq!(written(protocol, address, port), text);
+        }
+        // The user some gateways want.
+        let user = Some("admin:web".to_owned());
+        let plan = Plan::for_address("warpgate", user.clone(), Some(2222), ssh, &local);
+        let text = log_address(ssh, plan.hops.last().unwrap());
+        assert_eq!(text, "admin:web@warpgate:2222");
+        assert_eq!(parse_stored_target(&text).unwrap().user, user);
+    }
+
+    #[test]
+    fn the_tunnels_of_a_host_that_comes_back_are_listed_closed() {
+        use vault::proto::{Data, ForwardKind, Host, PortForward};
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::open_as(&dir.path().join("data"), Local::from_env()).unwrap();
+        let host = app
+            .vault()
+            .create(Data::Host(Host {
+                label: "db".into(),
+                address: "db.example.com".into(),
+                ..Host::default()
+            }))
+            .unwrap();
+        let tunnel = app
+            .vault()
+            .create(Data::PortForward(PortForward {
+                label: "proxy".into(),
+                host,
+                kind: ForwardKind::Dynamic,
+                listen_port: 1080,
+                listen_address: None,
+                dest_host: None,
+                dest_port: None,
+                autostart: false,
+                source: None,
+                imported: None,
+                extra: Default::default(),
+            }))
+            .unwrap();
+        app.delete(host).unwrap();
+        assert!(app.tunnels().is_empty());
+        app.undo_delete(host).unwrap();
+        let back = app.tunnels();
+        assert_eq!(back.len(), 1);
+        assert_eq!((back[0].id, &back[0].state), (tunnel, &TunnelState::Closed));
+        assert_eq!(back[0].host_label, "db");
     }
 
     /// Each of this device's defaults is set on its own: turning one on

@@ -467,6 +467,7 @@ impl Vault {
         self.items = import.items;
         self.newer = import.newer;
         self.unknown = import.unknown;
+        self.last_deleted = None;
         self.store.clock = import.clock;
         if let Some(wake) = &self.on_change {
             wake();
