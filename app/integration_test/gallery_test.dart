@@ -354,8 +354,16 @@ void main() {
     // The wolf's three screens, dark and light: no hosts yet, connecting (to
     // a server that never says a word) and the vault locked.
     final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(silent.close);
-    silent.listen((_) {});
+    // Kept: Dart closes a socket that nobody holds when it collects, and the
+    // card would be the one of a connection cut.
+    final held = <Socket>[];
+    silent.listen(held.add);
+    addTearDown(() async {
+      for (final socket in held) {
+        socket.destroy();
+      }
+      await silent.close();
+    });
     final betaTabs = betaContainer.read(tabsProvider.notifier);
     for (final light in [false, true]) {
       final name = light ? 'claro' : 'oscuro';
@@ -374,7 +382,12 @@ void main() {
       // Its card waits a little, from the first frame of its tab.
       await tester.pump();
       await tester.pump(OwMotion.showAfter * 2);
-      expect(find.byType(Wolf), findsOneWidget);
+      final going = betaContainer.read(tabsProvider).currentSession!;
+      expect(
+        find.byType(Wolf),
+        findsOneWidget,
+        reason: '${going.phase}, ${going.error ?? going.closed?.failure}',
+      );
       await shot('d9-2-connecting-$name');
       betaTabs.closeCurrent();
       await beta.lockVault();
