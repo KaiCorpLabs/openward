@@ -87,7 +87,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -251981209;
+  int get rustContentHash => -1346774090;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1262,6 +1262,8 @@ abstract class RustLibApi extends BaseApi {
   Future<LogsDoomed> crateApiLogsLogsDoomedDefault();
 
   Future<LogsUsage> crateApiLogsLogsUsageDefault();
+
+  TargetView crateApiAddressParseStoredTarget({required String text});
 
   TargetView crateApiAddressParseTarget({required String text});
 
@@ -10695,7 +10697,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "logs_usage_default", argNames: []);
 
   @override
-  TargetView crateApiAddressParseTarget({required String text}) {
+  TargetView crateApiAddressParseStoredTarget({required String text}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -10705,6 +10707,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             generalizedFrbRustBinding,
             serializer,
             funcId: 261,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_target_view,
+          decodeErrorData: sse_decode_target_problem,
+        ),
+        constMeta: kCrateApiAddressParseStoredTargetConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAddressParseStoredTargetConstMeta =>
+      const TaskConstMeta(debugName: "parse_stored_target", argNames: ["text"]);
+
+  @override
+  TargetView crateApiAddressParseTarget({required String text}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 262,
           )!;
         },
         codec: SseCodec(
@@ -10730,7 +10759,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 262,
+            funcId: 263,
             port: port_,
           );
         },
@@ -10762,7 +10791,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 263,
+            funcId: 264,
           )!;
         },
         codec: SseCodec(
@@ -10796,7 +10825,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 264,
+            funcId: 265,
           )!;
         },
         codec: SseCodec(
@@ -10825,7 +10854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 265,
+            funcId: 266,
             port: port_,
           );
         },
@@ -10853,7 +10882,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 266,
+            funcId: 267,
           )!;
         },
         codec: SseCodec(

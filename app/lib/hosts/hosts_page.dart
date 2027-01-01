@@ -22,6 +22,7 @@ import '../tabs/drag.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
 import '../terminal/keys.dart';
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/focus_ring.dart';
 import '../ui/list_focus.dart' show revealRow;
@@ -314,21 +315,23 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!short) ...top,
-            if (empty)
-              Expanded(
-                child: short
-                    ? ListView(children: [...top, _empty(context, actions)])
-                    : Center(
-                        child: SingleChildScrollView(
-                          child: _empty(context, actions),
-                        ),
-                      ),
-              )
-            else ...[
-              Expanded(
-                // On its side always the list, with the search in it: another
-                // one would drop what is being typed.
-                child: sections.isEmpty && !short
+            // The same one with no host left: the keyboard stays in it.
+            Expanded(
+              key: const ValueKey('hosts.list'),
+              child: RowsFocus(
+                child: empty
+                    ? short
+                          ? ListView(
+                              children: [...top, _empty(context, actions)],
+                            )
+                          : Center(
+                              child: SingleChildScrollView(
+                                child: _empty(context, actions),
+                              ),
+                            )
+                    // On its side always the list, with the search in it:
+                    // another one would drop what is being typed.
+                    : sections.isEmpty && !short
                     ? _nothing(context)
                     : LayoutBuilder(
                         builder: (context, box) => _list(
@@ -347,12 +350,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                         ),
                       ),
               ),
-              // Its keys and its drag are the desktop's.
-              if (!touchFirst) ...[
-                Divider(height: 1, color: c.border),
-                const SizedBox(height: 10),
-                _hints(context),
-              ],
+            ),
+            // Its keys and its drag are the desktop's.
+            if (!empty && !touchFirst) ...[
+              Divider(height: 1, color: c.border),
+              const SizedBox(height: 10),
+              _hints(context),
             ],
           ],
         ),
@@ -1305,6 +1308,7 @@ class _HostItem extends StatefulWidget {
 
 class _HostItemState extends State<_HostItem> {
   bool _hovered = false;
+  final _clicks = DoubleClicks();
 
   @override
   void initState() {
@@ -1315,6 +1319,7 @@ class _HostItemState extends State<_HostItem> {
   @override
   void dispose() {
     KeyboardMode.active.removeListener(_onKeyboard);
+    _clicks.dispose();
     super.dispose();
   }
 
@@ -1355,12 +1360,9 @@ class _HostItemState extends State<_HostItem> {
               widget.onSelect();
               a.connect(h);
             }
-          : _pick,
-      onDoubleTap: touchFirst
-          ? null
           : () {
               _pick();
-              a.connect(h);
+              if (_clicks.second(h.id)) a.connect(h);
             },
       child: widget.card ? _card(context) : _row(context),
     );
@@ -1393,8 +1395,11 @@ class _HostItemState extends State<_HostItem> {
                   a.connect(h),
               const SingleActivator(LogicalKeyboardKey.enter, alt: true): () =>
                   a.sftp(h),
-              const CharacterActivator('e'): () => a.editHost(id: h.id),
-              const CharacterActivator('f'): () => a.toggleFavorite(h),
+              // Held down, they are still for one host, and once.
+              const CharacterActivator('e', includeRepeats: false): () =>
+                  a.editHost(id: h.id),
+              const CharacterActivator('f', includeRepeats: false): () =>
+                  a.toggleFavorite(h),
             },
             builder: (context, _) => FocusOutline(
               radius: radius,

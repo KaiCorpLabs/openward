@@ -17,8 +17,12 @@ const undoTime = Duration(seconds: 10);
 const undoTimeAccessible = Duration(minutes: 1);
 
 /// Says what was done (`text`, «Host «web» eliminado») with «Deshacer»,
-/// which runs `undo`. It takes the place of the notice that is up, and goes
-/// away by itself.
+/// which runs `undo`. It takes the place of the notice that is up and of
+/// those waiting, which would keep it from sight until it is too late, and
+/// goes away by itself.
+///
+/// `untilLock`: what it does cannot be undone once the vault locks, and the
+/// notice goes with [dropUndoUntilLock].
 ///
 /// The page that did it may be gone by then: take the messenger before the
 /// first `await`, and let `undo` use no `context` nor `ref` of the page.
@@ -30,12 +34,15 @@ void showUndoNotice(
   String text,
   Future<void> Function() undo, {
   String Function(AppLocalizations l, Object e)? failed,
+  bool untilLock = false,
 }) {
   if (!messenger.mounted) return;
   final context = messenger.context;
   final l = context.l10n;
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
+  messenger.clearSnackBars();
+  // At once, without its way out: the new one is then the first.
+  messenger.removeCurrentSnackBar();
+  final notice = messenger.showSnackBar(
     SnackBar(
       content: Text(text),
       duration: MediaQuery.accessibleNavigationOf(context)
@@ -58,7 +65,29 @@ void showUndoNotice(
       ),
     ),
   );
+  _untilLock = untilLock ? (messenger, notice) : null;
+  unawaited(
+    notice.closed.then((_) {
+      if (_untilLock?.$2 == notice) _untilLock = null;
+    }),
+  );
   // A notice is a live region, which Flutter's Linux window does not tell
   // the screen reader about.
   if (defaultTargetPlatform == TargetPlatform.linux) announce(context, text);
+}
+
+/// The notice that is up, if its undo ends when the vault locks.
+(
+  ScaffoldMessengerState,
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>,
+)?
+_untilLock;
+
+/// The vault locked: takes away the notice whose «Deshacer» can no longer
+/// work, and no other.
+void dropUndoUntilLock() {
+  final messenger = _untilLock?.$1;
+  _untilLock = null;
+  // It is the one on screen: it was shown with none before it.
+  if (messenger != null && messenger.mounted) messenger.removeCurrentSnackBar();
 }

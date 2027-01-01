@@ -2,6 +2,7 @@
 // and the keyboard in its search, its rows and its groups.
 
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -313,6 +314,51 @@ void main() {
     });
   });
 
+  group('two quick clicks', () {
+    Future<void> twice(WidgetTester tester, String k) async {
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(key(k));
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump();
+      }
+    }
+
+    testWidgets('on a row connect, once', (tester) async {
+      await show(tester);
+      await twice(tester, 'hosts.row.web');
+      expect(core.done, ['connect web']);
+      await endPhone(tester);
+    });
+
+    testWidgets('on two rows do not', (tester) async {
+      await show(tester);
+      await tester.tap(key('hosts.row.web'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(key('hosts.row.db'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(core.done, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('on the buttons of a row are theirs', (tester) async {
+      await show(tester);
+      await twice(tester, 'hosts.star.web');
+      expect(core.done, ['star web', 'unstar web']);
+      core.done.clear();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(key('hosts.row.web')));
+      await tester.pump();
+      await twice(tester, 'hosts.sftp.web');
+      expect(core.done, ['files web', 'files web']);
+      core.done.clear();
+      await twice(tester, 'hosts.edit.web');
+      expect(core.done, ['edit web', 'edit web']);
+      await endPhone(tester);
+    });
+  });
+
   group('the keyboard', () {
     testWidgets('stays on the row that is clicked, which opens nothing', (
       tester,
@@ -329,6 +375,95 @@ void main() {
       );
       await press(tester, LogicalKeyboardKey.enter);
       expect(core.done, ['star web', 'edit web', 'files web', 'connect web']);
+      await endPhone(tester);
+    });
+
+    testWidgets('a click takes it at once', (tester) async {
+      await show(tester);
+      await tester.tap(key('hosts.row.web'));
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.keyE);
+      expect(core.done, ['edit web']);
+      await endPhone(tester);
+    });
+
+    testWidgets('E and F held down are one', (tester) async {
+      await show(tester);
+      await tap(tester, 'hosts.row.web');
+      for (final k in [LogicalKeyboardKey.keyF, LogicalKeyboardKey.keyE]) {
+        await tester.sendKeyDownEvent(k);
+        await tester.pump();
+        await tester.sendKeyRepeatEvent(k);
+        await tester.pump();
+        await tester.sendKeyRepeatEvent(k);
+        await tester.sendKeyUpEvent(k);
+        await tester.pump();
+      }
+      expect(core.done, ['star web', 'edit web']);
+      await endPhone(tester);
+    });
+
+    /// The host whose row has the focus, on it or on one of its buttons.
+    String? focused() {
+      String? found;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        if (e.widget.key case ValueKey(value: final String k)
+            when k.startsWith('hosts.row.')) {
+          found = k.substring('hosts.row.'.length);
+        }
+        return found == null;
+      });
+      return found;
+    }
+
+    testWidgets('goes to no other host when its row goes', (tester) async {
+      core
+        ..groupList = []
+        ..hostList = [
+          for (final id in ['web', 'db', 'lab']) _host(id, favorite: 0),
+        ];
+      await show(tester);
+      await tap(tester, 'hosts.filter.favorites');
+      await tap(tester, 'hosts.row.web');
+      await tap(tester, 'hosts.row.db');
+      await press(tester, LogicalKeyboardKey.keyF);
+      expect(rows(tester), ['web', 'lab']);
+      await press(tester, LogicalKeyboardKey.keyF);
+      await press(tester, LogicalKeyboardKey.keyE);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(core.done, ['unstar db']);
+      // An arrow goes on from where it was.
+      expect(focused(), isNull);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(), 'lab');
+      await endPhone(tester);
+    });
+
+    testWidgets('nor when it is deleted from its menu, not even with no other '
+        'left', (tester) async {
+      core
+        ..groupList = []
+        ..hostList = [_host('web'), _host('db')];
+      await show(tester);
+      await tap(tester, 'hosts.row.web');
+      await tap(tester, 'hosts.row.db');
+      for (final (id, left) in [
+        ('db', ['web']),
+        ('web', <String>[]),
+      ]) {
+        await tap(tester, 'hosts.row.$id');
+        await press(tester, LogicalKeyboardKey.contextMenu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(es.deleteEllipsis));
+        await tester.pumpAndSettle();
+        await tester.tap(key('host.delete.confirm'));
+        await tester.pumpAndSettle();
+        expect(rows(tester), left);
+        await press(tester, LogicalKeyboardKey.keyF);
+        await press(tester, LogicalKeyboardKey.keyE);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(core.done, isEmpty);
+      }
       await endPhone(tester);
     });
 

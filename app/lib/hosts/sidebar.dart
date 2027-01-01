@@ -25,6 +25,7 @@ import '../logs/logs.dart' show logsProvider;
 import '../src/rust/api/logs.dart' show LogEnd;
 import '../snippets/snippets.dart';
 import '../tunnels/tunnels.dart';
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
@@ -68,6 +69,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
   // opened, a rail) with the filter it left on.
   late final _search = TextEditingController(text: ref.read(searchProvider));
   String? _selected;
+  final _clicks = DoubleClicks();
 
   /// Each section opened or folded by hand; until then the open tabs show,
   /// and the favorites and recent ones fold while the start page shows
@@ -79,6 +81,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
   @override
   void dispose() {
     _search.dispose();
+    _clicks.dispose();
     super.dispose();
   }
 
@@ -101,7 +104,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
 
   /// Enter in the search: the address typed or the first host found, the
   /// one that is at the top.
-  void _submit(List<HostView>? results) {
+  void _submit() {
+    // Of what the field says now: it may not have been drawn yet.
+    final results = ref.read(searchResultsProvider);
     if (results == null) return;
     final target = _typed(results);
     if (target == null) {
@@ -112,10 +117,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
     _clearSearch();
   }
 
-  Future<void> _saveAddress(QuickTarget t) async {
-    final saved = await showHostEditor(context, ref, draft: draftFromTarget(t));
-    if (saved) _actions.refresh();
-  }
+  /// The editor reads the hosts again by itself: by then the sidebar may be
+  /// gone, if it was over the window.
+  void _saveAddress(QuickTarget t) =>
+      unawaited(showHostEditor(context, ref, draft: draftFromTarget(t)));
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +220,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
   /// the hosts, the library (unless they are `short` of height, and in it)
   /// and the buttons.
   Widget _around(Widget Function(bool short) body, bool short, bool empty) {
-    final results = ref.read(searchResultsProvider);
     final ow = context.ow;
     final l = context.l10n;
     final actions = _actions;
@@ -236,10 +240,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
             child: _SearchField(
               controller: _search,
               focusNode: widget.searchFocus,
-              onSubmitted: () => _submit(results),
+              onSubmitted: _submit,
             ),
           ),
-          Expanded(child: body(short)),
+          Expanded(child: RowsFocus(child: body(short))),
           if (!short) ...[if (!empty) const _HostsEntry(), const _Library()],
           Container(
             padding: const EdgeInsets.all(OwSpace.s6),
@@ -419,7 +423,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         if (h == null || h.favorite != null || open.contains(id)) continue;
         rows.add(_hostRow(h, sessions, at: r.at));
       } else if (r.address case final a?) {
-        final t = QuickTarget.parse(a);
+        final t = QuickTarget.parseStored(a);
         // Once, however it was written each time.
         if (t == null || !places.add(t.label)) continue;
         rows.add(
@@ -516,8 +520,11 @@ class _SidebarState extends ConsumerState<Sidebar> {
                     key: ValueKey(key),
                     focusNode: node,
                     borderRadius: BorderRadius.circular(ow.shape.radius + 2),
-                    onTap: clearAfter || touchFirst ? connect : null,
-                    onDoubleTap: clearAfter || touchFirst ? null : connect,
+                    onTap: clearAfter || touchFirst
+                        ? connect
+                        : () {
+                            if (_clicks.second(key)) connect();
+                          },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: OwSpace.s4,
@@ -662,12 +669,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
                 setState(() => _selected = h.id);
                 actions.connect(h);
               }
-            : () => setState(() => _selected = h.id),
-        onDoubleTap: touchFirst
-            ? null
             : () {
                 setState(() => _selected = h.id);
-                actions.connect(h);
+                if (_clicks.second(h.id)) actions.connect(h);
               },
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -1267,7 +1271,6 @@ class _SearchField extends StatelessWidget {
     return Consumer(
       builder: (context, ref, _) => CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.enter): onSubmitted,
           const SingleActivator(LogicalKeyboardKey.escape): () {
             controller.clear();
             ref.read(searchProvider.notifier).set('');
@@ -1278,6 +1281,10 @@ class _SearchField extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           onChanged: ref.read(searchProvider.notifier).set,
+          textInputAction: TextInputAction.go,
+          onSubmitted: (_) => onSubmitted(),
+          // A phone's keyboard goes; a real one goes on here.
+          onEditingComplete: touchFirst ? null : () {},
           style: const TextStyle(fontSize: OwText.body),
           decoration: InputDecoration(
             hintText: l.sidebarSearchHint,

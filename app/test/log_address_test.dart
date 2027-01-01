@@ -52,6 +52,8 @@ void main() {
       '::1',
       2222,
     ));
+    final gateway = logTarget(_log('admin:web@warpgate:2222'))!;
+    expect((gateway.user, gateway.address), ('admin:web', 'warpgate'));
     const port = '/dev/by-path/pci-0000:00:14.0-usb-0';
     final serial = logTarget(_log('serial://$port', label: 'usb'))!;
     expect(serial.address, port);
@@ -85,6 +87,17 @@ void main() {
     expect(latestLog([bare], 'address:[::1]'), same(bare));
     final port = _log('ops@[::1]:2222', label: '::1');
     expect(latestLog([port], 'address:ops@[::1]:2222'), same(port));
+
+    const label = '2001:db8::1';
+    final older = _log('ops@$label', label: label);
+    expect(latestLog([older], 'address:ops@[$label]'), same(older));
+    final olderPort = _log('ops@$label:2222', label: label);
+    expect(
+      latestLog([olderPort], 'address:ops@[$label]:2222'),
+      same(olderPort),
+    );
+    expect(latestLog([olderPort], 'address:ops@[$label]'), isNull);
+
     final name = _log('root@web', label: 'web');
     expect(latestLog([name], 'address:web'), same(name));
     expect(latestLog([name], 'address:db'), isNull);

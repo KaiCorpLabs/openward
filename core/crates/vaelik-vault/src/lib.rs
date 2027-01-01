@@ -823,6 +823,18 @@ impl Vault {
         Ok(())
     }
 
+    /// Changes what [`Self::undo_delete`] would bring back as `edit` says,
+    /// with None for what stays as it is: for a change made to all that names
+    /// something, which may be gone when it comes back. Nothing is written.
+    pub fn edit_deleted(&mut self, edit: impl Fn(&Data) -> Option<Data>) {
+        let deleted = self.last_deleted.iter_mut().flat_map(|d| &mut d.gone);
+        for item in deleted {
+            if let Some(data) = edit(&item.body.data) {
+                item.body.data = data;
+            }
+        }
+    }
+
     /// The items that `points` picks as `edit` leaves them, to be written.
     /// Only those are copied: they are few, and the vault may have thousands.
     /// Those that [`Self::undo_delete`] would bring back are among them.

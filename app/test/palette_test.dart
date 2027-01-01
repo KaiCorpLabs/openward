@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/match.dart';
 import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/home/recent.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/palette/command_palette.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
@@ -192,6 +193,54 @@ void main() {
     await tester.pumpAndSettle();
     await palette.closed;
     expect(app.calls, ['connect h1']);
+  });
+
+  testWidgets('a whole address goes to its host, and not to what is open or '
+      'was used on a longer one', (tester) async {
+    final app = FakeVaelik()
+      ..hostList = [
+        _host('h1', 'web', address: '10.0.0.5'),
+        _host('h2', 'bd-prod', address: '10.0.0.50'),
+      ];
+    final container = fakeContainer(app);
+    container
+        .read(recentProvider.notifier)
+        .add('address:10.0.0.51', '10.0.0.51');
+    final tabs = container.read(tabsProvider.notifier)
+      ..openHost(app.hostList.last);
+    app.calls.clear();
+    var palette = await _open(tester, container);
+    await type(tester, '10.0.0.5');
+    expect(entry('tab.bd-prod'), findsOneWidget);
+    expect(entry('recent.10.0.0.51'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await palette.closed;
+    expect(app.calls, ['connect h1']);
+
+    // Open already, it is its tab.
+    app.calls.clear();
+    tabs.select(0);
+    palette = await _open(tester, container);
+    await type(tester, '10.0.0.5');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await palette.closed;
+    expect(app.calls, isEmpty);
+    expect(container.read(tabsProvider).currentSession?.hostId, 'h1');
+  });
+
+  testWidgets('an address used before keeps a colon in its user', (
+    tester,
+  ) async {
+    final container = fakeContainer(FakeVaelik());
+    container
+        .read(recentProvider.notifier)
+        .add('address:admin:web@warpgate', 'admin:web@warpgate');
+    await _open(tester, container);
+    expect(entry('recent.admin:web@warpgate'), findsOneWidget);
+    await type(tester, 'warpgate');
+    expect(entry('recent.admin:web@warpgate'), findsOneWidget);
   });
 
   testWidgets('a name with no dot is an address when no host has it', (

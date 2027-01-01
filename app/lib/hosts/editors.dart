@@ -184,13 +184,16 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
     _addressFocus.addListener(_onAddressFocus);
   }
 
-  /// Left for another field, the address is taken apart at once. Not when it
-  /// is the window that was left, halfway through it, nor as it opened.
+  /// Left for another field, the address is taken apart at once. Not as it
+  /// opened, nor halfway through it, when it is the window that was left, or
+  /// a question or the lock went over the editor.
   void _onAddressFocus() {
     final state = WidgetsBinding.instance.lifecycleState;
     if (!mounted ||
         _addressFocus.hasFocus ||
         (state != null && state != AppLifecycleState.resumed) ||
+        // Over the editor, they take the focus out of it.
+        !FocusScope.of(context, createDependency: false).hasFocus ||
         _address.text == _spec.address) {
       return;
     }
@@ -209,6 +212,9 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
       return text.isEmpty ? wrong(l.serialPortMissing) : null;
     }
     if (text.isEmpty) return wrong(l.missingAddress);
+    // Nothing looks it up: it is only what the command gets as %h, which
+    // may be any name (`project:region:instance`).
+    if (_settings.routeWith(_fromGroup) == RouteKind.command) return null;
     final target = QuickTarget.parse(text);
     if (target == null) {
       return wrong(switch (QuickTarget.problemOf(text)) {

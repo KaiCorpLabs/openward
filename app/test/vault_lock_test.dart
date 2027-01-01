@@ -183,6 +183,22 @@ void main() {
       );
     });
 
+    testWidgets('leaves an address half typed as it was', (tester) async {
+      window(tester);
+      final core = LockCore();
+      await pumpApp(tester, core);
+      final (context, ref) = here(tester);
+      unawaited(showHostEditor(context, ref, id: 'web'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('host.address'), 'web:2');
+      await tester.pump();
+      await lock(tester, core);
+      expect(typed(tester, 'host.address'), 'web:2');
+      await unlock(tester);
+      expect(typed(tester, 'host.address'), 'web:2');
+      expect(field('settings.port'), findsNothing);
+    });
+
     testWidgets('has the list of keys as it was, read again once open', (
       tester,
     ) async {

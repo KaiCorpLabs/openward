@@ -1,7 +1,7 @@
-//! Addresses typed by hand, read by the same rules as a `ProxyJump`.
+//! Addresses, typed by hand or stored, read by the rules of a `ProxyJump`.
 
 use flutter_rust_bridge::frb;
-use vaelik_app::vault::proto::{self, TargetError};
+use vaelik_app::vault::proto::{self, TargetError, TypedTarget};
 
 use super::vault::ProtocolKind;
 
@@ -16,6 +16,18 @@ pub struct TargetView {
     pub port: Option<u16>,
     /// The text said `ssh://` or `telnet://`.
     pub scheme: bool,
+}
+
+impl From<TypedTarget> for TargetView {
+    fn from(t: TypedTarget) -> Self {
+        Self {
+            protocol: ProtocolKind::of(t.protocol),
+            user: t.user,
+            host: t.host,
+            port: t.port,
+            scheme: t.scheme,
+        }
+    }
 }
 
 /// Why a text is not an address; thrown in Dart.
@@ -44,14 +56,15 @@ impl From<TargetError> for TargetProblem {
 /// address that has a port.
 #[frb(sync)]
 pub fn parse_target(text: String) -> Result<TargetView, TargetProblem> {
-    let t = proto::parse_target(&text)?;
-    Ok(TargetView {
-        protocol: ProtocolKind::of(t.protocol),
-        user: t.user,
-        host: t.host,
-        port: t.port,
-        scheme: t.scheme,
-    })
+    Ok(proto::parse_target(&text)?.into())
+}
+
+/// The same for an address that the app wrote before (a recent connection,
+/// a log, a workspace): a `:` in its user is part of the name, and never
+/// [`TargetProblem::Password`].
+#[frb(sync)]
+pub fn parse_stored_target(text: String) -> Result<TargetView, TargetProblem> {
+    Ok(proto::parse_stored_target(&text)?.into())
 }
 
 #[cfg(test)]
@@ -75,5 +88,16 @@ mod tests {
         assert_eq!(problem("ops:secret@web"), TargetProblem::Password);
         assert_eq!(problem("web:0"), TargetProblem::Port);
         assert_eq!(problem("a b"), TargetProblem::Invalid);
+
+        let stored = parse_stored_target("admin:web@warpgate:2222".into()).unwrap();
+        assert_eq!(stored.user.as_deref(), Some("admin:web"));
+        assert_eq!(
+            (stored.host.as_str(), stored.port),
+            ("warpgate", Some(2222))
+        );
+        assert_eq!(
+            parse_stored_target("web:0".into()),
+            Err(TargetProblem::Port)
+        );
     }
 }

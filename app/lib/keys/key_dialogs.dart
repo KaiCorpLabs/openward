@@ -20,6 +20,7 @@ import '../src/rust/api/vault.dart';
 import '../tabs/connection_panels.dart';
 import '../tabs/messages.dart';
 import '../tabs/prompt_card.dart';
+import '../ui/list_focus.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'keys.dart';
@@ -791,6 +792,14 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
   KeyInstall? _install;
   int _selected = 0;
 
+  /// The chosen row, wherever it is.
+  final _row = GlobalKey();
+
+  /// Keeps it in view, once it is laid out.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_row.currentContext case final row?) revealRow(row);
+  });
+
   @override
   void dispose() {
     _query.dispose();
@@ -891,7 +900,9 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
     }
 
     void move(int by) {
-      if (count > 0) setState(() => _selected = (selected + by) % count);
+      if (count == 0) return;
+      setState(() => _selected = (selected + by) % count);
+      _reveal();
     }
 
     return OverlayPanel(
@@ -918,7 +929,10 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
               key: const ValueKey('installKey.query'),
               controller: _query,
               autofocus: true,
-              onChanged: (_) => setState(() => _selected = 0),
+              onChanged: (_) {
+                setState(() => _selected = 0);
+                _reveal();
+              },
               onSubmitted: (_) => go(),
               decoration: InputDecoration(
                 isDense: OwSize.dense,
@@ -929,69 +943,76 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
             const SizedBox(height: 8),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 260),
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  if (offered != null)
-                    // Its ink needs a Material above the panel's colour.
-                    Material(
-                      color: selected == 0 ? c.selected : Colors.transparent,
-                      borderRadius: BorderRadius.circular(
-                        context.ow.shape.radius,
-                      ),
-                      child: ListTile(
-                        key: const ValueKey('installKey.typed'),
-                        dense: true,
-                        leading: const Icon(Icons.lan_outlined, size: 18),
-                        title: Text(l.installKeyToAddress(offered.label)),
-                        onTap: () => _start(target: offered),
-                      ),
-                    ),
-                  for (final (i, h) in hosts.indexed)
-                    Material(
-                      color: i + before == selected
-                          ? c.selected
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(
-                        context.ow.shape.radius,
-                      ),
-                      child: InkWell(
-                        key: ValueKey('installKey.host.${h.label}'),
+              // All the rows built: the arrows go round from one end to the
+              // other.
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (offered != null)
+                      // Its ink needs a Material above the panel's colour.
+                      Material(
+                        key: selected == 0 ? _row : null,
+                        color: selected == 0 ? c.selected : Colors.transparent,
                         borderRadius: BorderRadius.circular(
                           context.ow.shape.radius,
                         ),
-                        onTap: () => _start(host: h),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: OwSpace.s5,
-                            vertical: OwSpace.s3,
+                        child: ListTile(
+                          key: const ValueKey('installKey.typed'),
+                          dense: true,
+                          leading: const Icon(Icons.lan_outlined, size: 18),
+                          title: Text(l.installKeyToAddress(offered.label)),
+                          onTap: () => _start(target: offered),
+                        ),
+                      ),
+                    for (final (i, h) in hosts.indexed)
+                      Material(
+                        key: i + before == selected ? _row : null,
+                        color: i + before == selected
+                            ? c.selected
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(
+                          context.ow.shape.radius,
+                        ),
+                        child: InkWell(
+                          key: ValueKey('installKey.host.${h.label}'),
+                          borderRadius: BorderRadius.circular(
+                            context.ow.shape.radius,
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(child: Text(h.label)),
-                              Text(
-                                '${h.user.isEmpty ? '' : '${h.user}@'}'
-                                '${h.address}${h.port == 22 ? '' : ':${h.port}'}',
-                                style: monoStyle(
-                                  context,
-                                  size: 12,
-                                  color: c.textSubtle,
+                          onTap: () => _start(host: h),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: OwSpace.s5,
+                              vertical: OwSpace.s3,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(h.label)),
+                                Text(
+                                  '${h.user.isEmpty ? '' : '${h.user}@'}'
+                                  '${h.address}${h.port == 22 ? '' : ':${h.port}'}',
+                                  style: monoStyle(
+                                    context,
+                                    size: 12,
+                                    color: c.textSubtle,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  if (count == 0)
-                    Padding(
-                      padding: const EdgeInsets.all(OwSpace.s5),
-                      child: Text(
-                        nothing,
-                        style: TextStyle(color: c.textMuted),
+                    if (count == 0)
+                      Padding(
+                        padding: const EdgeInsets.all(OwSpace.s5),
+                        child: Text(
+                          nothing,
+                          style: TextStyle(color: c.textMuted),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 12),

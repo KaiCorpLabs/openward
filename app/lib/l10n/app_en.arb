@@ -8,7 +8,7 @@
   "addFavorite": "Add to favorites",
   "addKeyEllipsis": "Add a key…",
   "addressInvalid": "Type only the server's name or address, without spaces.",
-  "addressWithPassword": "Take the password out of the address: you are asked for it when connecting.",
+  "addressWithPassword": "Take the password out of the address: you are asked for it when connecting. If the user has a “:”, save the host and type it in its own field.",
   "addSavedHost": "Add a saved host",
   "addTag": "Add",
   "address": "Address",

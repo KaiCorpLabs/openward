@@ -93,7 +93,7 @@ void main() {
     await endPhone(tester);
   });
 
-  testWidgets('the example of an agent socket is one of this system', (
+  testWidgets('the example of an agent socket is the host editor\'s', (
     tester,
   ) async {
     await open(tester);

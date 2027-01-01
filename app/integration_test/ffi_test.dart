@@ -1016,6 +1016,11 @@ Host db
         read(readAddress, text),
         reason: '«$text»',
       );
+      expect(
+        read((t) => parseStoredTarget(text: t), text),
+        read((t) => readAddress(t, colonInUser: true), text),
+        reason: '«$text», stored',
+      );
     }
   });
 

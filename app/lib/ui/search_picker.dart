@@ -143,6 +143,9 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
   /// What was typed when [_shown] was found.
   String _found = '';
 
+  /// The highlighted row was the last thing tapped.
+  bool _tapped = false;
+
   /// The highlight moved with an arrow held down: it is said once let go.
   bool _unsaid = false;
 
@@ -167,6 +170,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
     final q = text.trim();
     if (q == _found) return;
     _found = q;
+    _tapped = false;
     setState(() {
       _shown = q.isEmpty ? widget.items : (widget.find ?? _match)(q);
       _at = 0;
@@ -208,6 +212,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
 
   void _move(int step) {
     if (_shown.isEmpty) return;
+    _tapped = false;
     setState(() => _at = (_at + step) % _shown.length);
     _reveal();
   }
@@ -235,6 +240,17 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
       if (!_ticked.remove(value)) _ticked.add(value);
     });
     _sayRow(also: context.l10n.selectedCountOnly(_ticked.length));
+  }
+
+  /// The Enter of a phone's keyboard, or its «Done».
+  void _onSubmitted() {
+    // After a tap it is to put the keyboard away: that row is ticked as the
+    // user wants it.
+    if (_several && touchFirst && _tapped) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      return;
+    }
+    _pick(_at);
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
@@ -419,7 +435,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
       // A phone's keyboard sends no key for its Enter. The field keeps the
       // focus: there may be more to tick.
       onEditingComplete: () {},
-      onSubmitted: (_) => _pick(_at),
+      onSubmitted: (_) => _onSubmitted(),
       // Nor does a click on a row take it, and with it the arrows.
       onTapOutside: (_) {},
       decoration: InputDecoration(
@@ -474,7 +490,10 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
             // The arrows reach it from the field; Tab goes on to the
             // buttons, and not through every row.
             canRequestFocus: false,
-            onTap: () => _pick(i),
+            onTap: () {
+              _tapped = true;
+              _pick(i);
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
               child: Row(

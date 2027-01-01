@@ -1,12 +1,13 @@
 //! An address as a person writes it: `[ssh://][user@]host[:port]`, with
-//! `[…]` around an IPv6 address that has a port, or `telnet://` in front.
+//! `[…]` around an IPv6 address that has a port (or around any host), or
+//! `telnet://` in front.
 
 use std::net::Ipv6Addr;
 
 use crate::Protocol;
 
-/// What [`parse_target`] read. Not a saved [`Target`](crate::Target): only
-/// an address, and only what the text says.
+/// What [`parse_target`] or [`parse_stored_target`] read. Not a saved
+/// [`Target`](crate::Target): only an address, and only what the text says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypedTarget {
     /// SSH or Telnet.
@@ -36,6 +37,17 @@ pub enum TargetError {
 /// Reads `[ssh://|telnet://][user@]host[:port]`. Serial ports are not
 /// addresses of this kind.
 pub fn parse_target(text: &str) -> Result<TypedTarget, TargetError> {
+    read(text, false)
+}
+
+/// [`parse_target`], for an address that was not just typed: a jump of an
+/// ssh_config, or one that the app wrote. A `:` in its user is part of the
+/// name, as some gateways want (`admin:web@warpgate`), and not a password.
+pub fn parse_stored_target(text: &str) -> Result<TypedTarget, TargetError> {
+    read(text, true)
+}
+
+fn read(text: &str, colon_in_user: bool) -> Result<TypedTarget, TargetError> {
     let text = text.trim();
     if text.is_empty() {
         return Err(TargetError::Empty);
@@ -61,7 +73,7 @@ pub fn parse_target(text: &str) -> Result<TypedTarget, TargetError> {
     };
     match user {
         Some("") => return Err(TargetError::Invalid),
-        Some(user) if user.contains(':') => return Err(TargetError::Password),
+        Some(user) if user.contains(':') && !colon_in_user => return Err(TargetError::Password),
         _ => {}
     }
     let (host, port) = split_port(place)?;
@@ -84,7 +96,8 @@ fn strip_scheme<'a>(text: &'a str, scheme: &str) -> Option<&'a str> {
 fn split_port(place: &str) -> Result<(&str, Option<&str>), TargetError> {
     if let Some(bracketed) = place.strip_prefix('[') {
         let (host, after) = bracketed.split_once(']').ok_or(TargetError::Invalid)?;
-        if !is_ipv6(host) {
+        // OpenSSH takes them around any host.
+        if !is_ipv6(host) && !is_name(host) {
             return Err(TargetError::Invalid);
         }
         return match after.strip_prefix(':') {
@@ -184,11 +197,13 @@ mod tests {
         refuses(
             TargetError::Invalid,
             &[
-                "[foo]",
-                "[10.0.0.5]:22",
                 "[::1",
                 "[::1]22",
                 "[]",
+                "[]:22",
+                "[-h]:22",
+                "[web:22]",
+                "[a/b]",
                 "::1]",
                 "fe80::1%",
                 "fe80::1%en0:22",
@@ -197,6 +212,16 @@ mod tests {
             ],
         );
         refuses(TargetError::Port, &["[::1]:", "[::1]:0", "[::1]:ssh"]);
+    }
+
+    #[test]
+    fn brackets_go_around_any_host() {
+        reads("[foo]", ssh(None, "foo", None));
+        reads("[10.0.0.5]:22", ssh(None, "10.0.0.5", Some(22)));
+        reads(
+            "ops@[web.example.com]:2222",
+            ssh(Some("ops"), "web.example.com", Some(2222)),
+        );
     }
 
     #[test]
@@ -244,6 +269,28 @@ mod tests {
                 "user:p@ss@host",
             ],
         );
+    }
+
+    #[test]
+    fn a_stored_user_may_have_a_colon() {
+        assert_eq!(
+            parse_stored_target("admin:web@warpgate:2222"),
+            Ok(ssh(Some("admin:web"), "warpgate", Some(2222)))
+        );
+        assert_eq!(
+            parse_stored_target("ops@[::1]:22"),
+            Ok(ssh(Some("ops"), "::1", Some(22)))
+        );
+        for (text, error) in [
+            (" ", TargetError::Empty),
+            ("admin:web@", TargetError::Invalid),
+            ("@warpgate", TargetError::Invalid),
+            ("admin:web@warpgate:0", TargetError::Port),
+        ] {
+            assert_eq!(parse_stored_target(text), Err(error), "{text:?}");
+        }
+        // Typed, the password is what there is to say first.
+        refuses(TargetError::Password, &["user:secret@host:0"]);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/hosts/editor/settings_fields.dart';
+import 'package:vaelik/home/recent.dart';
 import 'package:vaelik/hosts/sidebar.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
@@ -73,6 +75,13 @@ void main() {
     await tester.pump();
   }
 
+  /// Enter in the search, as the system tells the field: a phone's keyboard
+  /// sends no key, and the one of the numbers is another.
+  Future<void> submit(WidgetTester tester) async {
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+  }
+
   /// The keyboard on the row, or the button in it, that shows [what].
   Future<void> focus(WidgetTester tester, Finder what) async {
     Focus.of(tester.element(what)).requestFocus();
@@ -102,7 +111,7 @@ void main() {
       tester.getTopLeft(typed).dy,
       lessThan(tester.getTopLeft(key('sidebar.host.bd-prod')).dy),
     );
-    await press(tester, LogicalKeyboardKey.enter);
+    await submit(tester);
     expect(core.calls, ['connect 10.0.0.5']);
     expect(ref.read(searchProvider), isEmpty);
     await end(tester);
@@ -112,7 +121,7 @@ void main() {
     await show(tester);
     await type(tester, '10.0.0.50');
     expect(typed, findsNothing);
-    await press(tester, LogicalKeyboardKey.enter);
+    await submit(tester);
     expect(core.calls, ['connect prod']);
     await end(tester);
   });
@@ -121,7 +130,7 @@ void main() {
     await show(tester);
     await type(tester, 'web.exam');
     expect(typed, findsNothing);
-    await press(tester, LogicalKeyboardKey.enter);
+    await submit(tester);
     expect(core.calls, ['connect web']);
     await end(tester);
   });
@@ -131,11 +140,31 @@ void main() {
       await show(tester);
       await type(tester, address);
       expect(typed, findsOneWidget);
-      await press(tester, LogicalKeyboardKey.enter);
+      await submit(tester);
       expect(core.calls, ['connect $address']);
       await end(tester);
     });
   }
+
+  testWidgets('so it is with the keyboard of a phone', (tester) async {
+    Device.debugMobile = true;
+    await show(tester);
+    await type(tester, 'nas');
+    await submit(tester);
+    expect(core.calls, ['connect nas']);
+    await end(tester);
+  });
+
+  testWidgets('Enter goes by what the field says, drawn or not', (
+    tester,
+  ) async {
+    await show(tester);
+    await type(tester, 'web');
+    await tester.enterText(key('sidebar.search'), 'bd-prod');
+    await submit(tester);
+    expect(core.calls, ['connect prod']);
+    await end(tester);
+  });
 
   testWidgets('with no host saved, what is typed can be connected to', (
     tester,
@@ -160,7 +189,7 @@ void main() {
       await type(tester, text);
       expect(find.text(said), findsOneWidget);
       expect(typed, findsNothing);
-      await press(tester, LogicalKeyboardKey.enter);
+      await submit(tester);
       expect(ref.read(tabsProvider).tabs, isEmpty);
     }
     expect(core.calls, isEmpty);
@@ -178,6 +207,94 @@ void main() {
     await tester.pumpAndSettle();
     final form = tester.widget<SettingsFields>(find.byType(SettingsFields));
     expect(form.form.protocol, ProtocolKind.telnet);
+    await end(tester);
+  });
+
+  testWidgets('it is saved also once the sidebar over the window is gone', (
+    tester,
+  ) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final over = ValueNotifier(true);
+    addTearDown(over.dispose);
+    await startPhone(
+      tester,
+      ref,
+      size: const Size(1280, 4000),
+      home: Scaffold(
+        body: ValueListenableBuilder(
+          valueListenable: over,
+          builder: (context, shown, _) => shown
+              ? Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 260,
+                    child: Sidebar(searchFocus: focus, overWindow: true),
+                  ),
+                )
+              : const SizedBox(),
+        ),
+      ),
+    );
+    await type(tester, 'nas.lan');
+    await tester.tap(typed, buttons: kSecondaryButton);
+    await menu(tester);
+    await tester.tap(find.text(es.saveAsHost));
+    await tester.pumpAndSettle();
+    over.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byType(Sidebar), findsNothing);
+    await tester.tap(find.text(es.save));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsFields), findsNothing);
+    expect(ref.read(libraryProvider).hosts.last.address, 'nas.lan');
+    expect(tester.takeException(), isNull);
+    await end(tester);
+  });
+
+  testWidgets('a recent address with a colon in its user is there, and two '
+      'quick clicks connect to it', (tester) async {
+    const gateway = 'admin:web@warpgate:2222';
+    ref.read(recentProvider.notifier).add('address:$gateway', gateway);
+    await show(tester);
+    await tester.tap(key('sidebar.recent'));
+    await tester.pump();
+    final row = key('sidebar.recent.$gateway');
+    await tester.tap(row);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(core.calls, isEmpty, reason: 'one click only picks it');
+    await tester.tap(row);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(row);
+    await tester.pump();
+    expect(core.calls, ['connect warpgate']);
+    await end(tester);
+  });
+
+  testWidgets('two quick clicks on the star of a row are for the star', (
+    tester,
+  ) async {
+    await show(tester);
+    await type(tester, 'web');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(key('sidebar.host.web-1')));
+    await tester.pump();
+    for (final starred in [true, false]) {
+      await tester.tap(key('host.favorite.web-1'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump();
+      final web = ref.read(libraryProvider).host('web')!;
+      expect(web.favorite != null, starred);
+    }
+    expect(core.calls, isEmpty);
+    // And on the row, they connect.
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('web-1'));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(core.calls, ['connect web']);
     await end(tester);
   });
 
@@ -244,6 +361,8 @@ void main() {
     await show(tester);
     await tester.tap(key('sidebar.favorites'));
     await tester.pump();
+    // The one that had it before is still there.
+    await focus(tester, find.text('db-1'));
     await focus(tester, find.text('web-1'));
     await core.setFavorite(id: 'web', favorite: false);
     ref.read(libraryProvider.notifier).refresh();
@@ -251,6 +370,10 @@ void main() {
     expect(key('sidebar.host.web-1'), findsNothing);
     await press(tester, LogicalKeyboardKey.enter);
     expect(core.calls, isEmpty);
+    // The next arrow goes on from there.
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(core.calls, ['connect db']);
     await end(tester);
   });
 }

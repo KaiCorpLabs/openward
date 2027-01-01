@@ -16,6 +16,7 @@ import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/tabs.dart';
 
+import 'fakes.dart' show FakeVaelik;
 import 'lock_fakes.dart' show LockApi, LockCore, logEntry, pumpApp;
 import 'phone.dart';
 
@@ -83,7 +84,7 @@ void main() {
     List<String> recent = const [],
     Size size = const Size(1200, 800),
     bool mobile = false,
-    PhoneCore? core,
+    FakeVaelik? core,
   }) async {
     Device.debugMobile = mobile;
     addTearDown(() => Device.debugMobile = null);
@@ -166,11 +167,14 @@ void main() {
       );
       expect(tester.getSemantics(key(name)), isSemantics(isSelected: false));
       await tester.tap(key(name));
-      // It may be the first click of two.
-      await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
+      expect(
+        tester.getSemantics(key(name)),
+        isSemantics(isSelected: true),
+        reason: 'at once, though it may be the first click of two',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
       expect(opened(ref), isEmpty);
-      expect(tester.getSemantics(key(name)), isSemantics(isSelected: true));
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
@@ -273,6 +277,110 @@ void main() {
     ]);
     await enter(tester);
     expect(opened(ref), ['10.0.0.5']);
+    await end(tester, ref);
+  });
+
+  testWidgets('typing on goes back to the first, whatever the arrows chose', (
+    tester,
+  ) async {
+    final ref = await show(
+      tester,
+      hosts: [_host('bd-prod', address: '10.0.0.50')],
+    );
+    expect(await offered(tester, '10.0.0'), [
+      'host.bd-prod',
+      typed('10.0.0'),
+      save,
+    ]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    // The host is now where the address was.
+    expect(await offered(tester, '10.0.0.5'), [
+      typed('10.0.0.5'),
+      'host.bd-prod',
+      save,
+    ]);
+    await enter(tester);
+    expect(opened(ref), ['10.0.0.5']);
+    await end(tester, ref);
+  });
+
+  testWidgets('Enter connects with the suggestions put away', (tester) async {
+    final ref = await show(tester);
+    expect(await offered(tester, '10.0.0.5'), [typed('10.0.0.5'), save]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(key('quick.$save'), findsNothing);
+    await enter(tester);
+    expect(opened(ref), ['10.0.0.5']);
+    await end(tester, ref);
+  });
+
+  testWidgets('the arrows keep the suggestion in view', (tester) async {
+    final ref = await show(
+      tester,
+      hosts: [for (var i = 1; i <= 6; i++) _host('web.$i')],
+      recent: [for (var i = 1; i <= 3; i++) 'address:ops@web.$i'],
+      size: const Size(1200, 440),
+    );
+    final options = await offered(tester, 'web.');
+    expect(options, hasLength(11));
+
+    Future<void> press(LogicalKeyboardKey arrow) async {
+      for (var i = 1; i < options.length; i++) {
+        await tester.sendKeyEvent(arrow);
+        await tester.pump();
+      }
+      await tester.pump();
+    }
+
+    void inView(String option) {
+      final row = key('quick.$option');
+      final list = tester.getRect(
+        find.ancestor(of: row, matching: find.byType(Scrollable)).first,
+      );
+      final at = tester.getRect(row);
+      expect(at.top, greaterThanOrEqualTo(list.top - 0.01));
+      expect(at.bottom, lessThanOrEqualTo(list.bottom + 0.01));
+    }
+
+    await press(LogicalKeyboardKey.arrowDown);
+    inView(options.last);
+    await press(LogicalKeyboardKey.arrowUp);
+    inView(options.first);
+    await end(tester, ref);
+  });
+
+  testWidgets('an address can be saved after cancelling it once', (
+    tester,
+  ) async {
+    final ref = await show(tester, core: LockCore());
+    expect(await offered(tester, 'ops@nas:2222'), [
+      typed('ops@nas:2222'),
+      save,
+    ]);
+    for (final time in ['first', 'second']) {
+      await tester.tap(key('quick.$save'));
+      await tester.pumpAndSettle();
+      expect(key('host.label'), findsOneWidget, reason: time);
+      await tester.tap(find.widgetWithText(OutlinedButton, es.cancel));
+      await tester.pumpAndSettle();
+      expect(key('host.label'), findsNothing);
+      await tester.tap(key('quick.address'));
+      await tester.pumpAndSettle();
+    }
+    await end(tester, ref);
+  });
+
+  testWidgets('an address used before keeps a colon in its user', (
+    tester,
+  ) async {
+    const gateway = 'admin:web@warpgate';
+    final ref = await show(tester, recent: ['address:$gateway']);
+    expect(key('recent.address:$gateway'), findsOneWidget);
+    expect(await offered(tester, 'warpgate'), ['used.$gateway']);
+    await enter(tester);
+    expect(opened(ref), [gateway]);
     await end(tester, ref);
   });
 

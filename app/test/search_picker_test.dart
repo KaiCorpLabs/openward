@@ -255,6 +255,27 @@ void main() {
     expect(_answer, {0});
   });
 
+  testWidgets('on a phone, its keyboard\'s Enter leaves ticked what was just '
+      'tapped, and ticks what is typed next', (tester) async {
+    _phone(tester, portrait);
+    await _start(tester, _several);
+    await tester.enterText(find.byType(TextField), 'tag-77');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('picker.row.tag-77')));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.enterText(find.byType(TextField), 'tag-88');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(_answer, {77, 88});
+  });
+
   for (final (name, size, keyboard) in [
     ('upright', portrait, 300.0),
     ('on its side', landscape, 200.0),

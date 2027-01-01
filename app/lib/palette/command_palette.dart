@@ -56,6 +56,7 @@ class _Entry {
     this.pill,
     this.history,
     this.host,
+    this.on,
     this.id,
     this.rank = 0,
     this.favorite = false,
@@ -89,6 +90,9 @@ class _Entry {
 
   /// A saved host: found by [HostMatcher], as everywhere.
   final HostView? host;
+
+  /// The saved host that an open tab is on.
+  final HostView? on;
 
   /// `alt`: ⌥↩, type a command without running it.
   final Future<void> Function(bool alt) run;
@@ -201,6 +205,7 @@ class _PaletteState extends ConsumerState<_Palette> {
           kind: _Kind.tab,
           title: tabTitle(window, t),
           subtitle: host != null ? hostAddress(host) : c?.target?.label,
+          on: host,
           icon: switch (t) {
             SessionTab() => Icons.terminal,
             SftpTab() => Icons.folder_outlined,
@@ -225,7 +230,9 @@ class _PaletteState extends ConsumerState<_Palette> {
     for (final (i, r) in recent.connections.indexed) {
       final id = r.hostId;
       final host = id == null ? null : hosts[id];
-      final target = r.address == null ? null : QuickTarget.parse(r.address!);
+      final target = r.address == null
+          ? null
+          : QuickTarget.parseStored(r.address!);
       if (host == null && target == null) continue;
       if (id != null) recency[id] = i;
       out.add(
@@ -573,8 +580,8 @@ class _PaletteState extends ConsumerState<_Palette> {
   }
 
   /// With nothing typed, a few of each; otherwise what matches, the
-  /// strongest first ([matchTier]) and, among those, by kind. `>` first
-  /// keeps only the actions.
+  /// strongest first ([matchTier]; before all, what is called just so) and,
+  /// among those, by kind. `>` first keeps only the actions.
   List<_Entry> _shown(List<_Entry> all) {
     var q = _query.text.trim().toLowerCase();
     QuickTarget? target;
@@ -624,10 +631,18 @@ class _PaletteState extends ConsumerState<_Palette> {
     }
     final scored = <({_Entry entry, int tier, int score})>[];
     final hosts = HostMatcher(q, ref.read(libraryProvider));
+    // Before any kind: with 10.0.0.5 saved, a tab on 10.0.0.50 is not it.
+    bool exact(_Entry e) =>
+        e.title.toLowerCase() == q ||
+        (e.kind == _Kind.tab && e.subtitle?.toLowerCase() == q) ||
+        switch (e.on ?? e.host) {
+          final h? => hosts.isExact(h),
+          null => false,
+        };
     for (final e in all) {
       if (e.host case final h?) {
         if ((hosts.tier(h), hosts.score(h)) case (final tier?, final score?)) {
-          scored.add((entry: e, tier: tier, score: score));
+          scored.add((entry: e, tier: exact(e) ? -1 : tier, score: score));
         }
         continue;
       }
@@ -641,7 +656,7 @@ class _PaletteState extends ConsumerState<_Palette> {
       if (found.isEmpty) continue;
       scored.add((
         entry: e,
-        tier: found.map((f) => f.tier).reduce(min),
+        tier: exact(e) ? -1 : found.map((f) => f.tier).reduce(min),
         score: found.map((f) => f.score).reduce(min),
       ));
     }

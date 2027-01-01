@@ -123,6 +123,60 @@ void main() {
     expect(done, ['connect']);
   });
 
+  testWidgets('a row that goes away leaves its keys to no other, and the '
+      'arrows go on from its place', (tester) async {
+    final done = <String>[];
+    Future<void> show(List<String> hosts) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RowsFocus(
+            child: ListView(
+              children: [
+                for (final h in hosts)
+                  RowKeys(
+                    key: ValueKey(h),
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.enter): () =>
+                          done.add(h),
+                    },
+                    builder: (context, node) => InkWell(
+                      focusNode: node,
+                      onTap: node.requestFocus,
+                      child: SizedBox(height: 40, child: Text(h)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> press(LogicalKeyboardKey k) async {
+      await tester.sendKeyEvent(k);
+      await tester.pump();
+    }
+
+    for (final (arrow, to) in [
+      (LogicalKeyboardKey.arrowDown, 'nas'),
+      (LogicalKeyboardKey.arrowUp, 'db'),
+      (LogicalKeyboardKey.tab, 'nas'),
+    ]) {
+      await show(['lab', 'db', 'web', 'nas']);
+      // The one that had it before is still there.
+      await tester.tap(find.text('db'));
+      await tester.pump();
+      await tester.tap(find.text('web'));
+      await tester.pump();
+      await show(['lab', 'db', 'nas']);
+      await press(LogicalKeyboardKey.enter);
+      expect(done, isEmpty);
+      await press(arrow);
+      await press(LogicalKeyboardKey.enter);
+      expect(done, [to]);
+      done.clear();
+    }
+  });
+
   testWidgets('revealRow brings a row in from either side', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

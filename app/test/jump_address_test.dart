@@ -17,6 +17,7 @@ void main() {
     expect(show('ops@bastion:2222'), 'ops|bastion|2222');
     expect(show('ops@[::1]:22'), 'ops|::1|22');
     expect(show('[fe80::1]'), 'null|fe80::1|null');
+    expect(show('ops@[web.example.com]:2222'), 'ops|web.example.com|2222');
     expect(show('host:port'), isNull);
     expect(show('@host'), isNull);
     expect(show('a b'), isNull);
@@ -28,6 +29,24 @@ void main() {
     expect(QuickTarget.parse('ops@[::1]:2222')!.label, 'ops@[::1]:2222');
     expect(QuickTarget.parse('web-1')!.label, 'web-1');
     expect(QuickTarget.parse('root@10.0.0.7')!.port, isNull);
+  });
+
+  test('an address that the app wrote may have a colon in its user', () {
+    const gateway = 'admin:web@warpgate:2222';
+    final stored = QuickTarget.parseStored(gateway)!;
+    expect(
+      (stored.user, stored.address, stored.port),
+      ('admin:web', 'warpgate', 2222),
+    );
+    expect(stored.label, gateway);
+    expect(QuickTarget.parse(gateway), isNull);
+    expect(QuickTarget.problemOf(gateway), TargetProblem.password);
+
+    expect(
+      QuickTarget.parseStored('serial://COM3:115200')!.label,
+      'serial://COM3:115200',
+    );
+    expect(QuickTarget.parseStored('warpgate:0'), isNull);
   });
 
   /// Telnet and serial ports are written so that recents, logs and

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -26,7 +27,9 @@ import '../terminal/controller.dart' show TerminalController;
 import '../terminal/keys.dart';
 import '../tunnels/tunnels.dart';
 import '../tunnels/tunnels_page.dart' show forwardText;
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/list_focus.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
@@ -83,8 +86,15 @@ class _StartPageState extends ConsumerState<StartPage> {
 
   void _select(String what) => setState(() => _selected = what);
 
+  /// Of both, by the same names: the second click connects.
+  final _clicks = DoubleClicks();
+
+  /// A suggestion ran since this was last put back.
+  bool _ran = false;
+
   @override
   void dispose() {
+    _clicks.dispose();
     _address.dispose();
     _focus.dispose();
     super.dispose();
@@ -111,9 +121,16 @@ class _StartPageState extends ConsumerState<StartPage> {
     final library = ref.read(libraryProvider.notifier);
     final saved = await showHostEditor(context, ref, draft: draftFromTarget(t));
     if (saved) library.refresh();
+    if (!mounted) return;
+    // The list stays as it was, and it does nothing with the suggestion it
+    // ran last: the same text again makes another list.
+    final typed = _address.value;
+    _address.clear();
+    _address.value = typed;
   }
 
   void _run(_Suggestion s) {
+    _ran = true;
     final tabs = ref.read(tabsProvider.notifier);
     switch (s) {
       case _Host(:final host):
@@ -149,7 +166,7 @@ class _StartPageState extends ConsumerState<StartPage> {
     final used = [
       for (final r in recent)
         if (r.address case final a? when matchScore(a, q) != null)
-          if (QuickTarget.parse(a) case final t?) _Used(t, r.at),
+          if (QuickTarget.parseStored(a) case final t?) _Used(t, r.at),
     ];
     final typed = QuickTarget.parse(text);
     // A word that finds something is a search; alone, it can be a name.
@@ -211,11 +228,11 @@ class _StartPageState extends ConsumerState<StartPage> {
                       _firstDay(context),
                       if (favorites) ...[
                         const SizedBox(height: 28),
-                        _Favorites(selected: _selected, onSelect: _select),
+                        _favorites(),
                       ],
                     ] else ...[
                       if (favorites) ...[
-                        _Favorites(selected: _selected, onSelect: _select),
+                        _favorites(),
                         const SizedBox(height: 28),
                       ],
                       _recents(context, recent, library),
@@ -236,6 +253,9 @@ class _StartPageState extends ConsumerState<StartPage> {
       ),
     );
   }
+
+  Widget _favorites() =>
+      _Favorites(selected: _selected, onSelect: _select, clicks: _clicks);
 
   /// The title, and on its right what is opened from here most: a local
   /// terminal, a serial port and a new host.
@@ -432,11 +452,26 @@ class _StartPageState extends ConsumerState<StartPage> {
                         ),
                       ),
                       onChanged: (_) {
+                        // What the arrows chose was of another list: its
+                        // place in the new one can be another host's.
+                        if (focus.context case final field?) {
+                          Actions.maybeInvoke(
+                            field,
+                            const AutocompleteFirstOptionIntent(),
+                          );
+                        }
                         if (_error != null) setState(() => _error = null);
                       },
                       // A suggestion if there is one; else, as typed.
-                      onSubmitted: (text) =>
-                          _suggest(text).isEmpty ? _connectTyped() : submit(),
+                      onSubmitted: (text) {
+                        final options = _suggest(text);
+                        if (options.isEmpty) return _connectTyped();
+                        _ran = false;
+                        submit();
+                        // Nothing with the list put away (Esc): the first,
+                        // as the button.
+                        if (!_ran) _run(options.first);
+                      },
                     ),
                   ),
               optionsViewBuilder: (context, select, options) => Align(
@@ -481,7 +516,9 @@ class _StartPageState extends ConsumerState<StartPage> {
     final c = ow.colors;
     final hostId = r.hostId;
     final host = hostId == null ? null : library.host(hostId);
-    final target = r.address == null ? null : QuickTarget.parse(r.address!);
+    final target = r.address == null
+        ? null
+        : QuickTarget.parseStored(r.address!);
     if (host == null && target == null) return null;
     final tabs = ref.read(tabsProvider.notifier);
     final env = host?.environment;
@@ -502,10 +539,10 @@ class _StartPageState extends ConsumerState<StartPage> {
         onTap: touchFirst
             ? connect
             : () {
+                if (_clicks.second(r.where)) return connect();
                 node.requestFocus();
                 _select(r.where);
               },
-        onDoubleTap: touchFirst ? null : connect,
         child: SizedBox(
           height: 44,
           child: Padding(
@@ -889,11 +926,16 @@ Widget _cells(
 /// The favorites as cards, in their order: a drag puts one before
 /// another (and so do the actions of a screen reader).
 class _Favorites extends ConsumerWidget {
-  const _Favorites({required this.selected, required this.onSelect});
+  const _Favorites({
+    required this.selected,
+    required this.onSelect,
+    required this.clicks,
+  });
 
   /// As the page keeps it: `favorite:<id>`, if it is one of these.
   final String? selected;
   final ValueChanged<String> onSelect;
+  final DoubleClicks clicks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -971,6 +1013,7 @@ class _Favorites extends ConsumerWidget {
                         marks: marks,
                         selected: selected == 'favorite:${h.id}',
                         onSelect: () => onSelect('favorite:${h.id}'),
+                        isSecond: () => clicks.second('favorite:${h.id}'),
                         sessions: [
                           for (final s in sessions)
                             if (s.hostId == h.id) s,
@@ -1000,6 +1043,7 @@ class _FavoriteCard extends StatelessWidget {
     required this.marks,
     required this.selected,
     required this.onSelect,
+    required this.isSecond,
     required this.sessions,
     required this.width,
     required this.onOpen,
@@ -1015,6 +1059,9 @@ class _FavoriteCard extends StatelessWidget {
   final bool marks;
   final bool selected;
   final VoidCallback onSelect;
+
+  /// Whether the click being made is the second of two on it.
+  final ValueGetter<bool> isSecond;
 
   /// Its open sessions, to say how it is doing.
   final List<TerminalController> sessions;
@@ -1047,10 +1094,10 @@ class _FavoriteCard extends StatelessWidget {
         onTap: touchFirst
             ? onOpen
             : () {
+                if (isSecond()) return onOpen();
                 node?.requestFocus();
                 onSelect();
               },
-        onDoubleTap: touchFirst ? null : onOpen,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1227,7 +1274,7 @@ class _Row extends StatelessWidget {
 }
 
 /// The quick connection's suggestions, under the field.
-class _Suggestions extends StatelessWidget {
+class _Suggestions extends StatefulWidget {
   const _Suggestions({
     required this.width,
     required this.options,
@@ -1241,11 +1288,39 @@ class _Suggestions extends StatelessWidget {
   final String Function(HostView) hostAddress;
 
   @override
+  State<_Suggestions> createState() => _SuggestionsState();
+}
+
+class _SuggestionsState extends State<_Suggestions> {
+  /// Moved by the arrows, which scroll nothing themselves.
+  int _highlighted = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _highlighted = AutocompleteHighlightedOption.of(context);
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_Suggestions old) {
+    super.didUpdateWidget(old);
+    if (!listEquals(old.options, widget.options)) _reveal();
+  }
+
+  /// Keeps the highlighted row in view, once it is laid out.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _highlighted >= widget.options.length) return;
+    final row = GlobalObjectKey(widget.options[_highlighted]).currentContext;
+    if (row != null) revealRow(row);
+  });
+
+  @override
   Widget build(BuildContext context) {
+    final _Suggestions(:width, :options, :onSelect, :hostAddress) = widget;
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final highlighted = AutocompleteHighlightedOption.of(context);
     Widget row(int i, _Suggestion s) {
       Widget icon(IconData i) =>
           SizedBox(width: 32, child: Icon(i, size: 16, color: c.textMuted));
@@ -1289,7 +1364,8 @@ class _Suggestions extends StatelessWidget {
         _Save() => 'save',
       };
       return Material(
-        color: i == highlighted ? c.selected : Colors.transparent,
+        key: GlobalObjectKey(s),
+        color: i == _highlighted ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(ow.shape.radius),
         child: InkWell(
           key: ValueKey('quick.$kind.$title'),
@@ -1354,10 +1430,15 @@ class _Suggestions extends StatelessWidget {
           width: width,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 360),
-            child: ListView(
+            // All the rows built: one that is not cannot be brought into
+            // view.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(OwSpace.s3),
-              shrinkWrap: true,
-              children: [for (final (i, s) in options.indexed) row(i, s)],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final (i, s) in options.indexed) row(i, s)],
+              ),
             ),
           ),
         ),

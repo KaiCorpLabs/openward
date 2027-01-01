@@ -205,6 +205,52 @@ void main() {
     expect(find.text(es.delete), findsOneWidget);
   });
 
+  testWidgets('its host is chosen among those that go by SSH', (tester) async {
+    HostView host(String id, String label, ProtocolKind protocol) => HostView(
+      id: id,
+      label: label,
+      address: '$label.example.com',
+      tags: const [],
+      user: '',
+      port: protocol == ProtocolKind.telnet ? 23 : 22,
+      protocol: protocol,
+      terminalScheme: '',
+      startupSnippet: '',
+    );
+    final core = await _edit(
+      tester,
+      null,
+      TunnelScope.loopback,
+      before: (core) => core.hostList = [
+        // The one it has is there whatever it goes by.
+        host('h', 'bastion', ProtocolKind.telnet),
+        host('sw', 'switch', ProtocolKind.telnet),
+        host('w', 'web', ProtocolKind.ssh),
+      ],
+    );
+    final field = find.byKey(const ValueKey('tunnel.host'));
+    Finder shown(String name) =>
+        find.descendant(of: field, matching: find.text(name));
+    Finder row(String name) => find.byKey(ValueKey('picker.row.$name'));
+    expect(shown('bastion'), findsOneWidget);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(row('bastion'), findsOneWidget);
+    expect(row('switch'), findsNothing);
+    // Cancelled, it has the same one.
+    await tester.tap(find.byKey(const ValueKey('picker.cancel')));
+    await tester.pumpAndSettle();
+    expect(shown('bastion'), findsOneWidget);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(row('web'));
+    await tester.pumpAndSettle();
+    expect(shown('web'), findsOneWidget);
+    expect(find.text(es.openOnConnect('web')), findsOneWidget);
+    await _save(tester);
+    expect(core.written!.hostId, 'w');
+  });
+
   /// SG-101: whatever address it came with, a new name saves the same one.
   for (final (address, scope) in [
     (null, TunnelScope.loopback),

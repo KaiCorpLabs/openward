@@ -199,6 +199,8 @@ class HostActions {
           refreshAll();
         }
       },
+      // The core forgets what was deleted.
+      untilLock: true,
     );
   }
 

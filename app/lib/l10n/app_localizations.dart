@@ -149,7 +149,7 @@ abstract class AppLocalizations {
   /// No description provided for @addressWithPassword.
   ///
   /// In es, this message translates to:
-  /// **'Quita la contraseña de la dirección: se pide al conectar.'**
+  /// **'Quita la contraseña de la dirección: se pide al conectar. Si el usuario lleva «:», guarda el host y escríbelo en su campo.'**
   String get addressWithPassword;
 
   /// No description provided for @addSavedHost.

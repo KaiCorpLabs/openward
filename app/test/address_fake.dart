@@ -19,6 +19,10 @@ mixin CoreAddresses on Fake implements RustLibApi {
   @override
   TargetView crateApiAddressParseTarget({required String text}) =>
       readAddress(text);
+
+  @override
+  TargetView crateApiAddressParseStoredTarget({required String text}) =>
+      readAddress(text, colonInUser: true);
 }
 
 /// For the tests that need nothing else of the core: in `setUpAll`.
@@ -48,6 +52,13 @@ const addressesToRead = [
   '@host',
   'user@',
   '[foo]',
+  '[10.0.0.5]:22',
+  'ops@[web.example.com]:2222',
+  '[]',
+  '[]:22',
+  '[-h]:22',
+  '[web:22]',
+  '[a/b]',
   '[::1',
   '[::1]22',
   '[::1]:',
@@ -61,6 +72,11 @@ const addressesToRead = [
   'host:0x16',
   'user:secret@host',
   'user:@host',
+  'user:secret@host:0',
+  'user:secret@',
+  'admin:web@warpgate:2222',
+  'ssh://admin:web@[::1]:22',
+  'admin:web@corp@warpgate',
   'ssh://',
   'ssh://web/home',
   'http://web',
@@ -70,7 +86,8 @@ const addressesToRead = [
   'fe80::1%',
 ];
 
-TargetView readAddress(String written) {
+/// As `parse_target`, or as `parse_stored_target` with [colonInUser].
+TargetView readAddress(String written, {bool colonInUser = false}) {
   var rest = written.trim();
   if (rest.isEmpty) throw TargetProblem.empty;
   final lower = rest.toLowerCase();
@@ -89,7 +106,7 @@ TargetView readAddress(String written) {
     user = rest.substring(0, at);
     rest = rest.substring(at + 1);
     if (user.isEmpty) throw TargetProblem.invalid;
-    if (user.contains(':')) throw TargetProblem.password;
+    if (user.contains(':') && !colonInUser) throw TargetProblem.password;
   }
   final (host, port) = _splitPort(rest);
   return TargetView(
@@ -104,15 +121,12 @@ TargetView readAddress(String written) {
 (String, String?) _splitPort(String place) {
   if (place.startsWith('[')) {
     final close = place.indexOf(']');
-    if (close < 0 || !_isIpv6(place.substring(1, close))) {
-      throw TargetProblem.invalid;
-    }
+    if (close < 0) throw TargetProblem.invalid;
+    final host = place.substring(1, close);
+    if (!_isIpv6(host) && !_isName(host)) throw TargetProblem.invalid;
     final after = place.substring(close + 1);
     if (after.isNotEmpty && !after.startsWith(':')) throw TargetProblem.invalid;
-    return (
-      place.substring(1, close),
-      after.isEmpty ? null : after.substring(1),
-    );
+    return (host, after.isEmpty ? null : after.substring(1));
   }
   if (_isIpv6(place)) return (place, null);
   final colon = place.lastIndexOf(':');

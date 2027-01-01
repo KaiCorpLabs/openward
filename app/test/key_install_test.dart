@@ -55,21 +55,21 @@ void main() {
   Finder key(String name) => find.byKey(ValueKey('installKey.$name'));
   final l = lookupAppLocalizations(const Locale('es'));
 
-  Future<_Core> open(WidgetTester tester) async {
+  HostView host(String id, String label, String address) => HostView(
+    id: id,
+    label: label,
+    address: address,
+    tags: const [],
+    user: 'deploy',
+    port: 22,
+    protocol: ProtocolKind.ssh,
+    terminalScheme: '',
+    startupSnippet: '',
+  );
+
+  Future<_Core> open(WidgetTester tester, {List<HostView>? hosts}) async {
     final core = _Core()
-      ..hostList = [
-        const HostView(
-          id: 'h1',
-          label: 'bd-prod',
-          address: '10.0.0.50',
-          tags: [],
-          user: 'deploy',
-          port: 22,
-          protocol: ProtocolKind.ssh,
-          terminalScheme: '',
-          startupSnippet: '',
-        ),
-      ];
+      ..hostList = hosts ?? [host('h1', 'bd-prod', '10.0.0.50')];
     await tester.pumpWidget(
       ProviderScope(
         overrides: [vaelikProvider.overrideWithValue(core)],
@@ -143,6 +143,42 @@ void main() {
     await tester.pump();
     await enter(tester);
     expect(core.calls, ['host h1']);
+  });
+
+  testWidgets('the arrows keep the chosen host in view', (tester) async {
+    String name(int i) => 'web-${'$i'.padLeft(2, '0')}';
+    final core = await open(
+      tester,
+      hosts: [for (var i = 1; i <= 20; i++) host('h$i', name(i), '10.0.0.$i')],
+    );
+    Future<void> press(LogicalKeyboardKey arrow, int times) async {
+      for (var i = 0; i < times; i++) {
+        await tester.sendKeyEvent(arrow);
+        await tester.pump();
+      }
+      await tester.pump();
+    }
+
+    void inView(int i) {
+      final row = key('host.${name(i)}');
+      expect(row, findsOneWidget);
+      final list = tester.getRect(
+        find.ancestor(of: row, matching: find.byType(Scrollable)).first,
+      );
+      final at = tester.getRect(row);
+      expect(at.top, greaterThanOrEqualTo(list.top - 0.01));
+      expect(at.bottom, lessThanOrEqualTo(list.bottom + 0.01));
+    }
+
+    await press(LogicalKeyboardKey.arrowDown, 12);
+    inView(13);
+    // Back to the first, and round to the last.
+    await press(LogicalKeyboardKey.arrowUp, 12);
+    inView(1);
+    await press(LogicalKeyboardKey.arrowUp, 1);
+    inView(20);
+    await enter(tester);
+    expect(core.calls, ['host h20']);
   });
 
   testWidgets('what cannot get a key says why', (tester) async {

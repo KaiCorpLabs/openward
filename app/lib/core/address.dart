@@ -96,13 +96,25 @@ class QuickTarget {
   /// address that has a port, read by the core; or
   /// `serial://port[:baud[,8N1[,flow]]]`. Null if it does not parse:
   /// [problemOf] says why.
-  static QuickTarget? parse(String text) {
+  static QuickTarget? parse(String text) => _read(text, parseTarget);
+
+  /// [parse], for an address that the app wrote before: a recent connection,
+  /// a log, a workspace. A `:` in its user is part of the name, as some
+  /// gateways want (`admin:web@warpgate`), and not a password typed by
+  /// mistake.
+  static QuickTarget? parseStored(String text) =>
+      _read(text, parseStoredTarget);
+
+  static QuickTarget? _read(
+    String text,
+    TargetView Function({required String text}) read,
+  ) {
     final trimmed = text.trim();
     if (_isSerial(trimmed)) {
       return _serial(trimmed.substring('serial://'.length));
     }
     try {
-      final t = parseTarget(text: trimmed);
+      final t = read(text: trimmed);
       return QuickTarget(
         address: t.host,
         user: t.user,

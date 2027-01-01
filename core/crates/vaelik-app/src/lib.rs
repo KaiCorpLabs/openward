@@ -1961,12 +1961,12 @@ mod tests {
 
     #[test]
     fn the_address_of_a_log_can_be_read_again() {
-        use vault::proto::parse_target;
+        use vault::proto::parse_stored_target;
         let local = Local::from_env();
         let written = |protocol, address: &str, port| {
             let plan = Plan::for_address(address, Some("ops".into()), port, protocol, &local);
             let text = log_address(protocol, plan.hops.last().unwrap());
-            let read = parse_target(&text).unwrap();
+            let read = parse_stored_target(&text).unwrap();
             assert_eq!((read.protocol, read.port), (protocol, port), "{text}");
             assert_eq!(read.host, address.trim_matches(['[', ']']), "{text}");
             text
@@ -1984,6 +1984,12 @@ mod tests {
         ] {
             assert_eq!(written(protocol, address, port), text);
         }
+        // The user some gateways want.
+        let user = Some("admin:web".to_owned());
+        let plan = Plan::for_address("warpgate", user.clone(), Some(2222), ssh, &local);
+        let text = log_address(ssh, plan.hops.last().unwrap());
+        assert_eq!(text, "admin:web@warpgate:2222");
+        assert_eq!(parse_stored_target(&text).unwrap().user, user);
     }
 
     #[test]

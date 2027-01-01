@@ -76,6 +76,51 @@ void main() {
     expect(opened.panes.active.controller?.customTitle, 'db');
   });
 
+  testWidgets('an address whose user has a colon opens there again, and not '
+      'the local shell', (tester) async {
+    final app = FakeVaelik();
+    final container = fakeContainer(app);
+    late WidgetRef ref;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (context, r, _) {
+            ref = r;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    openWorkspace(
+      ref,
+      WorkspaceView(
+        id: 'w',
+        rev: BigInt.one,
+        spec: const WorkspaceSpec(
+          name: 'gateways',
+          tabs: [
+            WorkspaceTabSpec(
+              panes: [
+                WorkspacePane(
+                  target: WorkspaceTarget(
+                    address: 'telnet://admin:web@warpgate',
+                  ),
+                  active: true,
+                ),
+              ],
+            ),
+          ],
+          active: 0,
+        ),
+        sessions: 1,
+      ),
+    );
+    expect(app.calls, ['connect telnet warpgate']);
+    final target = container.read(tabsProvider).sessions.single.target!;
+    expect((target.user, target.address), ('admin:web', 'warpgate'));
+  });
+
   testWidgets('the tab in front, or the last kept one before it', (
     tester,
   ) async {

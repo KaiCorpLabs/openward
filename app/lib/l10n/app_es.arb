@@ -15,7 +15,7 @@
   "addFavorite": "Añadir a favoritos",
   "addKeyEllipsis": "Añadir clave…",
   "addressInvalid": "Escribe solo el nombre o la dirección del servidor, sin espacios.",
-  "addressWithPassword": "Quita la contraseña de la dirección: se pide al conectar.",
+  "addressWithPassword": "Quita la contraseña de la dirección: se pide al conectar. Si el usuario lleva «:», guarda el host y escríbelo en su campo.",
   "addSavedHost": "Añadir un host guardado",
   "addTag": "Añadir",
   "address": "Dirección",

@@ -190,6 +190,27 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+/// A right click on `row` and `entry` of the menu it opens. Without the
+/// entry, it fails saying what there was instead.
+Future<void> _menu(WidgetTester tester, Finder row, String entry) async {
+  await tester.tap(row, buttons: kSecondaryButton);
+  await _settle(tester);
+  final found = find.text(entry);
+  if (found.evaluate().isEmpty) {
+    final texts = [
+      for (final e in find.byType(Text).evaluate())
+        ?((e.widget as Text).data ??
+            (e.widget as Text).textSpan?.toPlainText()),
+    ];
+    fail(
+      'no «$entry» after a right click at ${tester.getCenter(row)}; the '
+      'focus is on $primaryFocus; there is: ${texts.join(' | ')}',
+    );
+  }
+  await tester.tap(found);
+  await _settle(tester);
+}
+
 /// A tab of the tab bar, by its title.
 Finder _tab(String title) => find.descendant(
   of: find.byType(TabStrip),
@@ -1608,10 +1629,7 @@ done
       ),
     );
     final board = container.read(tunnelBoardProvider)..refresh();
-    await tester.tap(field('hosts.row.web'), buttons: kSecondaryButton);
-    await _settle(tester);
-    await tester.tap(find.text('Eliminar…'));
-    await _settle(tester);
+    await _menu(tester, field('hosts.row.web'), 'Eliminar…');
     expect(find.text('Desaparece de la lista, con su túnel.'), findsOneWidget);
     await tester.tap(field('host.delete.confirm'));
     await _until(
@@ -3856,9 +3874,10 @@ Host db
       'SSH del bastión',
     );
     await tester.tap(find.byKey(const ValueKey('tunnel.host')));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('bastion').last);
-    await tester.pump(const Duration(milliseconds: 300));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('picker.row.bastion')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('picker.query')), findsNothing);
     await tester.enterText(
       find.byKey(const ValueKey('tunnel.listen')),
       '$port',

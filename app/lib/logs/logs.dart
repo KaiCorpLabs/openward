@@ -146,7 +146,10 @@ LogEntry? latestLog(List<LogEntry> entries, String where) {
       // Its label has no brackets around an IPv6 address; a recent
       // connection does.
       where == 'address:${hostAndPort(e.label, 22)}' ||
-          where == 'address:${e.address}',
+          where == 'address:${e.address}' ||
+          // An older IPv6 address, without them either. Only then is it
+          // read: this goes through every log.
+          (e.label.contains(':') && where == 'address:${logTarget(e)?.label}'),
     LogPlace.local => where == 'local',
   };
   return entries.where((e) => e.recorded && at(e)).firstOrNull;
@@ -162,7 +165,7 @@ QuickTarget? logTarget(LogEntry e) {
   final scheme = text.indexOf('://');
   // A serial port's own colons are none of this.
   if (text.toLowerCase().startsWith('serial://')) {
-    return QuickTarget.parse(text);
+    return QuickTarget.parseStored(text);
   }
   final user = text.lastIndexOf('@');
   final at = user >= 0
@@ -172,11 +175,11 @@ QuickTarget? logTarget(LogEntry e) {
       : 0;
   final place = text.substring(at);
   if (place.startsWith('[') || ':'.allMatches(place).length < 2) {
-    return QuickTarget.parse(text);
+    return QuickTarget.parseStored(text);
   }
   if (e.place != LogPlace.address || !place.startsWith(e.label)) return null;
   final port = place.substring(e.label.length);
-  return QuickTarget.parse('${text.substring(0, at)}[${e.label}]$port');
+  return QuickTarget.parseStored('${text.substring(0, at)}[${e.label}]$port');
 }
 
 /// The id of [latestLog]: who offers to open it need not hear of each command

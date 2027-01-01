@@ -38,7 +38,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get addressWithPassword =>
-      'Quita la contraseña de la dirección: se pide al conectar.';
+      'Quita la contraseña de la dirección: se pide al conectar. Si el usuario lleva «:», guarda el host y escríbelo en su campo.';
 
   @override
   String get addSavedHost => 'Añadir un host guardado';

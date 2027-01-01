@@ -397,6 +397,10 @@ class SettingsForm extends ChangeNotifier {
       (setHere.contains('protocol') ? protocol : inherited.protocol) ??
       ProtocolKind.ssh;
 
+  /// The route in force, told the same way.
+  RouteKind routeWith(SettingsSpec inherited) =>
+      (setHere.contains('route') ? route : inherited.route) ?? RouteKind.direct;
+
   /// Goes back to inheriting `field`.
   void drop(String field) {
     setHere.remove(field);

@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
@@ -18,10 +19,14 @@ class EditedHost extends LockCore {
   EditedHost({
     this.address = 'web.example.com',
     this.settings = const SettingsSpec(),
+    this.fromGroup = const SettingsSpec(),
   });
 
   final String address;
   final SettingsSpec settings;
+
+  /// What its group gives it.
+  final SettingsSpec fromGroup;
 
   /// What was saved last.
   HostSpec? kept;
@@ -39,6 +44,13 @@ class EditedHost extends LockCore {
     effective: const SettingsSpec(),
     origins: const [],
   );
+
+  @override
+  InheritedView inherited({
+    String? groupId,
+    IdentityChoice? identity,
+    required String identityId,
+  }) => InheritedView(effective: fromGroup, origins: const []);
 
   @override
   Future<BigInt> updateHost({
@@ -143,6 +155,29 @@ void main() {
     await endPhone(tester);
   });
 
+  testWidgets('nor when a question goes over it', (tester) async {
+    final core = EditedHost();
+    await openEditor(tester, core);
+    await tester.enterText(address, 'web:2');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text(l.discardChangesTitle), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(l.cancel),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(typed(tester, 'host.address'), 'web:2');
+    expect(find.byKey(const ValueKey('settings.port')), findsNothing);
+    await tester.enterText(address, 'web:2222');
+    await saveEditor(tester);
+    expect(core.kept?.address, 'web');
+    expect(core.kept?.settings.port, 2222);
+    await endPhone(tester);
+  });
+
   testWidgets('an IPv6 address is saved without its brackets', (tester) async {
     final core = EditedHost();
     await openEditor(tester, core);
@@ -176,6 +211,74 @@ void main() {
       await endPhone(tester);
     });
   }
+
+  group('with a ProxyCommand it is any name', () {
+    const command = SettingsSpec(
+      route: RouteKind.command,
+      proxyCommand: 'tool %h',
+    );
+
+    for (final (where, here, fromGroup) in [
+      ('its own', command, const SettingsSpec()),
+      ("its group's", const SettingsSpec(), command),
+    ]) {
+      for (final name in ['project:region:instance', 'vm:2', 'ops@target']) {
+        testWidgets('«$name» is saved as it was, with $where', (tester) async {
+          final core = EditedHost(
+            address: name,
+            settings: here,
+            fromGroup: fromGroup,
+          );
+          await openEditor(tester, core);
+          await saveEditor(tester);
+          expect(core.kept?.address, name);
+          expect(core.kept?.settings.user, isNull);
+          expect(core.kept?.settings.port, isNull);
+          expect(core.kept?.settings.route, here.route);
+          await endPhone(tester);
+        });
+      }
+
+      testWidgets('another can be typed, with $where', (tester) async {
+        final core = EditedHost(settings: here, fromGroup: fromGroup);
+        await openEditor(tester, core);
+        await tester.enterText(address, 'team/vm:2');
+        await tester.enterText(find.byKey(const ValueKey('host.label')), 'vm');
+        await tester.pumpAndSettle();
+        expect(typed(tester, 'host.address'), 'team/vm:2');
+        await saveEditor(tester);
+        expect(core.kept?.address, 'team/vm:2');
+        expect(core.kept?.settings.port, isNull);
+        await endPhone(tester);
+      });
+    }
+
+    testWidgets('but not none', (tester) async {
+      final core = EditedHost(settings: command);
+      await openEditor(tester, core);
+      await tester.enterText(address, ' ');
+      await saveEditor(tester);
+      expect(core.kept, isNull);
+      expect(
+        find.descendant(of: address, matching: find.text(l.missingAddress)),
+        findsOneWidget,
+      );
+      await endPhone(tester);
+    });
+
+    testWidgets("nor when the host does not use its group's", (tester) async {
+      final core = EditedHost(
+        settings: const SettingsSpec(route: RouteKind.direct),
+        fromGroup: command,
+      );
+      await openEditor(tester, core);
+      await tester.enterText(address, 'web:2222');
+      await saveEditor(tester);
+      expect(core.kept?.address, 'web');
+      expect(core.kept?.settings.port, 2222);
+      await endPhone(tester);
+    });
+  });
 
   testWidgets("a Telnet host's can say so", (tester) async {
     final core = EditedHost(

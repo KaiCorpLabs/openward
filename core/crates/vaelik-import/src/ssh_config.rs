@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use vaelik_proto::{
     Agent, Extra, ForwardKind, Host, HostKeyPolicy, ItemId, Jump, PortForward, Protocol, Route,
-    Settings, Source, parse_target,
+    Settings, Source, parse_stored_target,
 };
 
 /// OpenSSH's limit on nested `Include`s.
@@ -654,9 +654,9 @@ fn parse_forward(kind: ForwardKind, args: &[String]) -> Option<ForwardSpec> {
 }
 
 /// One hop, `[ssh://][user@]host[:port]`. Only SSH ones: nothing jumps
-/// through Telnet.
+/// through Telnet. A `:` in the user is part of it, as OpenSSH reads it.
 fn parse_jump(spec: &str) -> Option<JumpSpec> {
-    let target = parse_target(spec).ok()?;
+    let target = parse_stored_target(spec).ok()?;
     (target.protocol == Protocol::Ssh).then_some(JumpSpec {
         user: target.user,
         host: target.host,
@@ -954,11 +954,22 @@ mod tests {
             parse_jump("2001:db8::1"),
             Some(spec(None, "2001:db8::1", None))
         );
+        assert_eq!(
+            parse_jump("ops@[bastion.example.com]:2222"),
+            Some(spec(Some("ops"), "bastion.example.com", Some(2222)))
+        );
+        assert_eq!(
+            parse_jump("[10.0.0.5]:22"),
+            Some(spec(None, "10.0.0.5", Some(22)))
+        );
+        assert_eq!(
+            parse_jump("admin:web@warpgate:2222"),
+            Some(spec(Some("admin:web"), "warpgate", Some(2222)))
+        );
         for refused in [
             "b:port",
             "bastion:0",
             "@bastion",
-            "ops:secret@b",
             "telnet://u@b",
             "-oProxyCommand=x",
         ] {
