@@ -37,6 +37,7 @@ import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/ui/tokens.dart' show OwMotion;
 import 'package:vaelik/ui/wolf.dart';
 import 'package:vaelik/welcome/whats_new.dart';
 import 'package:vaelik/window/sidebar_state.dart';
@@ -370,9 +371,11 @@ void main() {
       betaTabs.openAddress(
         QuickTarget(address: '127.0.0.1', port: silent.port, user: 'ana'),
       );
-      await tester.pump(const Duration(milliseconds: 500));
-      await shot('d9-2-connecting-$name');
+      // Its card waits a little, from the first frame of its tab.
+      await tester.pump();
+      await tester.pump(OwMotion.showAfter * 2);
       expect(find.byType(Wolf), findsOneWidget);
+      await shot('d9-2-connecting-$name');
       betaTabs.closeCurrent();
       await beta.lockVault();
       await tester.pumpAndSettle();
