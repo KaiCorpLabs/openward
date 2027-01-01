@@ -35,8 +35,9 @@ import '../window/shortcuts.dart';
 /// keyboard and logs that say what they lack, 0.4.0-beta.9 a window that does
 /// not wait, huge logs and highlighting rules with a limit, 0.4.0-beta.10
 /// changed keys that do not look new, tunnels that wait for room, a dialog
-/// that keeps the keyboard and the agent of Windows.
-const newsVersion = '0.4.0-beta.10';
+/// that keeps the keyboard and the agent of Windows, 0.5.0-beta.1 the name
+/// and its logo.
+const newsVersion = '0.5.0-beta.1';
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
@@ -61,9 +62,11 @@ class _WhatsNew extends StatelessWidget {
     String keys(String apple, String other) => macShortcuts ? apple : other;
     // Marked new: what came after who saw the news before.
     final items = [
+      (Icons.badge_outlined, l.newsNameTitle, l.newsNameBody, true),
+      (Icons.auto_awesome, l.newsLogoTitle, l.newsLogoBody, true),
       // A phone has no `~/.ssh` of its own.
       if (Device.userFiles)
-        (Icons.fingerprint, l.newsKnownTitle, l.newsKnownBody, true),
+        (Icons.fingerprint, l.newsKnownTitle, l.newsKnownBody, false),
       (
         Icons.swap_horiz,
         l.newsTunnelRoomTitle,
@@ -71,11 +74,11 @@ class _WhatsNew extends StatelessWidget {
           l.newsTunnelRoomBody,
           if (Device.system == 'mac' && !Device.mobile) l.newsTunnelRoomMac,
         ].join(' '),
-        true,
+        false,
       ),
-      (Icons.keyboard_outlined, l.newsDialogTitle, l.newsDialogBody, true),
+      (Icons.keyboard_outlined, l.newsDialogTitle, l.newsDialogBody, false),
       if (Device.system == 'win')
-        (Icons.key_outlined, l.newsAgentTitle, l.newsAgentBody, true),
+        (Icons.key_outlined, l.newsAgentTitle, l.newsAgentBody, false),
       (Icons.speed, l.newsNoWaitTitle, l.newsNoWaitBody, false),
       (Icons.subject, l.newsHugeLogsTitle, l.newsHugeLogsBody, false),
       (Icons.format_color_text, l.newsRulesTitle, l.newsRulesBody, false),
@@ -150,7 +153,6 @@ class _WhatsNew extends StatelessWidget {
         false,
       ),
       (Icons.dns_outlined, l.newsSystemTitle2, l.newsSystemBody2, false),
-      (Icons.auto_awesome, l.newsLogoTitle, l.newsLogoBody, false),
       (
         Icons.palette_outlined,
         l.newsMoreThemesTitle,

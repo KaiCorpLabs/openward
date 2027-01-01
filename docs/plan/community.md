@@ -41,6 +41,8 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
 | 4 | 0.6 | [Servidor y cuentas](#etapa-4--v06-servidor-y-cuentas-de-kaicorp-labs) (C1–C6) | ~5 |
 | 5 | 0.7 | [Abierto: el servidor en producción](#etapa-5--v07-abierto-el-servidor-en-producción) (M1–M3) | ~1,5 |
 
+**Los números de las etapas 3 a 5 son los del plan, no los de lo que se publica.** La 0.5.0-beta.1 es la primera con el nombre Vaelik ([notas](../notas/v0.5.md)) y no lleva el motor de sync, que irá en una versión posterior.
+
 **La etapa 1 va antes que la v0.4.** Varias de sus funciones añaden datos a los hosts (protocolo, codificación, retroceso, Mosh, snippet al conectar), y conviene que entren antes de migrar el vault al formato cifrado (D3), como hicieron F2 y F3 en su día. D0–D2 de la v0.4 no tocan la app (el modelo de amenazas y los dos experimentos) y pueden ir en paralelo con P3–P7.
 
 ## Etapa 1 · Lo básico completo

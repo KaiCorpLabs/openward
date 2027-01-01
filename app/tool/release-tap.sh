@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Publishes the macOS package in the KaiCorpLabs Homebrew tap, so the team
-# installs and updates Vaelik with `brew install/upgrade --cask vaelik`:
+# Publishes the macOS package in the Hesperia Labs Homebrew tap, where
+# `brew install/upgrade --cask hesperialabs/tap/vaelik` takes it from:
 #
 #   app/tool/package-macos.sh
 #   app/tool/release-tap.sh
 #
-# The releases of this repository stay as drafts (see ci.yml), which Homebrew
-# cannot download, so the .dmg goes up as a release of the tap
-# (vaelik-v<version>) and the cask points there. A package already
+# The .dmg goes up as a release of the tap (vaelik-v<version>) and the cask
+# points there: a release of this repository starts as a draft (see ci.yml),
+# which Homebrew cannot download. A package already
 # published is never replaced: a different build needs a new version.
-# Needs the tap (brew tap kaicorplabs/tap) and gh with push access to it.
+# Needs the tap (brew tap hesperialabs/tap) and gh with push access to it.
 set -euo pipefail
 
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,8 +24,8 @@ dmg="build/Vaelik-$version-macos.dmg"
 commit="$(cat "$dmg.commit")"
 sha="$(shasum -a 256 "$dmg" | cut -d' ' -f1)"
 
-repo=KaiCorpLabs/homebrew-tap
-tap="$(brew --repo kaicorplabs/tap)"
+repo=hesperialabs/homebrew-tap
+tap="$(brew --repo hesperialabs/tap)"
 cask="$tap/Casks/vaelik.rb"
 tag="vaelik-v$version"
 [[ -z "$(git -C "$tap" status --porcelain)" ]] ||
@@ -51,7 +51,7 @@ else
 Paquete de macOS de Vaelik $version para el cask \`vaelik\` de este tap.
 
 \`\`\`sh
-brew install --cask vaelik    # o brew upgrade --cask vaelik
+brew install --cask hesperialabs/tap/vaelik    # o brew upgrade --cask …
 \`\`\`
 
 sha256 \`$sha\`, compilado desde el commit \`$commit\` (tag \`v$version\`).
@@ -62,12 +62,15 @@ fi
 sed -E -i '' \
   -e "s/^  version \".*\"/  version \"$version\"/" \
   -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" "$cask"
-brew style --cask kaicorplabs/tap/vaelik
-# Downloads the published file and checks it against the cask's sha256.
-brew fetch --cask --force kaicorplabs/tap/vaelik
+brew style --cask hesperialabs/tap/vaelik
+# Downloads what the cask points to and checks that it is this package. Not
+# with brew fetch: it refuses a cask that this Mac has not been told to trust.
+url="$(sed -n 's/^  url "\(.*\)"$/\1/p' "$cask" | sed "s/#{version}/$version/g")"
+[[ "$(curl -fsSL "$url" | shasum -a 256 | cut -d' ' -f1)" == "$sha" ]] ||
+  { echo "$url is not $dmg" >&2; exit 1; }
 
 if ! git -C "$tap" diff --quiet -- "$cask"; then
   git -C "$tap" commit --quiet -m "vaelik $version" -- "$cask"
 fi
 git -C "$tap" push --quiet origin main
-echo "vaelik $version in kaicorplabs/tap ($sha)"
+echo "vaelik $version in hesperialabs/tap ($sha)"

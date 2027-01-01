@@ -7812,6 +7812,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsNameTitle => 'OpenWard is now called Vaelik';
+
+  @override
+  String get newsNameBody =>
+      'It is the same app under another name. To your computer it is a new one: it may ask for permissions again, and if you unlocked with Touch ID, Windows Hello or the keychain, you have to turn that on again in Settings › Security. OpenWard stays installed, with its data, until you remove it.';
+
+  @override
   String get newsKnownTitle => 'A changed key no longer looks new';
 
   @override
