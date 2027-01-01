@@ -199,17 +199,22 @@ class OwColors {
   Color get onAccent =>
       TermPalette.contrast(onPrimary, accent) >= 4.5 ? onPrimary : _on(accent);
 
-  /// The fill of a control that is off limits.
-  Color get disabledFill =>
-      Color.alphaBlend(text.withValues(alpha: 0.12), surface);
+  /// The fill of a control that is off limits. It lets what is behind
+  /// through, so its shape shows in a dialog as well as on a page.
+  Color get disabledFill => text.withValues(alpha: 0.12);
 
   /// Text and marks of a control that is off limits, on [disabledFill] or
-  /// on the page: faint, and still to be made out (3:1).
-  Color get onDisabled => TermPalette.ensureContrast(
+  /// on what is behind it: faint, and still to be made out (3:1).
+  Color get onDisabled => [surface, raised, window, sunken].fold(
     Color.alphaBlend(text.withValues(alpha: 0.38), surface),
-    disabledFill,
-    3.05,
+    (c, bg) =>
+        TermPalette.ensureContrast(c, Color.alphaBlend(disabledFill, bg), 3.05),
   );
+
+  /// The edge of a button, a box or a switch that is off limits: [outline],
+  /// or [border] in the themes whose outline is as strong as [control].
+  Color get disabledLine =>
+      TermPalette.contrast(outline, control) < 1.3 ? border : outline;
 
   /// Text on a [danger] fill: a button that deletes.
   Color get onDanger => _on(danger);
@@ -344,6 +349,21 @@ class OwFonts {
   /// Where to look for what a font lacks (↩, the arrows, ⌘⇧⌥): first in
   /// one that the app brings, so it looks the same on every system.
   List<String> get fallback => ['JetBrains Mono', platformMono];
+
+  /// The same for text in [ui]. Only for a font that the app brings: one
+  /// that is not installed would give its place to the first of the list,
+  /// and the system's finds by itself what it lacks. A proportional font
+  /// looks first in another one, for names in Greek or Cyrillic.
+  List<String>? get uiFallback => switch (ui) {
+    'Instrument Sans' || 'Instrument Serif' => ['IBM Plex Sans', ...fallback],
+    'IBM Plex Sans' ||
+    'IBM Plex Mono' ||
+    'JetBrains Mono' ||
+    'Martian Mono' ||
+    'Share Tech Mono' ||
+    'VT323' => fallback,
+    _ => null,
+  };
 
   OwFonts copyWith({String? Function()? ui, String? Function()? terminal}) =>
       OwFonts(

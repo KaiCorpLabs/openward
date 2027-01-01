@@ -11,8 +11,7 @@ TextStyle smallButtonText(BuildContext context) {
   final fonts = context.ow.fonts;
   return TextStyle(
     fontFamily: fonts.ui,
-    // The system's own font finds by itself what it lacks.
-    fontFamilyFallback: fonts.ui == null ? null : fonts.fallback,
+    fontFamilyFallback: fonts.uiFallback,
     fontSize: OwText.small,
   );
 }

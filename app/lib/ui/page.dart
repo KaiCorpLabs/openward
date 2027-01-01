@@ -424,6 +424,45 @@ class OwTableRow extends StatelessWidget {
   }
 }
 
+/// The picture of a card to choose, with a tick on the chosen one: the color
+/// of its border alone does not tell it from the others in every theme. On
+/// the picture, so that the name keeps its whole width: on a phone with
+/// large text it has none to spare.
+class OwCardPicture extends StatelessWidget {
+  const OwCardPicture({super.key, required this.selected, required this.child});
+
+  final bool selected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = context.ow;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        if (selected)
+          PositionedDirectional(
+            end: OwSpace.s2,
+            bottom: OwSpace.s2,
+            child: Container(
+              padding: const EdgeInsets.all(OwSpace.s1),
+              decoration: BoxDecoration(
+                color: ow.colors.accent,
+                borderRadius: BorderRadius.circular(ow.shape.round),
+              ),
+              child: Icon(
+                Icons.check,
+                size: OwIcon.small,
+                color: ow.colors.onAccent,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// The small buttons of a row or a notice: 28 px high, their text 12 px,
 /// with the focus ring. For any of Material's buttons. `line` is their
 /// border; `filled` is for the main one of its row and `quiet` for one with
@@ -449,15 +488,29 @@ ButtonStyle compactButtonStyle(
     visualDensity: VisualDensity.standard,
     padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
     textStyle: filled ? text.copyWith(fontWeight: OwWeight.strong) : text,
-    // Off limits, they have the theme's colors.
+    // Off limits, the text has the theme's color. The fill is said here, or
+    // an outlined button would keep the one it has when it can be pressed.
     foregroundColor: foreground ?? (filled ? c.onPrimary : null),
     backgroundColor: fill,
+    disabledBackgroundColor: fill == null ? null : c.disabledFill,
   ).copyWith(
     side: ringedSide(
       c,
       side: side,
       fill: fill,
-      disabled: borderless ? side : BorderSide(color: c.border),
+      disabled: borderless ? side : BorderSide(color: c.disabledLine),
     ),
+    // With no border, what the theme's text buttons have to be told from
+    // the text around: a style given here replaces theirs whole.
+    textStyle: quiet
+        ? WidgetStateProperty.resolveWith(
+            (states) => text.copyWith(
+              fontWeight: OwWeight.medium,
+              decoration: states.contains(WidgetState.hovered)
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
+            ),
+          )
+        : null,
   );
 }

@@ -211,7 +211,11 @@ class _UnsavedEditsState extends State<_UnsavedEdits> {
           icon: _keeping
               ? ExcludeSemantics(child: OwSpinner(color: c.onDisabled))
               : null,
-          label: Text(l.unsavedEditsKeep),
+          // The text says it, and not the wheel.
+          label: Semantics(
+            liveRegion: _keeping,
+            child: Text(l.unsavedEditsKeep),
+          ),
         ),
         OwBusyButton(
           key: const ValueKey('sftp.unsaved.upload'),

@@ -21,15 +21,16 @@ void main() {
   Finder card(String family) => find.byKey(ValueKey('family.$family'));
 
   /// The section in a window with the themes that the settings make, the
-  /// system in light.
+  /// system in light unless told.
   Future<ProviderContainer> pump(
     WidgetTester tester, [
     Settings settings = const Settings(),
+    Brightness system = Brightness.light,
   ]) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    tester.platformDispatcher.platformBrightnessTestValue = system;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final dir = Directory.systemTemp.createTempSync('appearance');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -145,6 +146,57 @@ void main() {
     expect(card('monitor'), findsNothing);
   });
 
+  testWidgets('a theme for dark in the colors of a light one is still the one '
+      'for dark', (tester) async {
+    for (final mode in [ThemeChoice.system, ThemeChoice.dark]) {
+      final container = await pump(
+        tester,
+        Settings(
+          theme: mode,
+          overrides: const {'grafito': ThemeOverrides(colors: 'papel')},
+        ),
+        Brightness.dark,
+      );
+      expect(
+        Theme.of(tester.element(card('grafito'))).brightness,
+        Brightness.light,
+        reason: 'its colors',
+      );
+      expect(card('papel'), findsNothing);
+      expect(chosen(tester, 'grafito'), isTrue);
+      expect(notice, findsNothing);
+      await tap(tester, darkSlot);
+      expect(notice, findsNothing, reason: 'it is on screen');
+      await tap(tester, card('monitor'));
+      final s = container.read(settingsProvider);
+      expect((s.theme, s.lightTheme, s.darkTheme), (mode, 'papel', 'monitor'));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the chosen card has a tick, and not only another color', (
+    tester,
+  ) async {
+    await pump(tester);
+    Finder tick(String family) =>
+        find.descendant(of: card(family), matching: find.byIcon(Icons.check));
+    expect(tick('papel'), findsOneWidget);
+    expect(tick('nativo'), findsNothing);
+    // Those for dark, which change nothing around when chosen.
+    await tap(tester, darkSlot);
+    final name = find.descendant(
+      of: card('monitor'),
+      matching: find.byType(Text),
+    );
+    final before = tester.getSize(name);
+    expect(tick('grafito'), findsOneWidget);
+    expect(tick('monitor'), findsNothing);
+    await tap(tester, card('monitor'));
+    expect(tick('grafito'), findsNothing);
+    expect(tick('monitor'), findsOneWidget);
+    expect(tester.getSize(name), before, reason: 'the name stays as it was');
+  });
+
   testWidgets('a setting that names no family marks the card in use', (
     tester,
   ) async {
@@ -177,6 +229,17 @@ void main() {
         expect(
           tester.getSemantics(contrast).getSemanticsData().label,
           contains(l.systemContrast),
+        );
+        // Older versions of Android do not tell Flutter.
+        final android =
+            debugDefaultTargetPlatformOverride == TargetPlatform.android;
+        expect(
+          find.text(l.systemContrastHelpAndroid),
+          android ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text(l.systemContrastHelp),
+          android ? findsNothing : findsOneWidget,
         );
       }
       semantics.dispose();

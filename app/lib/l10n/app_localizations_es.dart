@@ -6540,6 +6540,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste.';
 
   @override
+  String get systemContrastHelpAndroid =>
+      'Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste. En Android, desde la versión 14.';
+
+  @override
   String get systemDetectAgain => 'Volver a deducirlo al conectar';
 
   @override

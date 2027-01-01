@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/ui/confirm.dart';
 import 'package:vaelik/ui/focus_ring.dart';
+import 'package:vaelik/ui/page.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart';
 
@@ -221,6 +223,52 @@ void main() {
     final text = tester.widget<TextField>(find.byType(TextField)).controller!;
     expect(text.selection.textInside(text.text), 'nota');
   }, variant: TargetPlatformVariant.desktop());
+
+  /// With no border, it is told from the text around as any text button is.
+  testWidgets('a small button with no border is underlined under the mouse', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        (context) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton(
+              style: compactButtonStyle(context, quiet: true),
+              onPressed: () {},
+              child: const Text('quiet'),
+            ),
+            OutlinedButton(
+              style: compactButtonStyle(context),
+              onPressed: () {},
+              child: const Text('plain'),
+            ),
+          ],
+        ),
+      ),
+    );
+    TextStyle style(String text) => tester
+        .widget<RichText>(
+          find.descendant(of: find.text(text), matching: find.byType(RichText)),
+        )
+        .text
+        .style!;
+    expect(style('quiet').fontSize, OwText.small);
+    expect(style('quiet').fontWeight, OwWeight.medium);
+    expect(style('quiet').decoration, TextDecoration.none);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('quiet')));
+    await tester.pumpAndSettle();
+    expect(style('quiet').decoration, TextDecoration.underline);
+    expect(style('quiet').fontSize, OwText.small);
+    await mouse.moveTo(tester.getCenter(find.text('plain')));
+    await tester.pumpAndSettle();
+    expect(style('quiet').decoration, TextDecoration.none);
+    expect(style('plain').decoration, isNot(TextDecoration.underline));
+  });
 
   /// The ring shows where the keyboard is, and not after a click.
   testWidgets('the focus ring: with the keyboard only', (tester) async {

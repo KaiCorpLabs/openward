@@ -6523,6 +6523,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Uses the Alto contraste theme while the system\'s increased contrast is on.';
 
   @override
+  String get systemContrastHelpAndroid =>
+      'Uses the Alto contraste theme while the system\'s increased contrast is on. On Android, from version 14.';
+
+  @override
   String get systemDetectAgain => 'Tell it again when connecting';
 
   @override

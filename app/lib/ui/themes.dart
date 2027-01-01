@@ -988,8 +988,7 @@ ThemeData materialTheme(OwTheme ow) {
   // Material's own styles for buttons, tooltips and snack bars replace the
   // theme's text style instead of merging with it: they name the font too.
   final font = ow.fonts.ui;
-  // Without a font of its own, the first of these would be the font.
-  final fallback = font == null ? null : ow.fonts.fallback;
+  final fallback = ow.fonts.uiFallback;
   final base = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
@@ -1107,7 +1106,7 @@ ThemeData materialTheme(OwTheme ow) {
             side: ringedSide(
               c,
               side: BorderSide(color: c.control),
-              disabled: BorderSide(color: c.border),
+              disabled: BorderSide(color: c.disabledLine),
             ),
           ),
     ),
@@ -1214,7 +1213,7 @@ ThemeData materialTheme(OwTheme ow) {
       ),
       side: WidgetStateBorderSide.resolveWith(
         (s) => s.contains(WidgetState.disabled)
-            ? BorderSide(color: c.outline, width: 1.5)
+            ? BorderSide(color: c.disabledLine, width: 1.5)
             : s.contains(WidgetState.selected)
             ? null
             : BorderSide(color: c.control, width: 1.5),
@@ -1236,7 +1235,7 @@ ThemeData materialTheme(OwTheme ow) {
             : c.sunken,
       ),
       trackOutlineColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.disabled) ? c.border : c.control,
+        (s) => s.contains(WidgetState.disabled) ? c.disabledLine : c.control,
       ),
     ),
     radioTheme: RadioThemeData(
@@ -1248,7 +1247,11 @@ ThemeData materialTheme(OwTheme ow) {
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.disabled)
-              ? (s.contains(WidgetState.selected) ? c.disabledFill : c.surface)
+              // Over the others' own color, so it is told from them in a
+              // dialog too.
+              ? (s.contains(WidgetState.selected)
+                    ? Color.alphaBlend(c.disabledFill, c.surface)
+                    : c.surface)
               : s.contains(WidgetState.selected)
               ? c.hover
               : c.sunken,
@@ -1262,7 +1265,9 @@ ThemeData materialTheme(OwTheme ow) {
         ),
         side: WidgetStateProperty.resolveWith(
           (s) => BorderSide(
-            color: s.contains(WidgetState.disabled) ? c.border : c.control,
+            color: s.contains(WidgetState.disabled)
+                ? c.disabledLine
+                : c.control,
           ),
         ),
         shape: WidgetStatePropertyAll(control),

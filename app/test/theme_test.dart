@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,9 @@ import 'package:vaelik/terminal/schemes.dart';
 import 'package:vaelik/ui/environment.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart';
+
+/// The one that has the keys' symbols.
+const _keysFont = 'JetBrains Mono';
 
 /// WCAG 2 contrast ratio.
 double _contrast(Color a, Color b) {
@@ -82,9 +86,15 @@ Map<String, (Color, Color, double)> _pairs(OwColors c) {
     'onDanger/danger': (c.onDanger, c.danger, 4.5),
     'onWarn/warn': (c.onWarn, c.warn, 4.5),
     // Off limits: faint, and still there.
-    'onDisabled/disabledFill': (c.onDisabled, c.disabledFill, 3),
-    'onDisabled/surface': (c.onDisabled, c.surface, 3),
-    'onDisabled/raised': (c.onDisabled, c.raised, 3),
+    for (final MapEntry(key: on, value: bg) in backgrounds.entries) ...{
+      'onDisabled/disabledFill on $on': (
+        c.onDisabled,
+        _over(c.disabledFill, bg),
+        3,
+      ),
+      'onDisabled/$on': (c.onDisabled, bg, 3),
+      'disabledFill/$on': (_over(c.disabledFill, bg), bg, 1.15),
+    },
     for (final name in envColorNames) ...{
       'env $name/soft': (envColors(c, name).fg, envColors(c, name).soft, 4.5),
       'env $name/window': (envColors(c, name).fg, c.window, 4.5),
@@ -165,6 +175,50 @@ void main() {
         expect(style.foregroundColor!.resolve(off), c.onDisabled);
       }
     });
+
+    test('${theme.id}: the chosen one of a group off limits is told from the '
+        'others, in a dialog too', () {
+      final c = theme.colors;
+      final fill = materialTheme(theme)
+          .segmentedButtonTheme
+          .style!
+          .backgroundColor!;
+      const off = {WidgetState.disabled};
+      for (final bg in [c.surface, c.raised]) {
+        expect(
+          _contrast(
+            _over(fill.resolve({...off, WidgetState.selected})!, bg),
+            _over(fill.resolve(off)!, bg),
+          ),
+          greaterThanOrEqualTo(1.15),
+        );
+      }
+    });
+
+    test('${theme.id}: the edge of a box off limits is fainter, and shows in '
+        'a dialog', () {
+      final c = theme.colors;
+      final m = materialTheme(theme);
+      const off = {WidgetState.disabled};
+      BorderSide box(Set<WidgetState> states) =>
+          (m.checkboxTheme.side! as WidgetStateBorderSide).resolve(states)!;
+      expect(
+        _contrast(box(off).color, box(const {}).color),
+        greaterThanOrEqualTo(1.3),
+      );
+      for (final (name, edge) in [
+        ('checkbox', box(off).color),
+        ('switch', m.switchTheme.trackOutlineColor!.resolve(off)!),
+        ('button', m.outlinedButtonTheme.style!.side!.resolve(off)!.color),
+        ('group', m.segmentedButtonTheme.style!.side!.resolve(off)!.color),
+      ]) {
+        expect(
+          _contrast(edge, c.raised),
+          greaterThanOrEqualTo(1.3),
+          reason: name,
+        );
+      }
+    });
   }
 
   test('a theme made from a few colors stands out as the others do', () {
@@ -242,6 +296,47 @@ void main() {
           .fontFamilyFallback,
       isNull,
     );
+  });
+
+  test('a font that is not installed leaves its place to the system', () {
+    OwTheme withFont(String font) => resolveTheme(
+      const Settings(darkTheme: 'grafito')
+          .withOverrides('grafito', (o) => o.copyWith(uiFont: () => font)),
+      Brightness.dark,
+    );
+    final m = materialTheme(withFont('Fira Snas'));
+    for (final style in [
+      m.textTheme.bodyMedium,
+      m.filledButtonTheme.style!.textStyle!.resolve({}),
+      m.tooltipTheme.textStyle,
+    ]) {
+      expect(style!.fontFamily, 'Fira Snas');
+      expect(style.fontFamilyFallback ?? const [], isNot(contains(_keysFont)));
+    }
+    // Every font the app brings has where to look for what it lacks.
+    final families = RegExp(r'^    - family: (.+)$', multiLine: true)
+        .allMatches(File('pubspec.yaml').readAsStringSync())
+        .map((m) => m[1]!.trim())
+        .toList();
+    expect(families, contains(_keysFont));
+    for (final family in families) {
+      expect(
+        withFont(family).fonts.uiFallback,
+        contains(_keysFont),
+        reason: family,
+      );
+    }
+  });
+
+  test("names that Papel's font cannot write stay proportional", () {
+    final papel = materialTheme(OwThemes.papel);
+    for (final style in [
+      papel.textTheme.bodyMedium,
+      papel.filledButtonTheme.style!.textStyle!.resolve({}),
+    ]) {
+      expect(style!.fontFamilyFallback?.take(2), ['IBM Plex Sans', _keysFont]);
+    }
+    expect(OwThemes.papel.fonts.fallback.first, _keysFont);
   });
 
   test('a tooltip waits as long as the ones that say so themselves', () {

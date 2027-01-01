@@ -9943,6 +9943,12 @@ abstract class AppLocalizations {
   /// **'Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste.'**
   String get systemContrastHelp;
 
+  /// No description provided for @systemContrastHelpAndroid.
+  ///
+  /// In es, this message translates to:
+  /// **'Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste. En Android, desde la versión 14.'**
+  String get systemContrastHelpAndroid;
+
   /// No description provided for @systemDetectAgain.
   ///
   /// In es, this message translates to:

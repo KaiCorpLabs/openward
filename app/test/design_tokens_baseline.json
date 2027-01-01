@@ -159,7 +159,7 @@
     "lib/tunnels/tunnel_editor.dart": 1,
     "lib/tunnels/tunnels_page.dart": 3,
     "lib/ui/widgets.dart": 1,
-    "lib/welcome/first_run.dart": 4,
+    "lib/welcome/first_run.dart": 3,
     "lib/welcome/whats_new.dart": 2,
     "lib/window/mobile_shell.dart": 1,
     "lib/window/shortcuts.dart": 1,

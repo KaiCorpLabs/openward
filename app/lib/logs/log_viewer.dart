@@ -1648,19 +1648,17 @@ class _TrackPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final mid = size.height / 2;
     double x(double t) => duration <= 0 ? 0 : t / duration * size.width;
-    final line = Paint()
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
+    void line(double to, double width, Color color) => canvas.drawLine(
       Offset(0, mid),
-      Offset(size.width, mid),
-      line..color = track,
+      Offset(to, mid),
+      Paint()
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..color = color,
     );
-    canvas.drawLine(
-      Offset(0, mid),
-      Offset(x(position), mid),
-      line..color = played,
-    );
+    line(size.width, 2, track);
+    // Thicker: in some themes the two colors are equally light.
+    line(x(position), 4, played);
     for (final (from, to) in pauses) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(

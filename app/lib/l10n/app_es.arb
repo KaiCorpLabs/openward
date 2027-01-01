@@ -4887,6 +4887,7 @@
   "systemByOsRelease": "Por /etc/os-release:",
   "systemContrast": "Alto contraste si lo pide el sistema",
   "systemContrastHelp": "Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste.",
+  "systemContrastHelpAndroid": "Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste. En Android, desde la versión 14.",
   "systemDetectAgain": "Volver a deducirlo al conectar",
   "systemIcon": "Icono del sistema",
   "systemManual": "Elegido a mano",

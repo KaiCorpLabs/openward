@@ -11,6 +11,7 @@ import '../terminal/palette.dart';
 import '../terminal/scheme_import.dart';
 import '../terminal/schemes.dart';
 import '../ui/confirm.dart';
+import '../ui/page.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -172,7 +173,13 @@ class _ThemeChoiceState extends ConsumerState<_ThemeChoice> {
     final s = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final l = context.l10n;
-    final now = Theme.of(context).brightness;
+    // As MaterialApp chooses, and not by the colors on screen: a theme for
+    // dark may wear those of a light one.
+    final now = switch (s.theme) {
+      ThemeChoice.light => Brightness.light,
+      ThemeChoice.dark => Brightness.dark,
+      ThemeChoice.system => MediaQuery.platformBrightnessOf(context),
+    };
     final slot = _slot ?? now;
     final light = slot == Brightness.light;
     // With another mode the gallery goes back to what is on screen.
@@ -332,7 +339,13 @@ class _FamilyCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: 60, child: MiniWindow(theme: theme)),
+                SizedBox(
+                  height: 60,
+                  child: OwCardPicture(
+                    selected: current,
+                    child: MiniWindow(theme: theme),
+                  ),
+                ),
                 const SizedBox(height: OwSpace.s3),
                 Text(
                   family.name,
@@ -868,7 +881,10 @@ class _Accessibility extends ConsumerWidget {
                 s.systemContrast,
                 (s, on) => s.copyWith(systemContrast: on),
                 key: const ValueKey('a11y.systemContrast'),
-                help: l.systemContrastHelp,
+                // Flutter does not say which version this is.
+                help: Theme.of(context).platform == TargetPlatform.android
+                    ? l.systemContrastHelpAndroid
+                    : l.systemContrastHelp,
               ),
             toggle(
               l.minimumContrast,

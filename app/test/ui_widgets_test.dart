@@ -233,6 +233,25 @@ void main() {
     }
   });
 
+  testWidgets('a small button in a font that is not installed is not drawn '
+      'in the one for keys', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+        theme: OwThemes.grafito.copyWith(fonts: const OwFonts(ui: 'Fira Snas')),
+      ),
+    );
+    expect(smallButtonText(context).fontFamily, 'Fira Snas');
+    expect(smallButtonText(context).fontFamilyFallback, isNull);
+    expect(monoStyle(context).fontFamilyFallback?.first, 'JetBrains Mono');
+  });
+
   testWidgets('a theme of square corners has them in rows and badges too', (
     tester,
   ) async {
