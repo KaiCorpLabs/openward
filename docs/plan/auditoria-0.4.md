@@ -941,6 +941,28 @@ Lo que se ve y se toca, con las pruebas del sistema de diseño subidas al nivel 
 
 **Sin probar, hosts, direcciones y formularios:** nada a mano. Faltan un lector de pantalla en los selectores con búsqueda, el teclado de un teléfono en ellos, el Intro del bloque numérico y un `~/.ssh/config` de verdad con saltos raros.
 
+**Qué deja hecho, teclado, atajos y pestañas** (UI-115, UI-116, UI-117, UI-123, UI-128, UI-134, UI-135, UI-146, UI-152, UI-155, UI-156, UI-157, UI-158, DS-112, DS-139, DS-140, DS-143, DS-163, AR-105 y PR-113):
+- **Una sola tabla de atajos** ([AR-105](auditoria-0.4-hallazgos.md#ar-105)), en `window/shortcut_table.dart`: de ella salen lo que hace la ventana, lo que el terminal le deja pasar, los menús, la ayuda y las etiquetas. Añadir un atajo sin decidir qué hace no compila.
+- **Atajos que no iban:** reabrir una pestaña con el terminal delante, en Windows y Linux ([UI-128](auditoria-0.4-hallazgos.md#ui-128)); agrandar la letra con la tecla «+» de un teclado español ([UI-146](auditoria-0.4-hallazgos.md#ui-146)); y ⌃Tab con un terminal delante, en un Mac.
+- **AltGr+L ya no bloquea el vault** ([UI-117](auditoria-0.4-hallazgos.md#ui-117)). En Windows y Linux lo bloquean Ctrl+Mayús+Alt+L y Ctrl+Alt+L: el segundo lo usan algunos escritorios para bloquear la pantalla.
+- **Los atajos de paneles solo actúan con la pestaña partida** ([UI-116](auditoria-0.4-hallazgos.md#ui-116)). Con un solo panel, esas teclas son del programa, y en un campo con texto Ctrl+Mayús+flecha selecciona palabras.
+- **Paneles:** con uno maximizado, ir a otro maximiza ese ([UI-123](auditoria-0.4-hallazgos.md#ui-123)); se agrandan y se encogen con el teclado, y los divisores y el borde de la barra son deslizadores para un lector de pantalla ([DS-163](auditoria-0.4-hallazgos.md#ds-163)); ninguno se dibuja sin sitio, por muchos que haya ([UI-155](auditoria-0.4-hallazgos.md#ui-155)); solo se ilumina el divisor que se arrastra ([DS-143](auditoria-0.4-hallazgos.md#ds-143)); dos con el mismo nombre llevan número en todas partes ([UI-157](auditoria-0.4-hallazgos.md#ui-157)); y el menú de macOS sabe cuándo hay uno maximizado ([UI-158](auditoria-0.4-hallazgos.md#ui-158)).
+- **Pestañas:** la × cierra al momento, sin traer delante la pestaña ni pedir un nombre ([UI-156](auditoria-0.4-hallazgos.md#ui-156)); la de delante queda a la vista, la rueda mueve la barra y los extremos dicen que hay más ([UI-135](auditoria-0.4-hallazgos.md#ui-135)); un menú abierto actúa sobre su pestaña aunque otra se cierre ([UI-152](auditoria-0.4-hallazgos.md#ui-152)).
+- **Todo lo que tenía menú con el ratón se alcanza con el teclado** ([DS-112](auditoria-0.4-hallazgos.md#ds-112)): las filas de los registros, con la tecla de menú; lo de pestañas y paneles, desde la paleta y desde un menú «Pestaña» nuevo en macOS. «Cerrar la pestaña» en la paleta pregunta si el host está marcado, como el atajo.
+- **Los selectores con flechas** enseñan siempre la fila elegida ([UI-134](auditoria-0.4-hallazgos.md#ui-134)), la búsqueda cabe en un panel estrecho ([DS-140](auditoria-0.4-hallazgos.md#ds-140)), el resumen de Hosts no se corta por su atajo ([DS-139](auditoria-0.4-hallazgos.md#ds-139)) y la barra que asoma espera a que se cierre su menú ([UI-115](auditoria-0.4-hallazgos.md#ui-115)).
+- **Pruebas** ([PR-113](auditoria-0.4-hallazgos.md#pr-113)): duplicar, mover, separar, soltar, reabrir y cerrar pestañas y paneles tienen las suyas.
+- **De paso, cinco fallos que ya estaban:** un panel que se cerraba mientras se arrastraba podía dejar otra sesión abierta y sin pestaña; con su menú abierto, volvía muerto; lo escrito en el buscador de un panel vacío podía ir al terminal de al lado; recolocar un panel apagaba la difusión; y «Intercambiar» desde el segundo panel no hacía nada.
+
+**Límites, teclado, atajos y pestañas:**
+- Los atajos siguen sin poder cambiarse: hay dos juegos, el de un Mac y el de un PC.
+- En algunos escritorios de Linux, Ctrl+Mayús+Alt con las flechas mueve ventanas: allí el tamaño de un panel se cambia desde la paleta.
+- Una pestaña no coge el foco del teclado: su menú se alcanza desde la paleta.
+- Con la paleta abierta, si la pestaña de delante termina sola, dividir, maximizar o difundir actúan sobre la que queda delante. Cerrar y cambiar el nombre, no.
+- Esc mientras se arrastra cancela el arrastre, pero la tecla llega también al terminal.
+- Un panel muy estrecho esconde la cuenta y las flechas de la búsqueda; Intro y Mayús+Intro siguen pasando de una a otra, salvo con el teclado en pantalla de una tableta.
+
+**Sin probar, teclado, atajos y pestañas:** nada a mano. Faltan AltGr y «+» en un Windows de verdad, ⌃Tab en la barra de menús de un Mac, la rueda y el trackpad sobre la barra de pestañas, el arrastre de paneles con el dedo y los deslizadores con un lector de pantalla.
+
 Todos los hallazgos del hito: TM-112, UI-109, UI-110, UI-111, UI-113, UI-114, UI-115, UI-116, UI-117, UI-121, UI-123, UI-124, UI-128, UI-134, UI-135, UI-143, UI-144, UI-145, UI-146, UI-151, UI-152, UI-153, UI-154, UI-155, UI-156, UI-157, UI-158, UI-160, UI-163, DS-103, DS-104, DS-105, DS-106, DS-107, DS-109, DS-110, DS-112, DS-113, DS-114, DS-115, DS-118, DS-119, DS-120, DS-121, DS-122, DS-123, DS-124, DS-127, DS-129, DS-130, DS-135, DS-136, DS-138, DS-139, DS-140, DS-141, DS-142, DS-143, DS-144, DS-145, DS-146, DS-147, DS-152, DS-154, DS-155, DS-156, DS-157, DS-158, DS-159, DS-160, DS-162, DS-163, DS-164, DS-165, DS-166, PR-105, PR-113, PR-119, AR-105, AR-109, AR-110.
 
 ### Q7 · Pruebas, arquitectura, distribución y documentación (~45 jornadas)

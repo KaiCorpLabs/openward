@@ -96,7 +96,9 @@ be read or is out of bounds means the default timeout: it never prevents startup
 and never disables idle locking. A same-user
 malicious process is outside this protection boundary.
 
-Manual locking: Settings → Security or ⌘L / Ctrl+Alt+L. Native runners cover the
+Manual locking: Settings → Security, ⌘L, or Ctrl+Shift+Alt+L and Ctrl+Alt+L with
+the left Alt: AltGr types. Some Linux desktops keep the second one for their own
+lock. Native runners cover the
 old surface immediately on suspend/session-lock signals, then request Rust
 locking; they uncover it only after Flutter paints the privacy screen. Ordinary
 focus loss is not a lock event: native authentication itself can change focus.
