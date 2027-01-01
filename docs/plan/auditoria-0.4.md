@@ -963,6 +963,27 @@ Lo que se ve y se toca, con las pruebas del sistema de diseño subidas al nivel 
 
 **Sin probar, teclado, atajos y pestañas:** nada a mano. Faltan AltGr y «+» en un Windows de verdad, ⌃Tab en la barra de menús de un Mac, la rueda y el trackpad sobre la barra de pestañas, el arrastre de paneles con el dedo y los deslizadores con un lector de pantalla.
 
+**Qué deja hecho, temas y sistema de diseño** (DS-113, DS-118, DS-119, DS-121, DS-122, DS-123, DS-124, DS-154, DS-155, DS-156, DS-157, DS-158, DS-159, DS-160 y DS-162):
+- **El borde de lo que se pulsa o se escribe se ve en los 18 temas** ([DS-113](auditoria-0.4-hallazgos.md#ds-113)): 3:1 sobre los cuatro fondos. Los paneles, menús y tarjetas llevan un color propio, `outline`, que conserva el borde suave de antes. De paso, en un teléfono con «Alto contraste» las letras de la barra de teclas no se veían: eran del color de la tecla.
+- **Lo que va sobre el color de acento se lee en todos** ([DS-118](auditoria-0.4-hallazgos.md#ds-118)); fallaban cuatro temas, no tres. También los avisos sobre una fila elegida o bajo el ratón ([DS-155](auditoria-0.4-hallazgos.md#ds-155)) y el texto bajo el resultado elegido de una búsqueda ([DS-160](auditoria-0.4-hallazgos.md#ds-160)).
+- **Lo que no se puede pulsar se ve apagado** ([DS-119](auditoria-0.4-hallazgos.md#ds-119)), esté marcado o no, también dentro de un diálogo.
+- **Una galería con «Tema en claro» y «Tema en oscuro»** ([DS-121](auditoria-0.4-hallazgos.md#ds-121)), sin las dos listas que repetían lo mismo. Si se elige el tema que ahora no está en pantalla, lo dice. El elegido lleva una marca que no depende del tono, aquí y en el primer arranque.
+- **«Alto contraste» cuando lo pide el sistema** ([DS-162](auditoria-0.4-hallazgos.md#ds-162)), con cualquier tema y desde la primera imagen, con un interruptor en Apariencia para evitarlo.
+- **Los temas de esquinas rectas** las llevan también en filas, pestañas y filtros ([DS-122](auditoria-0.4-hallazgos.md#ds-122)), y las teclas se dibujan con una fuente que las tiene ([DS-156](auditoria-0.4-hallazgos.md#ds-156)).
+- **Una pieza para cada cosa:** el título de un diálogo con icono ([DS-154](auditoria-0.4-hallazgos.md#ds-154)), los botones bajos ([DS-157](auditoria-0.4-hallazgos.md#ds-157)), pedir un texto, filtrar y decir que no hay nada ([DS-158](auditoria-0.4-hallazgos.md#ds-158)), y esperar ([DS-159](auditoria-0.4-hallazgos.md#ds-159)). Al cambiar el nombre a un archivo por SFTP en un ordenador vuelve a quedar elegido sin la extensión, y un espacio de trabajo no acepta un nombre vacío.
+- **Añadir un tema** pide quince colores en un solo sitio; lo demás se calcula y las pruebas dicen si no se lee ([DS-124](auditoria-0.4-hallazgos.md#ds-124)).
+- **Pruebas** ([DS-123](auditoria-0.4-hallazgos.md#ds-123)): `design_tokens_test` cuenta por archivo las separaciones, los iconos y los pesos escritos a mano, y solo deja que bajen. No deja pasar píldoras, ruedas, botones bajos ni iconos de diálogo hechos aparte.
+
+**Límites, temas y sistema de diseño:**
+- En macOS el contraste del sistema no se sigue, porque Flutter no lo dice: hay que elegir «Alto contraste» a mano. En Android, desde la versión 14; en una anterior el interruptor sale y no hace nada, y su ayuda lo dice.
+- La ventana de error de arranque sigue el contraste del sistema aunque el interruptor esté apagado: todavía no ha leído los ajustes.
+- En el primer arranque, con «Alto contraste» puesto por el sistema, elegir otro tema no cambia lo que se ve, y ahí no se avisa.
+- Los colores de terminal que un host tenga puestos se respetan con «Alto contraste».
+- Un texto rojo sobre una fila elegida solo llega a 3:1 en seis temas. Hoy ninguna pantalla lo pinta así.
+- Quedan valores escritos a mano, los que cuenta `design_tokens_baseline.json`. Se pasan al tocar cada pantalla.
+
+**Sin probar, temas y sistema de diseño:** nada a mano. Faltan los 18 temas en pantalla, sobre todo los botones bajos en una ventana estrecha y los apagados en un diálogo, el contraste del sistema en Windows, Linux, iOS y Android, y la letra al doble en la galería.
+
 Todos los hallazgos del hito: TM-112, UI-109, UI-110, UI-111, UI-113, UI-114, UI-115, UI-116, UI-117, UI-121, UI-123, UI-124, UI-128, UI-134, UI-135, UI-143, UI-144, UI-145, UI-146, UI-151, UI-152, UI-153, UI-154, UI-155, UI-156, UI-157, UI-158, UI-160, UI-163, DS-103, DS-104, DS-105, DS-106, DS-107, DS-109, DS-110, DS-112, DS-113, DS-114, DS-115, DS-118, DS-119, DS-120, DS-121, DS-122, DS-123, DS-124, DS-127, DS-129, DS-130, DS-135, DS-136, DS-138, DS-139, DS-140, DS-141, DS-142, DS-143, DS-144, DS-145, DS-146, DS-147, DS-152, DS-154, DS-155, DS-156, DS-157, DS-158, DS-159, DS-160, DS-162, DS-163, DS-164, DS-165, DS-166, PR-105, PR-113, PR-119, AR-105, AR-109, AR-110.
 
 ### Q7 · Pruebas, arquitectura, distribución y documentación (~45 jornadas)
