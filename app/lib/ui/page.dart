@@ -11,7 +11,10 @@ import 'tokens.dart';
 import 'widgets.dart' show FocusOutline, smallButtonText;
 
 /// Pages of the Library: the room around them.
-const pagePadding = EdgeInsets.fromLTRB(28, 24, 28, 24);
+const pagePadding = EdgeInsets.symmetric(
+  horizontal: OwSpace.s14,
+  vertical: OwSpace.s12,
+);
 
 /// A page's top: its title, a header for screen readers; what it is for;
 /// and its main action, on the right.
@@ -43,7 +46,7 @@ class OwPageHeader extends StatelessWidget {
               child: Text(title, style: Theme.of(context).textTheme.titleLarge),
             ),
             if (intro case final intro?) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: OwSpace.s2),
               Text(intro, style: TextStyle(color: c.textMuted)),
             ],
           ],
@@ -66,7 +69,7 @@ class OwPageHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(child: heading),
-                const SizedBox(width: 16),
+                const SizedBox(width: OwSpace.s8),
                 action,
               ],
             ),
@@ -82,6 +85,7 @@ class OwEmptyState extends StatelessWidget {
     required String this.title,
     this.body,
     this.action,
+    this.compact = false,
   }) : filter = null,
        onClear = null;
 
@@ -93,7 +97,8 @@ class OwEmptyState extends StatelessWidget {
   }) : icon = null,
        title = null,
        body = null,
-       action = null;
+       action = null,
+       compact = false;
 
   final IconData? icon;
   final String? title;
@@ -102,33 +107,46 @@ class OwEmptyState extends StatelessWidget {
   final String? filter;
   final VoidCallback? onClear;
 
+  /// For a narrow place (the sidebar): smaller, and with its own margin at
+  /// the sides too.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
     final l = context.l10n;
     final none = filter != null;
+    final iconSize = switch ((none, compact)) {
+      (true, _) => 28.0,
+      (_, true) => 30.0,
+      _ => 36.0,
+    };
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: none ? 32 : 48),
+      padding: compact
+          ? const EdgeInsets.all(OwSpace.s12)
+          : EdgeInsets.symmetric(vertical: none ? OwSpace.s16 : OwSpace.s24),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               none ? Icons.search_off : icon,
-              size: none ? 28 : 36,
+              size: iconSize,
               color: c.textSubtle,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: compact ? OwSpace.s5 : OwSpace.s6),
             Semantics(
               liveRegion: none,
               child: Text(
                 none ? l.noMatches(filter!) : title!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: compact
+                    ? Theme.of(context).textTheme.titleSmall
+                    : const TextStyle(fontWeight: OwWeight.strong),
               ),
             ),
             if (body case final body?) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: OwSpace.s3),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: Text(
@@ -139,10 +157,10 @@ class OwEmptyState extends StatelessWidget {
               ),
             ],
             if (none) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: OwSpace.s4),
               TextButton(onPressed: onClear, child: Text(l.clearFilter)),
             ] else if (action case final action?) ...[
-              const SizedBox(height: 16),
+              SizedBox(height: compact ? OwSpace.s7 : OwSpace.s8),
               action,
             ],
           ],
@@ -152,7 +170,8 @@ class OwEmptyState extends StatelessWidget {
   }
 }
 
-/// The filter above a list.
+/// The filter above a list. With `bar`, the one of a bar: as wide as its
+/// place and lower, with the corners of the theme's buttons.
 class OwFilterField extends StatelessWidget {
   const OwFilterField({
     super.key,
@@ -162,12 +181,28 @@ class OwFilterField extends StatelessWidget {
     this.width = 360,
     this.style,
     this.count,
+    this.bar = false,
+    this.fieldKey,
+    this.focusNode,
+    this.textInputAction,
+    this.onEditingComplete,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String> onChanged;
+
+  /// The most it takes; a `bar` takes all there is.
   final double width;
+  final bool bar;
+
+  /// As the [TextField]'s own.
+  final Key? fieldKey;
+  final FocusNode? focusNode;
+  final TextInputAction? textInputAction;
+  final VoidCallback? onEditingComplete;
+  final ValueChanged<String>? onSubmitted;
 
   /// What is typed, when it is not words (addresses, in the mono font).
   final TextStyle? style;
@@ -178,17 +213,39 @@ class OwFilterField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
+    OutlineInputBorder? edge(Color color, [double width = 1]) => bar
+        ? OutlineInputBorder(
+            borderRadius: BorderRadius.circular(context.ow.shape.control),
+            borderSide: BorderSide(color: color, width: width),
+          )
+        : null;
     final field = TextField(
+      key: fieldKey,
       controller: controller,
+      focusNode: focusNode,
       onChanged: onChanged,
-      style: style ?? const TextStyle(fontSize: 13),
+      textInputAction: textInputAction,
+      onEditingComplete: onEditingComplete,
+      onSubmitted: onSubmitted,
+      style: style ?? const TextStyle(fontSize: OwText.body),
       decoration: InputDecoration(
         isDense: OwSize.dense,
         hintText: hint,
-        hintStyle: TextStyle(fontSize: 13, color: c.textSubtle),
-        prefixIcon: Icon(Icons.search, size: 16, color: c.textSubtle),
+        hintStyle: TextStyle(fontSize: OwText.body, color: c.textSubtle),
+        prefixIcon: Icon(
+          Icons.search,
+          size: OwIcon.normal,
+          color: c.textSubtle,
+        ),
+        prefixIconConstraints: bar ? const BoxConstraints(minWidth: 34) : null,
+        contentPadding: bar
+            ? const EdgeInsets.symmetric(vertical: OwSpace.s4)
+            : null,
+        enabledBorder: edge(c.control),
+        focusedBorder: edge(c.accent, 1.5),
       ),
     );
+    final width = bar ? double.infinity : this.width;
     final count = this.count;
     if (count == null) return SizedBox(width: width, child: field);
     return Row(
@@ -199,13 +256,13 @@ class OwFilterField extends StatelessWidget {
             child: field,
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: OwSpace.s6),
         Flexible(
           child: Text(
             count,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: c.textMuted),
+            style: TextStyle(fontSize: OwText.small, color: c.textMuted),
           ),
         ),
       ],
@@ -242,8 +299,8 @@ class OwDataTable extends StatelessWidget {
     final ow = context.ow;
     final c = ow.colors;
     final head = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
+      fontSize: OwText.small,
+      fontWeight: OwWeight.strong,
       letterSpacing: 0.6,
       color: c.textSubtle,
     );
@@ -267,8 +324,8 @@ class OwDataTable extends StatelessWidget {
               Container(
                 color: c.sunken,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
+                  horizontal: OwSpace.s8,
+                  vertical: OwSpace.s5,
                 ),
                 child: cells(widths, [
                   for (final h in headings) Text(h.toUpperCase(), style: head),
@@ -315,7 +372,7 @@ class _Cells extends StatelessWidget {
           Expanded(
             flex: (widths[i] * 100).round(),
             child: Padding(
-              padding: EdgeInsets.only(right: i == kept.last ? 0 : 12),
+              padding: EdgeInsets.only(right: i == kept.last ? 0 : OwSpace.s6),
               child: cells[i],
             ),
           ),
@@ -349,7 +406,10 @@ class OwTableRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ow.colors;
     final row = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+      padding: const EdgeInsets.symmetric(
+        horizontal: OwSpace.s8,
+        vertical: OwSpace.s6,
+      ),
       decoration: BoxDecoration(
         color: color,
         border: Border(top: BorderSide(color: c.border)),
@@ -364,23 +424,93 @@ class OwTableRow extends StatelessWidget {
   }
 }
 
+/// The picture of a card to choose, with a tick on the chosen one: the color
+/// of its border alone does not tell it from the others in every theme. On
+/// the picture, so that the name keeps its whole width: on a phone with
+/// large text it has none to spare.
+class OwCardPicture extends StatelessWidget {
+  const OwCardPicture({super.key, required this.selected, required this.child});
+
+  final bool selected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = context.ow;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        if (selected)
+          PositionedDirectional(
+            end: OwSpace.s2,
+            bottom: OwSpace.s2,
+            child: Container(
+              padding: const EdgeInsets.all(OwSpace.s1),
+              decoration: BoxDecoration(
+                color: ow.colors.accent,
+                borderRadius: BorderRadius.circular(ow.shape.round),
+              ),
+              child: Icon(
+                Icons.check,
+                size: OwIcon.small,
+                color: ow.colors.onAccent,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// The small buttons of a row or a notice: 28 px high, their text 12 px,
-/// with the focus ring. `line` is their border.
+/// with the focus ring. For any of Material's buttons. `line` is their
+/// border; `filled` is for the main one of its row and `quiet` for one with
+/// no border, in a bar or within a line.
 ButtonStyle compactButtonStyle(
   BuildContext context, {
   Color? foreground,
   Color? background,
   Color? line,
+  bool filled = false,
+  bool quiet = false,
 }) {
   final c = context.ow.colors;
+  final text = smallButtonText(context);
+  final fill = background ?? (filled ? c.primary : null);
+  final borderless = line == null && (filled || quiet);
+  // None, and not null, which leaves the button the theme's own.
+  final side = borderless
+      ? BorderSide.none
+      : BorderSide(color: line ?? c.control);
   return OutlinedButton.styleFrom(
     minimumSize: Size(0, OwSize.control(28)),
     visualDensity: VisualDensity.standard,
-    padding: const EdgeInsets.symmetric(horizontal: 10),
-    textStyle: smallButtonText(context),
-    foregroundColor: foreground,
-    backgroundColor: background,
+    padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
+    textStyle: filled ? text.copyWith(fontWeight: OwWeight.strong) : text,
+    // Off limits, the text has the theme's color. The fill is said here, or
+    // an outlined button would keep the one it has when it can be pressed.
+    foregroundColor: foreground ?? (filled ? c.onPrimary : null),
+    backgroundColor: fill,
+    disabledBackgroundColor: fill == null ? null : c.disabledFill,
   ).copyWith(
-    side: ringedSide(c, side: BorderSide(color: line ?? c.control)),
+    side: ringedSide(
+      c,
+      side: side,
+      fill: fill,
+      disabled: borderless ? side : BorderSide(color: c.disabledLine),
+    ),
+    // With no border, what the theme's text buttons have to be told from
+    // the text around: a style given here replaces theirs whole.
+    textStyle: quiet
+        ? WidgetStateProperty.resolveWith(
+            (states) => text.copyWith(
+              fontWeight: OwWeight.medium,
+              decoration: states.contains(WidgetState.hovered)
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
+            ),
+          )
+        : null,
   );
 }

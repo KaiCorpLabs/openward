@@ -43,6 +43,7 @@ void main() {
               textScale: 1.25,
               lineHeight: 1.35,
               minimumContrast: false,
+              systemContrast: false,
               motion: MotionChoice.reduce,
               cursor: CursorChoice.bar,
               cursorBlink: true,
@@ -62,6 +63,9 @@ void main() {
     expect(back, s);
     expect(back.overrides['fosforo']!.terminalFont, 'Fira Code');
     expect(back.schemes.single.name, 'Solarized Dark');
+    expect(back.systemContrast, isFalse);
+    // A file from before it: the system is followed.
+    expect(Settings.fromJson({'font_size': 13}).systemContrast, isTrue);
   });
 
   test('resetting a theme forgets its layers', () {

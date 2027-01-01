@@ -16,6 +16,7 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/keychain.dart';
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'keys.dart';
 
 /// How the file manager is called here, for «Show in …».
@@ -224,10 +225,11 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
           onPressed: () => Navigator.pop(context),
           child: Text(l.cancel),
         ),
-        FilledButton(
+        OwBusyButton(
           key: const ValueKey('key.rename.save'),
-          onPressed: _busy ? null : _save,
-          child: Text(l.rename),
+          busy: _busy,
+          onPressed: _save,
+          label: l.rename,
         ),
       ],
     );
@@ -345,10 +347,11 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
           onPressed: () => Navigator.pop(context),
           child: Text(l.cancel),
         ),
-        FilledButton(
+        OwBusyButton(
           key: const ValueKey('key.passphrase.save'),
-          onPressed: _busy ? null : _save,
-          child: Text(l.save),
+          busy: _busy,
+          onPressed: _save,
+          label: l.save,
         ),
       ],
     );

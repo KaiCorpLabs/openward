@@ -109,7 +109,7 @@ Future<bool> showSidePanel(
         height: double.infinity,
         child: Material(
           color: ow.colors.raised,
-          shape: Border(left: BorderSide(color: ow.colors.control)),
+          shape: Border(left: BorderSide(color: ow.colors.outline)),
           elevation: 12,
           child: builder(context),
         ),

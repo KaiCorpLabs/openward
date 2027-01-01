@@ -216,13 +216,15 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
 
   Future<void> _rename(WorkspaceView w) async {
     final l = context.l10n;
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => _RenameDialog(name: w.spec.name),
+    final name = await askText(
+      context,
+      title: l.renameWorkspace,
+      action: l.save,
+      initial: w.spec.name,
+      fieldKey: const ValueKey('workspace.rename'),
+      validate: (v) => v.trim().isEmpty ? '' : null,
     );
-    if (name == null || name.trim().isEmpty || name.trim() == w.spec.name) {
-      return;
-    }
+    if (name == null || name.trim() == w.spec.name) return;
     if (!mounted) return;
     final workspaces = ref.read(workspacesProvider.notifier);
     try {
@@ -390,53 +392,6 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// A new name for a workspace; the field lives as long as the dialog.
-class _RenameDialog extends StatefulWidget {
-  const _RenameDialog({required this.name});
-
-  final String name;
-
-  @override
-  State<_RenameDialog> createState() => _RenameDialogState();
-}
-
-class _RenameDialogState extends State<_RenameDialog> {
-  late final _field = TextEditingController(text: widget.name);
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    return AlertDialog(
-      title: Text(l.renameWorkspace),
-      content: SizedBox(
-        width: 380,
-        child: TextField(
-          key: const ValueKey('workspace.rename'),
-          controller: _field,
-          autofocus: true,
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
-      ),
-      actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _field.text),
-          child: Text(l.save),
-        ),
-      ],
     );
   }
 }

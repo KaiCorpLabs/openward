@@ -19,6 +19,7 @@ class OwColors {
     required this.hover,
     required this.selected,
     required this.border,
+    required this.outline,
     required this.control,
     required this.text,
     required this.textMuted,
@@ -42,6 +43,87 @@ class OwColors {
     required this.scrim,
   });
 
+  /// A theme's colors from the few that make it what it is; the rest are
+  /// mixed from them, and any can be given instead.
+  factory OwColors.derive({
+    required Brightness brightness,
+    required Color window,
+    required Color surface,
+    required Color raised,
+    required Color sunken,
+    required Color text,
+    required Color textMuted,
+    required Color textSubtle,
+    required Color primary,
+    required Color onPrimary,
+    required Color accent,
+    required Color info,
+    required Color warn,
+    required Color danger,
+    required Color tagWarm,
+    Color? hover,
+    Color? selected,
+    Color? border,
+    Color? outline,
+    Color? control,
+    Color? accentText,
+    Color? accentSoft,
+    Color? infoSoft,
+    Color? infoLine,
+    Color? warnSoft,
+    Color? warnLine,
+    Color? dangerSoft,
+    Color? dangerLine,
+    Color? tagWarmSoft,
+    Color? scrim,
+  }) {
+    Color mix(Color c, double alpha, Color on) =>
+        Color.alphaBlend(c.withValues(alpha: alpha), on);
+    Color reads(Color c, List<Color> on, double ratio) =>
+        on.fold(c, (c, bg) => TermPalette.ensureContrast(c, bg, ratio));
+    final backgrounds = [window, surface, raised, sunken];
+    final over = hover ?? mix(text, 0.04, raised);
+    final chosen = selected ?? mix(text, 0.07, raised);
+    final edge = outline ?? mix(text, 0.18, raised);
+    final soft = accentSoft ?? mix(accent, 0.16, surface);
+    return OwColors(
+      brightness: brightness,
+      window: window,
+      surface: surface,
+      raised: raised,
+      sunken: sunken,
+      hover: over,
+      selected: chosen,
+      border: border ?? mix(text, 0.10, window),
+      outline: edge,
+      control: control ?? reads(edge, backgrounds, 3.05),
+      text: text,
+      textMuted: textMuted,
+      textSubtle: textSubtle,
+      primary: primary,
+      onPrimary: onPrimary,
+      accent: accent,
+      accentText:
+          accentText ??
+          reads(accent, [...backgrounds, over, chosen, soft], 4.55),
+      accentSoft: soft,
+      info: info,
+      infoSoft: infoSoft ?? mix(info, 0.10, surface),
+      infoLine: infoLine ?? mix(info, 0.35, surface),
+      warn: warn,
+      warnSoft: warnSoft ?? mix(warn, 0.10, surface),
+      warnLine: warnLine ?? mix(warn, 0.35, surface),
+      danger: danger,
+      dangerSoft: dangerSoft ?? mix(danger, 0.10, surface),
+      dangerLine: dangerLine ?? mix(danger, 0.35, surface),
+      tagWarm: tagWarm,
+      tagWarmSoft: tagWarmSoft ?? mix(tagWarm, 0.10, surface),
+      scrim:
+          scrim ??
+          Color.fromRGBO(0, 0, 0, brightness == Brightness.dark ? 0.6 : 0.3),
+    );
+  }
+
   final Brightness brightness;
 
   /// The window's own chrome: the sidebar and the tab bar.
@@ -63,7 +145,13 @@ class OwColors {
   /// Hairlines between areas.
   final Color border;
 
-  /// Outlines of fields and buttons.
+  /// The edge of what floats or is set apart: panels, menus, dialogs and
+  /// cards. Soft, since their fill and their shadow tell them too.
+  final Color outline;
+
+  /// The border of what is pressed or typed in: fields, buttons, boxes to
+  /// tick. It has to be seen (3:1 on [window], [surface], [raised] and
+  /// [sunken]).
   final Color control;
 
   final Color text;
@@ -105,6 +193,28 @@ class OwColors {
   final Color scrim;
 
   bool get dark => brightness == Brightness.dark;
+
+  /// Text and marks on an [accent] fill: [onPrimary] where it reads, as it
+  /// is chosen for [primary].
+  Color get onAccent =>
+      TermPalette.contrast(onPrimary, accent) >= 4.5 ? onPrimary : _on(accent);
+
+  /// The fill of a control that is off limits. It lets what is behind
+  /// through, so its shape shows in a dialog as well as on a page.
+  Color get disabledFill => text.withValues(alpha: 0.12);
+
+  /// Text and marks of a control that is off limits, on [disabledFill] or
+  /// on what is behind it: faint, and still to be made out (3:1).
+  Color get onDisabled => [surface, raised, window, sunken].fold(
+    Color.alphaBlend(text.withValues(alpha: 0.38), surface),
+    (c, bg) =>
+        TermPalette.ensureContrast(c, Color.alphaBlend(disabledFill, bg), 3.05),
+  );
+
+  /// The edge of a button, a box or a switch that is off limits: [outline],
+  /// or [border] in the themes whose outline is as strong as [control].
+  Color get disabledLine =>
+      TermPalette.contrast(outline, control) < 1.3 ? border : outline;
 
   /// Text on a [danger] fill: a button that deletes.
   Color get onDanger => _on(danger);
@@ -177,9 +287,21 @@ class OwShape {
   /// For buttons.
   double get control => pills ? 999 : radius;
 
+  /// The theme's corners are square.
+  bool get square => radiusSmall == 0;
+
   /// Fully round (dots, pills, bars' ends), except where the theme's
   /// corners are square.
-  double get round => radiusSmall == 0 ? 0 : 999;
+  double get round => square ? 0 : 999;
+
+  /// A row of a list, a touch softer than what is in it.
+  double get row => square ? radius : radius + 2;
+
+  /// The corners of a tab.
+  double get tab => square ? radius : radius + 1;
+
+  /// A panel over the window.
+  double get panel => square ? radiusLarge : radiusLarge + 2;
 }
 
 /// The platform's monospace font.
@@ -223,6 +345,25 @@ class OwFonts {
 
   /// Addresses, fingerprints and commands outside the terminal.
   String get mono => monoFont ?? platformMono;
+
+  /// Where to look for what a font lacks (↩, the arrows, ⌘⇧⌥): first in
+  /// one that the app brings, so it looks the same on every system.
+  List<String> get fallback => ['JetBrains Mono', platformMono];
+
+  /// The same for text in [ui]. Only for a font that the app brings: one
+  /// that is not installed would give its place to the first of the list,
+  /// and the system's finds by itself what it lacks. A proportional font
+  /// looks first in another one, for names in Greek or Cyrillic.
+  List<String>? get uiFallback => switch (ui) {
+    'Instrument Sans' || 'Instrument Serif' => ['IBM Plex Sans', ...fallback],
+    'IBM Plex Sans' ||
+    'IBM Plex Mono' ||
+    'JetBrains Mono' ||
+    'Martian Mono' ||
+    'Share Tech Mono' ||
+    'VT323' => fallback,
+    _ => null,
+  };
 
   OwFonts copyWith({String? Function()? ui, String? Function()? terminal}) =>
       OwFonts(
@@ -334,6 +475,30 @@ abstract final class OwSize {
   /// density and 40 at the compact one.
   static VisualDensity get density =>
       touchFirst ? VisualDensity.standard : VisualDensity.compact;
+
+  /// The width of a dialog that asks one thing.
+  static const double dialog = 420;
+}
+
+/// Sizes of icons.
+abstract final class OwIcon {
+  /// Inside a line of small text, a tag or a tab.
+  static const double small = 14;
+
+  /// Next to body text, in buttons and rows.
+  static const double normal = 16;
+
+  /// On its own, in a bar.
+  static const double large = 18;
+}
+
+/// Weights over the regular one.
+abstract final class OwWeight {
+  /// What is pressed, and what stands out in a line.
+  static const medium = FontWeight.w500;
+
+  /// Titles, and the main button.
+  static const strong = FontWeight.w600;
 }
 
 /// Text sizes by role, as the theme's text styles have them: a
@@ -345,11 +510,23 @@ abstract final class OwText {
   /// Body text and controls (`bodyMedium`, `labelLarge`).
   static const double body = 13;
 
+  /// Text that is read at length (`bodyLarge`).
+  static const double lead = 14;
+
   /// Titles of sections and dialogs (`titleMedium`).
   static const double title = 15;
 
+  /// Section labels in serif italics, which look smaller than they are.
+  static const double label = 16;
+
   /// What a whole surface says first: a drop target, an editor's title.
   static const double heading = 17;
+
+  /// The title of a page (`titleLarge`).
+  static const double page = 20;
+
+  /// The largest title (`headlineSmall`).
+  static const double display = 24;
 }
 
 /// Time: how long the interface takes to move, and to answer a pointer.
@@ -382,15 +559,22 @@ abstract final class OwMotion {
   /// A slow pulse while something waits (connecting).
   static const pulse = Duration(milliseconds: 1400);
 
+  /// The wolf opening its eyes and back while it waits.
+  static const breath = Duration(milliseconds: 3200);
+
   /// A blink that draws the eye.
   static const blink = Duration(milliseconds: 1200);
 }
 
 /// Shadows, by how far above the window a surface floats.
 abstract final class OwElevation {
-  /// A card resting on the page.
-  static const card = [
-    BoxShadow(color: Color(0x14281E0A), blurRadius: 24, offset: Offset(0, 8)),
+  /// A card resting on the page, in the theme's own shade.
+  static List<BoxShadow> card(OwColors c) => [
+    BoxShadow(
+      color: c.scrim.withValues(alpha: 0.08),
+      blurRadius: 24,
+      offset: const Offset(0, 8),
+    ),
   ];
 
   /// A bar or chip above the content (find, a dragged tab, a drop).

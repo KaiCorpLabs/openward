@@ -5,6 +5,7 @@ import 'package:vaelik/hosts/editors.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/widgets.dart';
 
 import 'host_address_test.dart' show EditedHost, openEditor;
 import 'phone.dart' show endPhone, initPhone;
@@ -267,6 +268,24 @@ void main() {
         await tester.sendKeyUpEvent(held);
       }
       expect(pressed, ['save', 'save']);
+    });
+
+    testWidgets('while it saves, the main one says so and the rest wait', (
+      tester,
+    ) async {
+      final pressed = await pump(tester, connectIsMain: false, working: true);
+      final busy = find.byType(OwBusyButton);
+      expect(
+        find.descendant(of: busy, matching: find.text('Guardar')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: busy, matching: find.byType(OwSpinner)),
+        findsOneWidget,
+      );
+      await tester.tap(busy);
+      await tester.tap(find.text('Guardar y conectar'));
+      expect(pressed, isEmpty);
     });
 
     for (final (connectIsMain, working) in [

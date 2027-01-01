@@ -11,7 +11,9 @@ import '../core/errors.dart';
 import '../l10n/l10n.dart';
 import '../security/lock_routes.dart' show ClosesOnLock;
 import '../terminal/visible_text.dart' show visibleName;
+import '../ui/confirm.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'remote_edit.dart';
 
 /// The system's folder picker; null if cancelled.
@@ -74,7 +76,7 @@ class _UnsavedEdits extends StatefulWidget {
 
 class _UnsavedEditsState extends State<_UnsavedEdits> {
   late final Listenable _news = Listenable.merge(widget.tabs);
-  bool _busy = false;
+  bool _uploading = false, _keeping = false;
 
   /// Why they could not be kept in the folder chosen.
   String? _error;
@@ -115,19 +117,19 @@ class _UnsavedEditsState extends State<_UnsavedEdits> {
   /// Uploads them one by one; what the server changed is asked about.
   Future<void> _upload() async {
     setState(() {
-      _busy = true;
+      _uploading = true;
       _error = null;
     });
     for (final (tab, e) in _unsaved) {
       await tab.upload(e);
     }
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() => _uploading = false);
     _doneIfSettled();
   }
 
   Future<void> _keep() async {
-    setState(() => _busy = true);
+    setState(() => _keeping = true);
     String? error;
     var kept = false;
     try {
@@ -144,7 +146,7 @@ class _UnsavedEditsState extends State<_UnsavedEdits> {
     if (!mounted) return;
     if (kept) return Navigator.pop(context, true);
     setState(() {
-      _busy = false;
+      _keeping = false;
       _error = error;
     });
   }
@@ -154,10 +156,14 @@ class _UnsavedEditsState extends State<_UnsavedEdits> {
     final l = context.l10n;
     final c = context.ow.colors;
     final unsaved = _unsaved;
+    final busy = _uploading || _keeping;
     return AlertDialog(
       key: const ValueKey('sftp.unsaved'),
-      icon: Icon(Icons.edit_note, color: c.danger),
-      title: Text(l.unsavedEditsTitle(unsaved.length)),
+      title: OwDialogTitle(
+        l.unsavedEditsTitle(unsaved.length),
+        icon: Icons.edit_note,
+        color: c.danger,
+      ),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -199,15 +205,23 @@ class _UnsavedEditsState extends State<_UnsavedEdits> {
           onPressed: () => Navigator.pop(context, true),
           child: Text(l.discardChanges),
         ),
-        OutlinedButton(
+        OutlinedButton.icon(
           key: const ValueKey('sftp.unsaved.keep'),
-          onPressed: _busy ? null : _keep,
-          child: Text(l.unsavedEditsKeep),
+          onPressed: busy ? null : _keep,
+          icon: _keeping
+              ? ExcludeSemantics(child: OwSpinner(color: c.onDisabled))
+              : null,
+          // The text says it, and not the wheel.
+          label: Semantics(
+            liveRegion: _keeping,
+            child: Text(l.unsavedEditsKeep),
+          ),
         ),
-        FilledButton(
+        OwBusyButton(
           key: const ValueKey('sftp.unsaved.upload'),
-          onPressed: _busy ? null : _upload,
-          child: Text(l.unsavedEditsUpload),
+          busy: _uploading,
+          onPressed: busy ? null : _upload,
+          label: l.unsavedEditsUpload,
         ),
       ],
     );

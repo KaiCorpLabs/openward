@@ -6,6 +6,8 @@ import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/snippets/palette.dart';
 import 'package:vaelik/src/rust/api/snippets.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/tokens.dart' show OwTheme;
 
 import 'phone.dart';
 
@@ -23,7 +25,11 @@ void main() {
 
   Finder row(int i) => find.byKey(ValueKey('palette.snippet $i'));
 
-  Future<void> open(WidgetTester tester, {required Size size}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    required Size size,
+    OwTheme? theme,
+  }) async {
     final core = PhoneCore()
       ..snippetList = [for (var i = 1; i <= 20; i++) _snippet(i)];
     final ref = phoneContainer(core);
@@ -32,6 +38,7 @@ void main() {
       tester,
       ref,
       size: size,
+      theme: theme,
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
@@ -86,6 +93,24 @@ void main() {
     );
     await tester.pump();
     expectOn(1);
+    await endPhone(tester);
+  });
+
+  testWidgets('it has the corners and the edge of a panel', (tester) async {
+    final theme = OwThemes.bunker;
+    await open(tester, size: const Size(800, 600), theme: theme);
+    final panel = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('snippets.query')),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(
+      panel.shape,
+      RoundedRectangleBorder(side: BorderSide(color: theme.colors.outline)),
+    );
     await endPhone(tester);
   });
 

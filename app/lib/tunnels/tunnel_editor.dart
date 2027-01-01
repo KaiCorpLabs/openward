@@ -472,7 +472,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             side: BorderSide(color: c.border),
-            borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+            borderRadius: BorderRadius.circular(ow.shape.row),
           ),
           child: SwitchListTile(
             key: const ValueKey('tunnel.autostart'),
@@ -521,8 +521,8 @@ class TunnelDiagram extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               color: c.raised,
-              border: Border.all(color: c.control),
-              borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+              border: Border.all(color: c.outline),
+              borderRadius: BorderRadius.circular(ow.shape.row),
             ),
             child: Icon(icon, size: 18, color: c.textMuted),
           ),

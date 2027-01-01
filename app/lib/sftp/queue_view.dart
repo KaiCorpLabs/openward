@@ -12,6 +12,7 @@ import '../core/platform.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
 import '../terminal/visible_text.dart' show visibleName;
+import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'dialogs.dart';
@@ -224,12 +225,10 @@ class _SmallButton extends StatelessWidget {
     final c = context.ow.colors;
     return OutlinedButton(
       onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: Size(0, OwSize.control(28)),
-        padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
-        textStyle: smallButtonText(context),
-        foregroundColor: accent ? c.accentText : null,
-        backgroundColor: accent ? c.accentSoft : null,
+      style: compactButtonStyle(
+        context,
+        foreground: accent ? c.accentText : null,
+        background: accent ? c.accentSoft : null,
       ),
       child: Text(text),
     );
@@ -724,15 +723,13 @@ class TransferIndicator extends ConsumerWidget {
             child: OutlinedButton.icon(
               key: const ValueKey('queue.indicator'),
               onPressed: () => _showQueue(context, queue),
-              style: OutlinedButton.styleFrom(
-                minimumSize: Size(0, OwSize.control(28)),
-                padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
-                foregroundColor: failed ? c.danger : c.accentText,
-                backgroundColor: failed ? c.dangerSoft : c.accentSoft,
-                side: BorderSide(color: failed ? c.dangerLine : c.accent),
-                textStyle: smallButtonText(context),
+              style: compactButtonStyle(
+                context,
+                foreground: failed ? c.danger : c.accentText,
+                background: failed ? c.dangerSoft : c.accentSoft,
+                line: failed ? c.dangerLine : c.accent,
               ),
-              icon: const Icon(Icons.swap_vert, size: 15),
+              icon: const Icon(Icons.swap_vert, size: OwIcon.small),
               label: Text(text),
             ),
           ),

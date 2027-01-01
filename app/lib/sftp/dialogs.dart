@@ -12,6 +12,7 @@ import '../src/rust/api/sftp.dart';
 import '../terminal/visible_text.dart' show visibleName;
 import '../ui/announcer.dart';
 import '../ui/confirm.dart';
+import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'files.dart';
@@ -295,12 +296,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                     for (final choice in _forAll)
                       OutlinedButton(
                         onPressed: () => _all(choice),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: Size(0, OwSize.control(30)),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: OwSpace.s5,
-                          ),
-                        ),
+                        style: compactButtonStyle(context),
                         child: Text(_label(l, choice)),
                       ),
                   ],
@@ -584,10 +580,6 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       color: c.textSubtle,
     );
     final dialog = AlertDialog(
-      icon: Icon(
-        dir ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
-        color: c.textMuted,
-      ),
       scrollable: true,
       title: Text(l.permissionsOf(e.shownName)),
       content: SizedBox(
@@ -596,7 +588,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_loading) const Center(child: CircularProgressIndicator()),
+            if (_loading) const Center(child: OwSpinner(large: true)),
             if (_unavailable) Text(l.permUnavailable),
             if (!_loading && _effective?.mode != null) ...[
               if (widget.entry.kind == FileKind.link) ...[
@@ -739,12 +731,12 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       ),
       actions: [
         OutlinedButton(onPressed: _cancel, child: Text(l.cancel)),
-        FilledButton(
-          onPressed:
-              _busy || _loading || _effective?.mode == null || !_numericValid
+        OwBusyButton(
+          busy: _busy,
+          onPressed: _loading || _effective?.mode == null || !_numericValid
               ? null
               : _apply,
-          child: Text(l.apply),
+          label: l.apply,
         ),
       ],
     );
@@ -765,88 +757,28 @@ Future<String?> askName(
   required String title,
   required String action,
   String initial = '',
-}) {
-  return showDialog<String>(
-    context: context,
-    builder: (_) => _NameDialog(title: title, action: action, initial: initial),
-  );
-}
-
-class _NameDialog extends StatefulWidget {
-  const _NameDialog({
-    required this.title,
-    required this.action,
-    required this.initial,
-  });
-
-  final String title;
-  final String action;
-  final String initial;
-
-  @override
-  State<_NameDialog> createState() => _NameDialogState();
-}
-
-class _NameDialogState extends State<_NameDialog> {
-  late final _text = TextEditingController(text: widget.initial)
-    ..selection = TextSelection(
+}) async {
+  final l = context.l10n;
+  final dot = initial.lastIndexOf('.');
+  final name = await askText(
+    context,
+    title: title,
+    action: action,
+    initial: initial,
+    label: l.name,
+    fieldKey: const ValueKey('name.field'),
+    // Without the extension, as in the Finder.
+    selection: TextSelection(
       baseOffset: 0,
-      // Without the extension, as in the Finder.
-      extentOffset: widget.initial.lastIndexOf('.') > 0
-          ? widget.initial.lastIndexOf('.')
-          : widget.initial.length,
-    );
-
-  String? get _problem {
-    final name = _text.text.trim();
-    if (name.isEmpty || name == '.' || name == '..') return '';
-    if (name.contains('/')) return context.l10n.nameNoSlash;
-    return null;
-  }
-
-  void _done() {
-    if (_problem != null) return;
-    Navigator.pop(context, _text.text.trim());
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final problem = _problem;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: 400,
-        child: TextField(
-          key: const ValueKey('name.field'),
-          controller: _text,
-          autofocus: true,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _done(),
-          decoration: InputDecoration(
-            labelText: l.name,
-            errorText: problem == null || problem.isEmpty ? null : problem,
-          ),
-        ),
-      ),
-      actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.cancel),
-        ),
-        FilledButton(
-          onPressed: problem == null ? _done : null,
-          child: Text(widget.action),
-        ),
-      ],
-    );
-  }
+      extentOffset: dot > 0 ? dot : initial.length,
+    ),
+    validate: (text) {
+      final name = text.trim();
+      if (name.isEmpty || name == '.' || name == '..') return '';
+      return name.contains('/') ? l.nameNoSlash : null;
+    },
+  );
+  return name?.trim();
 }
 
 /// Asks before deleting; `host` is null on this computer.

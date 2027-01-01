@@ -7,8 +7,14 @@ import 'tokens.dart';
 /// A small button's text: 12 px in the interface's font. A button style's
 /// own text style replaces the theme's instead of merging with it, so it
 /// names the font too.
-TextStyle smallButtonText(BuildContext context) =>
-    TextStyle(fontFamily: context.ow.fonts.ui, fontSize: 12);
+TextStyle smallButtonText(BuildContext context) {
+  final fonts = context.ow.fonts;
+  return TextStyle(
+    fontFamily: fonts.ui,
+    fontFamilyFallback: fonts.uiFallback,
+    fontSize: OwText.small,
+  );
+}
 
 /// How a host or a tab is doing. Each one has its own shape as well as its
 /// color, so it does not depend on telling colors apart.
@@ -116,17 +122,20 @@ class Pill extends StatelessWidget {
       PillTone.neutral => (c.textMuted, c.sunken),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: const EdgeInsets.symmetric(
+        horizontal: OwSpace.s3,
+        vertical: OwSpace.hair,
+      ),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(
-          ow.shape.pills ? 999 : ow.shape.radiusSmall,
+          ow.shape.pills ? ow.shape.round : ow.shape.radiusSmall,
         ),
       ),
       child: Text(
         text,
         maxLines: 1,
-        style: TextStyle(fontSize: 12, color: fg, height: 1.3),
+        style: TextStyle(fontSize: OwText.small, color: fg, height: 1.3),
       ),
     );
   }
@@ -184,15 +193,15 @@ class SectionLabel extends StatelessWidget {
         ? TextStyle(
             fontFamily: fonts.display,
             fontStyle: FontStyle.italic,
-            fontSize: 16,
+            fontSize: OwText.label,
             color: ow.colors.text,
           )
         : Theme.of(context).textTheme.labelSmall?.copyWith(
             color: ow.colors.textSubtle,
             fontFamily: fonts.label ?? fonts.ui,
-            fontSize: 12,
+            fontSize: OwText.small,
             letterSpacing: keepCase ? 0 : (fonts.label != null ? 1 : 0.6),
-            fontWeight: keepCase ? FontWeight.w600 : null,
+            fontWeight: keepCase ? OwWeight.strong : null,
           );
     return Semantics(
       header: true,
@@ -211,8 +220,9 @@ class SectionLabel extends StatelessWidget {
               trailing!,
               style: style?.copyWith(
                 fontFamily: ow.fonts.mono,
+                fontFamilyFallback: ow.fonts.fallback,
                 fontStyle: FontStyle.normal,
-                fontSize: 12,
+                fontSize: OwText.small,
                 color: ow.colors.textSubtle,
                 fontWeight: FontWeight.w400,
                 letterSpacing: 0,
@@ -230,11 +240,15 @@ class KeyCap extends StatelessWidget {
 
   final String keys;
 
-  static const _padding = EdgeInsets.symmetric(horizontal: 5, vertical: 1);
+  static const _padding = EdgeInsets.symmetric(
+    horizontal: OwSpace.s2,
+    vertical: OwSpace.hair,
+  );
 
   static TextStyle _style(BuildContext context) => TextStyle(
     fontFamily: context.ow.fonts.mono,
-    fontSize: 12,
+    fontFamilyFallback: context.ow.fonts.fallback,
+    fontSize: OwText.small,
     color: context.ow.colors.textSubtle,
   );
 
@@ -281,13 +295,18 @@ double textWidth(BuildContext context, String text, TextStyle style) {
 
 /// The text of fields and menus: body size, never Material's title style.
 TextStyle fieldTextStyle(BuildContext context) =>
-    TextStyle(fontSize: 13, color: context.ow.colors.text);
+    TextStyle(fontSize: OwText.body, color: context.ow.colors.text);
 
 /// Monospace text for addresses and fingerprints.
-TextStyle monoStyle(BuildContext context, {double size = 12, Color? color}) {
+TextStyle monoStyle(
+  BuildContext context, {
+  double size = OwText.small,
+  Color? color,
+}) {
   final ow = context.ow;
   return TextStyle(
     fontFamily: ow.fonts.mono,
+    fontFamilyFallback: ow.fonts.fallback,
     fontSize: size,
     color: color ?? ow.colors.textMuted,
   );
@@ -301,7 +320,12 @@ class Callout extends StatelessWidget {
     super.key,
     required this.tone,
     required this.child,
-    this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 16),
+    this.padding = const EdgeInsets.fromLTRB(
+      OwSpace.s10,
+      OwSpace.s9,
+      OwSpace.s10,
+      OwSpace.s8,
+    ),
   });
 
   final Tone tone;
@@ -337,7 +361,7 @@ class FocusOutline extends StatefulWidget {
 
   final Widget child;
 
-  /// The corner radius; the theme's by default.
+  /// The corner radius; a row's by default.
   final double? radius;
 
   @override
@@ -361,7 +385,7 @@ class _FocusOutlineState extends State<FocusOutline> {
             ? BoxDecoration(
                 border: Border.all(color: ow.colors.accent, width: 2),
                 borderRadius: BorderRadius.circular(
-                  widget.radius ?? ow.shape.radius + 2,
+                  widget.radius ?? ow.shape.row,
                 ),
               )
             : const BoxDecoration(),
@@ -369,6 +393,70 @@ class _FocusOutlineState extends State<FocusOutline> {
       ),
     );
   }
+}
+
+/// Something is being done and there is no telling how long it takes: small
+/// beside a text, `large` where nothing else is shown yet.
+class OwSpinner extends StatelessWidget {
+  const OwSpinner({super.key, this.large = false, this.color});
+
+  final bool large;
+
+  /// The accent by default.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: large ? OwSpace.s10 : OwIcon.small,
+    child: CircularProgressIndicator(strokeWidth: 2, color: color),
+  );
+}
+
+/// The main button of something that takes its time. While `busy` it cannot
+/// be pressed, and a wheel and `busyLabel` (or the same `label`) say that it
+/// is being done, also to a screen reader.
+class OwBusyButton extends StatelessWidget {
+  const OwBusyButton({
+    super.key,
+    required this.busy,
+    required this.onPressed,
+    required this.label,
+    this.busyLabel,
+  });
+
+  final bool busy;
+  final VoidCallback? onPressed;
+  final String label;
+  final String? busyLabel;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: busy ? null : onPressed,
+    child: busy
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // The text says it. The vault's screens can be there without a
+              // theme of the app's.
+              ExcludeSemantics(
+                child: OwSpinner(
+                  color: Theme.of(context)
+                      .extension<OwTheme>()
+                      ?.colors
+                      .onDisabled,
+                ),
+              ),
+              const SizedBox(width: OwSpace.s4),
+              Flexible(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(busyLabel ?? label),
+                ),
+              ),
+            ],
+          )
+        : Text(label),
+  );
 }
 
 /// A height that holds a line of text: `base` at the usual size, more as

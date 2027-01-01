@@ -26,6 +26,7 @@ import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/focus_ring.dart';
 import '../ui/list_focus.dart' show revealRow;
+import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/search_picker.dart';
 import '../ui/tokens.dart';
@@ -437,11 +438,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             label: Text(text),
           );
           if (hint == null) return button;
-          return Tooltip(
-            message: hint,
-            waitDuration: OwMotion.hint,
-            child: button,
-          );
+          return Tooltip(message: hint, child: button);
         }
 
         final name = [
@@ -954,6 +951,9 @@ class FilterPill extends StatelessWidget {
               : (c.onPrimary, c.primary, c.primary)
         : (c.text, Colors.transparent, c.control);
     final style = TextStyle(fontSize: OwText.small, color: fg);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(ow.shape.round),
+    );
     return Semantics(
       button: true,
       selected: on,
@@ -961,12 +961,12 @@ class FilterPill extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: FocusOutline(
-        radius: 999,
+        radius: ow.shape.round,
         child: Material(
           color: bg,
-          shape: StadiumBorder(side: BorderSide(color: line)),
+          shape: shape.copyWith(side: BorderSide(color: line)),
           child: InkWell(
-            customBorder: const StadiumBorder(),
+            customBorder: shape,
             onTap: onTap,
             child: Container(
               constraints: BoxConstraints(minHeight: OwSize.control(0)),
@@ -996,7 +996,7 @@ class FilterPill extends StatelessWidget {
                   ],
                   if (system case final code?) ...[
                     SystemGlyph(code: code, color: fg, size: 14),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: OwSpace.s2),
                   ],
                   Flexible(
                     child: Text(
@@ -1345,7 +1345,7 @@ class _HostItemState extends State<_HostItem> {
     final l = context.l10n;
     final h = widget.host;
     final a = widget.actions;
-    final radius = widget.card ? ow.shape.radiusLarge : ow.shape.radius + 2;
+    final radius = widget.card ? ow.shape.radiusLarge : ow.shape.row;
     final item = InkWell(
       key: ValueKey('hosts.${widget.card ? 'card' : 'row'}.${h.label}'),
       borderRadius: BorderRadius.circular(radius),
@@ -1419,7 +1419,7 @@ class _HostItemState extends State<_HostItem> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(radius),
                     side: widget.card
-                        ? BorderSide(color: c.control)
+                        ? BorderSide(color: c.outline)
                         : BorderSide.none,
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -1507,11 +1507,7 @@ class _HostItemState extends State<_HostItem> {
           FilledButton(
             key: ValueKey('hosts.connect.${h.label}'),
             onPressed: () => a.connect(h),
-            style: FilledButton.styleFrom(
-              minimumSize: Size(0, OwSize.control(28)),
-              padding: const EdgeInsets.symmetric(horizontal: OwSpace.s6),
-              visualDensity: OwSize.density,
-            ),
+            style: compactButtonStyle(context, filled: true),
             child: Text(l.connect),
           ),
           if (!compact) ...[

@@ -10,14 +10,13 @@ import 'security/boundary.dart';
 import 'security/lock_routes.dart';
 import 'l10n/l10n.dart';
 import 'ui/themes.dart';
+import 'ui/tokens.dart';
 
 /// The light and dark themes as the settings make them. Made again only
 /// when what they come from changes: a new theme rebuilds everything under
 /// it, terminals included, and most settings (the sidebar, ⌘B) have nothing
 /// to do with it.
-final materialThemesProvider = Provider<({ThemeData light, ThemeData dark})>((
-  ref,
-) {
+final materialThemesProvider = Provider<MaterialThemes>((ref) {
   ref.watch(
     settingsProvider.select(
       (s) => (s.lightTheme, s.darkTheme, s.overrides, s.schemes),
@@ -27,8 +26,24 @@ final materialThemesProvider = Provider<({ThemeData light, ThemeData dark})>((
   return (
     light: materialTheme(resolveTheme(s, Brightness.light)),
     dark: materialTheme(resolveTheme(s, Brightness.dark)),
+    contrastLight: materialTheme(contrastTheme(s, Brightness.light)),
+    contrastDark: materialTheme(contrastTheme(s, Brightness.dark)),
   );
 });
+
+typedef MaterialThemes = ({
+  ThemeData light,
+  ThemeData dark,
+  ThemeData contrastLight,
+  ThemeData contrastDark,
+});
+
+/// The theme for when the system asks for more contrast, with the layers
+/// the user gave it.
+OwTheme contrastTheme(Settings s, Brightness brightness) => resolveTheme(
+  s.copyWith(lightTheme: 'contraste', darkTheme: 'contraste'),
+  brightness,
+);
 
 class VaelikApp extends ConsumerWidget {
   const VaelikApp({super.key});
@@ -43,6 +58,7 @@ class VaelikApp extends ConsumerWidget {
           language: s.language,
           textScale: s.textScale,
           motion: s.motion,
+          systemContrast: s.systemContrast,
         ),
       ),
     );
@@ -56,6 +72,11 @@ class VaelikApp extends ConsumerWidget {
       // The themes chosen for light and for dark, with their layers.
       theme: themes.light,
       darkTheme: themes.dark,
+      // Null leaves the chosen ones.
+      highContrastTheme: settings.systemContrast ? themes.contrastLight : null,
+      highContrastDarkTheme: settings.systemContrast
+          ? themes.contrastDark
+          : null,
       // Text size and fewer animations on top of what the system says.
       builder: (context, child) {
         final mq = MediaQuery.of(context);

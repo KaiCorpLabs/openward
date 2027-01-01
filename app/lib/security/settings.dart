@@ -512,21 +512,18 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
           onPressed: busy ? null : () => Navigator.of(context).pop(),
           child: Text(l.vaultCancel),
         ),
-        FilledButton(
+        OwBusyButton(
           key: const ValueKey('vault.setup.next'),
+          busy: busy,
           onPressed: ready ? advance : null,
-          child: Text(
-            doing ??
-                switch (step) {
-                  _Step.password =>
-                    widget.regenerate ? l.vaultRegenerateKit : l.vaultEnable,
-                  _Step.kit => l.vaultKitContinue,
-                  _Step.confirm =>
-                    widget.regenerate
-                        ? l.vaultConfirmReplacement
-                        : l.vaultConfirmKit,
-                },
-          ),
+          label: switch (step) {
+            _Step.password =>
+              widget.regenerate ? l.vaultRegenerateKit : l.vaultEnable,
+            _Step.kit => l.vaultKitContinue,
+            _Step.confirm =>
+              widget.regenerate ? l.vaultConfirmReplacement : l.vaultConfirmKit,
+          },
+          busyLabel: doing,
         ),
       ],
     );

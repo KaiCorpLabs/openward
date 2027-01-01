@@ -128,11 +128,16 @@ class _OpeningState extends State<_Opening> {
   @override
   Widget build(BuildContext context) {
     final settings = widget.settings;
-    final ow = resolveTheme(settings, switch (settings.theme) {
-      ThemeChoice.system => MediaQuery.platformBrightnessOf(context),
-      ThemeChoice.dark => Brightness.dark,
-      ThemeChoice.light => Brightness.light,
-    });
+    final contrast =
+        settings.systemContrast && MediaQuery.highContrastOf(context);
+    final ow = (contrast ? contrastTheme : resolveTheme)(
+      settings,
+      switch (settings.theme) {
+        ThemeChoice.system => MediaQuery.platformBrightnessOf(context),
+        ThemeChoice.dark => Brightness.dark,
+        ThemeChoice.light => Brightness.light,
+      },
+    );
     return ColoredBox(
       color: ow.colors.surface,
       child: !_slow

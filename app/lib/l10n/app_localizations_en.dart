@@ -2446,15 +2446,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importingNow => 'Importing…';
 
   @override
-  String get inDark => 'In dark';
-
-  @override
   String inGroup(String name) {
     return 'in the group $name';
   }
-
-  @override
-  String get inLight => 'In light';
 
   @override
   String inWhere(String where) {
@@ -3023,9 +3017,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get licenses => 'Licenses';
-
-  @override
-  String get lightAndDark => 'Light and dark';
 
   @override
   String get lineHeight => 'Terminal line height';
@@ -6525,6 +6516,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get systemByOsRelease => 'From /etc/os-release:';
 
   @override
+  String get systemContrast => 'High contrast when the system asks for it';
+
+  @override
+  String get systemContrastHelp =>
+      'Uses the Alto contraste theme while the system\'s increased contrast is on.';
+
+  @override
+  String get systemContrastHelpAndroid =>
+      'Uses the Alto contraste theme while the system\'s increased contrast is on. On Android, from version 14.';
+
+  @override
   String get systemDetectAgain => 'Tell it again when connecting';
 
   @override
@@ -6714,13 +6716,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeDark => 'Dark';
 
   @override
+  String get themeForDark => 'Dark theme';
+
+  @override
+  String get themeForLight => 'Light theme';
+
+  @override
   String get themeHelp => 'Light: Papel. Dark: Grafito.';
 
   @override
   String get themeLight => 'Light';
 
   @override
+  String get themeSlotHiddenDark =>
+      'You will see it when the system is in dark mode.';
+
+  @override
+  String get themeSlotHiddenLight =>
+      'You will see it when the system is in light mode.';
+
+  @override
   String get themeSystem => 'Follow the system';
+
+  @override
+  String get themeSystemContrast =>
+      'You are seeing Alto contraste because the system asks for it. You can turn that off below, under Accessibility.';
 
   @override
   String themeVariant(String name, String variant) {
@@ -7134,13 +7154,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get variantDark => 'dark';
 
   @override
-  String get variantDarkOnly => 'Dark';
-
-  @override
   String get variantLight => 'light';
-
-  @override
-  String get variantLightOnly => 'Light';
 
   @override
   String get verificationTitle => 'Verification';

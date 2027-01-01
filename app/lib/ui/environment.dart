@@ -131,7 +131,7 @@ class SystemGlyph extends StatelessWidget {
     super.key,
     required this.code,
     required this.color,
-    this.size = 16,
+    this.size = OwIcon.normal,
     this.unknown,
   });
 
@@ -159,8 +159,9 @@ class SystemGlyph extends StatelessWidget {
         maxLines: 1,
         style: TextStyle(
           fontFamily: context.ow.fonts.mono,
-          fontSize: size >= 20 ? 14 : 12,
-          fontWeight: FontWeight.w600,
+          fontFamilyFallback: context.ow.fonts.fallback,
+          fontSize: size >= 20 ? OwText.lead : OwText.small,
+          fontWeight: OwWeight.strong,
           letterSpacing: -0.5,
           color: color,
         ),
@@ -222,7 +223,10 @@ class EnvChip extends StatelessWidget {
     final env = shownEnv(context.l10n, this.env);
     final colors = envColors(ow.colors, env.color);
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 6, vertical: big ? 2 : 0),
+      padding: EdgeInsets.symmetric(
+        horizontal: OwSpace.s3,
+        vertical: big ? OwSpace.s1 : 0,
+      ),
       decoration: BoxDecoration(
         color: colors.soft,
         border: Border.all(color: colors.line),
@@ -233,9 +237,9 @@ class EnvChip extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: OwText.small,
           height: 1.3,
-          fontWeight: FontWeight.w600,
+          fontWeight: OwWeight.strong,
           color: colors.fg,
         ),
       ),
@@ -277,7 +281,7 @@ class SystemBadge extends StatelessWidget {
     final c = ow.colors;
     final e = env;
     final (fg, soft, line) = e == null
-        ? (c.textMuted, c.sunken, c.control)
+        ? (c.textMuted, c.sunken, c.outline)
         : switch (envColors(c, e.color)) {
             final x => (x.fg, x.soft, x.line),
           };
@@ -290,7 +294,7 @@ class SystemBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: soft,
           border: Border.all(color: line),
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(ow.shape.radiusSmall),
         ),
         child: SystemGlyph(
           code: code,
@@ -326,7 +330,7 @@ class EnvTag extends StatelessWidget {
     final short = env.short.characters;
     return ExcludeSemantics(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.symmetric(horizontal: OwSpace.s1),
         decoration: BoxDecoration(
           color: colors.soft,
           border: Border.all(color: colors.line),
@@ -336,9 +340,9 @@ class EnvTag extends StatelessWidget {
           short.length > 3 ? short.take(3).toString() : env.short,
           maxLines: 1,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: OwText.small,
             height: 1.15,
-            fontWeight: FontWeight.w700,
+            fontWeight: OwWeight.strong,
             color: colors.fg,
           ),
         ),

@@ -16,6 +16,7 @@ import '../src/rust/api/session.dart';
 import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../terminal/controller.dart';
 import '../ui/confirm.dart';
+import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../ui/wolf.dart';
@@ -47,7 +48,7 @@ class OverlayPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: ow.colors.raised,
         borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-        border: Border.all(color: ow.colors.control),
+        border: Border.all(color: ow.colors.outline),
         boxShadow: OwElevation.overlay,
       ),
       child: child,
@@ -148,10 +149,7 @@ class _RouteSteps extends StatelessWidget {
             row(Icon(Icons.check, size: 16, color: c.accent), steps[i])
           else if (i == current && stage != null)
             row(
-              SizedBox.square(
-                dimension: 13,
-                child: CircularProgressIndicator(strokeWidth: 2, color: c.text),
-              ),
+              OwSpinner(color: c.text),
               steps[i],
               now: true,
               detail: switch (stage.stage) {
@@ -353,10 +351,7 @@ class _ReconnectBannerState extends State<ReconnectBanner>
       if (at != null)
         OutlinedButton(
           onPressed: s.retryNow,
-          style: OutlinedButton.styleFrom(
-            minimumSize: Size(0, OwSize.control(28)),
-            side: BorderSide(color: c.warnLine),
-          ),
+          style: compactButtonStyle(context, line: c.warnLine),
           child: Text(l.retryNow),
         ),
       TextButton(
@@ -684,8 +679,11 @@ class _HostKeyChangedDialogState extends State<_HostKeyChangedDialog> {
     final where = hostAndPort(f.host, f.port);
     final inOpenSsh = f.previous.any((p) => p.source == KeySourceKind.openSsh);
     return AlertDialog(
-      icon: Icon(Icons.gpp_maybe_outlined, color: c.danger, size: 30),
-      title: Text(l.keyChangedTitle(f.label)),
+      title: OwDialogTitle(
+        l.keyChangedTitle(f.label),
+        icon: Icons.gpp_maybe_outlined,
+        color: c.danger,
+      ),
       content: SizedBox(
         width: 520,
         child: Column(

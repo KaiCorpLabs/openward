@@ -119,6 +119,19 @@ final class TermPalette {
 
   /// Painted over selected cells, so it must let the text through.
   final Color selection;
+
+  /// Painted over what a search finds, and over the one it is at. Amber,
+  /// and light enough to read the text under it.
+  Color get match => const Color(0x40FFC94D);
+  Color get matchChosen => const Color(0x54FF9F1A);
+
+  /// The line under what a search finds, and around the one it is at: on a
+  /// light background the fills alone hardly show.
+  late final Color matchRing = ensureContrast(
+    const Color(0xFFFF9F1A),
+    background,
+    3.05,
+  );
   final List<Color> _indexed;
 
   /// Grafito's: dark, on the same background as its windows.

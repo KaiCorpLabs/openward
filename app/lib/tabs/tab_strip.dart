@@ -865,24 +865,21 @@ class _Tab extends ConsumerWidget {
           final shown = panes.active.controller ?? all.firstOrNull;
           final c = context.ow.colors;
           final style = context.ow.shape.tabs;
-          final onAccent =
-              active && (style == TabStyle.block || style == TabStyle.pill)
-              ? c.onPrimary
-              : null;
+          final ink = active ? _activeInk(c, style) : null;
           return _frame(
             context,
             hint: shown == null ? null : _hint(context, shown),
             leading: panes.broadcast
-                ? Icon(Icons.podcasts, size: 14, color: onAccent ?? c.warn)
+                ? Icon(Icons.podcasts, size: OwIcon.small, color: ink ?? c.warn)
                 : shown == null
-                ? const SizedBox(width: 7)
+                ? const SizedBox(width: OwSpace.s4)
                 // Split: the panes' glyph, in the colour of how it is doing.
                 : panes.isSplit
                 ? Icon(
                     Icons.vertical_split_outlined,
-                    size: 14,
+                    size: OwIcon.small,
                     color:
-                        onAccent ??
+                        ink ??
                         switch (tabStatus(shown)) {
                           Status.connected => c.accent,
                           Status.connecting || Status.warning => c.warn,
@@ -894,7 +891,7 @@ class _Tab extends ConsumerWidget {
                     tabStatus(shown),
                     size: 7,
                     // On an accent block or inverted pill, accent would not show.
-                    onAccent: onAccent,
+                    onAccent: ink,
                   ),
             title: tabTitle(context, tab),
             env: env(shown?.hostId),
@@ -912,17 +909,14 @@ class _Tab extends ConsumerWidget {
             context,
             leading: Icon(
               Icons.folder_outlined,
-              size: 14,
+              size: OwIcon.small,
               color:
-                  active &&
-                      (context.ow.shape.tabs == TabStyle.block ||
-                          context.ow.shape.tabs == TabStyle.pill)
-                  ? c.onPrimary
-                  : switch (controller.phase) {
-                      Phase.connected => c.accent,
-                      Phase.closed => c.danger,
-                      _ => c.textMuted,
-                    },
+                  (active ? _activeInk(c, context.ow.shape.tabs) : null) ??
+                  switch (controller.phase) {
+                    Phase.connected => c.accent,
+                    Phase.closed => c.danger,
+                    _ => c.textMuted,
+                  },
             ),
             title: context.l10n.sftpTabTitle(controller.label),
             env: env(controller.hostId),
@@ -979,14 +973,8 @@ class _Tab extends ConsumerWidget {
     final c = ow.colors;
     final l = context.l10n;
     final style = ow.shape.tabs;
-    // The active tab inverted: ink pills, accent blocks.
-    final inverted =
-        active && (style == TabStyle.pill || style == TabStyle.block);
-    final fg = inverted
-        ? c.onPrimary
-        : active || style == TabStyle.pill
-        ? c.text
-        : c.textMuted;
+    final ink = active ? _activeInk(c, style) : null;
+    final fg = ink ?? (active || style == TabStyle.pill ? c.text : c.textMuted);
     final decoration = switch (style) {
       TabStyle.pill => BoxDecoration(
         color: active ? c.primary : c.raised,
@@ -1003,9 +991,7 @@ class _Tab extends ConsumerWidget {
       ),
       TabStyle.folder => BoxDecoration(
         color: active ? c.surface : Colors.transparent,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ow.shape.radius + 1),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ow.shape.tab)),
         border: active
             ? Border(
                 top: BorderSide(color: c.border),
@@ -1066,8 +1052,8 @@ class _Tab extends ConsumerWidget {
                                   message: l.bellRang,
                                   child: Icon(
                                     Icons.notifications_active_outlined,
-                                    size: 14,
-                                    color: inverted ? fg : c.warn,
+                                    size: OwIcon.small,
+                                    color: ink ?? c.warn,
                                   ),
                                 ),
                               ),
@@ -1080,8 +1066,8 @@ class _Tab extends ConsumerWidget {
                                   message: l.waitingForYou,
                                   child: Icon(
                                     Icons.help_outline,
-                                    size: 14,
-                                    color: inverted ? fg : c.warn,
+                                    size: OwIcon.small,
+                                    color: ink ?? c.warn,
                                   ),
                                 ),
                               ),
@@ -1157,7 +1143,7 @@ class _Tab extends ConsumerWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.vertical(
                 top: Radius.circular(
-                  style == TabStyle.folder ? ow.shape.radius + 1 : 0,
+                  style == TabStyle.folder ? ow.shape.tab : 0,
                 ),
               ),
               child: ColoredBox(color: envColors(c, env.color).fg),
@@ -1167,9 +1153,17 @@ class _Tab extends ConsumerWidget {
       );
     }
     if (hint == null) return tab;
-    return Tooltip(message: hint, waitDuration: OwMotion.hint, child: tab);
+    return Tooltip(message: hint, child: tab);
   }
 }
+
+/// What is drawn on the active tab where it is filled: ink pills, accent
+/// blocks. Null where it is not.
+Color? _activeInk(OwColors c, TabStyle style) => switch (style) {
+  TabStyle.pill => c.onPrimary,
+  TabStyle.block => c.onAccent,
+  TabStyle.folder || TabStyle.segment => null,
+};
 
 /// Tells its builder whether the pointer is over it.
 class _Hover extends StatefulWidget {

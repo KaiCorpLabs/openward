@@ -600,7 +600,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
       (none, l.identityNone, l.identityNoneNote, false),
       (create, l.newIdentityEllipsis, null, false),
     ];
-    return DropdownButtonFormField<String>(
+    final menu = DropdownButtonFormField<String>(
       key: ValueKey('settings.identity.$value'),
       style: fieldTextStyle(context),
       focusNode: f.focus['identity'],
@@ -631,6 +631,12 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
           });
         }
       },
+    );
+    // The chosen row is filled with the focus color, and on the theme's own
+    // what goes under a name does not read.
+    return Theme(
+      data: Theme.of(context).copyWith(focusColor: c.selected),
+      child: menu,
     );
   }
 

@@ -5,6 +5,7 @@ import '../core/errors.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/identities.dart';
+import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'identities.dart';
@@ -92,8 +93,8 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
     return Dialog(
       backgroundColor: c.raised,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: c.control),
-        borderRadius: BorderRadius.circular(ow.shape.radiusLarge + 4),
+        side: BorderSide(color: c.outline),
+        borderRadius: BorderRadius.circular(ow.shape.panel),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
@@ -128,22 +129,11 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: OwSize.control(34),
-                    child: TextField(
-                      controller: _filter,
-                      onChanged: (_) => setState(() {}),
-                      style: const TextStyle(fontSize: OwText.body),
-                      decoration: InputDecoration(
-                        isDense: OwSize.dense,
-                        hintText: l.filterHostsAndGroups,
-                        prefixIcon: Icon(
-                          Icons.search,
-                          size: 16,
-                          color: c.textSubtle,
-                        ),
-                      ),
-                    ),
+                  OwFilterField(
+                    width: double.infinity,
+                    controller: _filter,
+                    hint: l.filterHostsAndGroups,
+                    onChanged: (_) => setState(() {}),
                   ),
                 ],
               ),

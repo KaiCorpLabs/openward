@@ -653,7 +653,7 @@ class _PeekState extends ConsumerState<_Peek> {
           color: c.window,
           elevation: 12,
           shadowColor: Colors.black54,
-          shape: Border(right: BorderSide(color: c.control)),
+          shape: Border(right: BorderSide(color: c.outline)),
           child: widget.child,
         ),
       ),

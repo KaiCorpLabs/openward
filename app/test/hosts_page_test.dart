@@ -17,6 +17,7 @@ import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/ui/focus_ring.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'lock_fakes.dart';
 import 'measure.dart';
@@ -196,6 +197,40 @@ void main() {
       expect(rows(tester), ['web', 'db', 'lab']);
       await endPhone(tester);
     });
+
+    for (final (theme, corner) in [
+      (OwThemes.grafito, 999.0),
+      (OwThemes.bunker, 0.0),
+    ]) {
+      testWidgets('have the corners of the theme, in ${theme.id}', (
+        tester,
+      ) async {
+        await startPhone(
+          tester,
+          ref,
+          size: const Size(1170, 780),
+          home: const Scaffold(body: HostsPage()),
+          theme: theme,
+        );
+        final pill = tester.widget<Material>(
+          find
+              .descendant(
+                of: key('hosts.filter.all'),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(
+          pill.shape,
+          isA<RoundedRectangleBorder>().having(
+            (s) => s.borderRadius,
+            'corners',
+            BorderRadius.circular(corner),
+          ),
+        );
+        await endPhone(tester);
+      });
+    }
 
     testWidgets('open a folded group, which folds again without them', (
       tester,
@@ -514,6 +549,12 @@ void main() {
       KeyboardMode.active.value = true;
       await tester.pump();
       expect(key('hosts.connect.web'), findsOneWidget);
+      // As high as the ones beside it.
+      final button = find.descendant(
+        of: key('hosts.connect.web'),
+        matching: find.byType(Material),
+      );
+      expect(tester.getSize(button.first).height, 28);
       await endPhone(tester);
     });
 

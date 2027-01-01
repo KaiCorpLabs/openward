@@ -68,7 +68,7 @@ class LatencyChip extends StatelessWidget {
       richMessage: WidgetSpan(child: LatencyCard(controller: c)),
       decoration: BoxDecoration(
         color: ow.colors.raised,
-        border: Border.all(color: ow.colors.control),
+        border: Border.all(color: ow.colors.outline),
         borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
         boxShadow: OwElevation.overlay,
       ),

@@ -17,6 +17,15 @@ if ! timeout 5 getent ahostsv4 archive.ubuntu.com >/dev/null \
   done
 fi
 
+# Nothing installed here is in Microsoft's archive, which the runners have
+# too, and it turns them away at times («429 Too Many Requests»).
+for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+  [[ -f "$source" ]] || continue
+  if grep -q 'packages\.microsoft\.com' "$source"; then
+    sudo mv "$source" "$source.off"
+  fi
+done
+
 # A stale/empty index must not count as a successful update.
 sudo apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update -qq
 sudo apt-get install -y "$@"

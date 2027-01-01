@@ -20,6 +20,7 @@ import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/vaelik_mark.dart';
+import 'package:vaelik/ui/widgets.dart';
 import 'package:vaelik/ui/wolf.dart';
 import 'package:vaelik/window/chrome.dart';
 
@@ -414,6 +415,7 @@ void main() {
         ProviderScope(
           overrides: [vaelikProvider.overrideWithValue(core)],
           child: MaterialApp(
+            theme: materialTheme(OwThemes.grafito),
             localizationsDelegates: const [
               AppLocalizations.delegate,
               GlobalMaterialLocalizations.delegate,
@@ -528,8 +530,14 @@ void main() {
     final field = find.byKey(const ValueKey('vault.password'));
     expect(tester.widget<TextField>(field).readOnly, isTrue);
     expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    final wheel = find.descendant(
+      of: find.byKey(const ValueKey('vault.unlock')),
+      matching: find.byType(OwSpinner),
+    );
+    expect(wheel, findsOneWidget);
     core.native!.complete();
     await tester.pumpAndSettle();
+    expect(wheel, findsNothing);
     expect(tester.widget<TextField>(field).readOnly, isFalse);
     await tester.pumpWidget(const SizedBox());
     await core.securityEvents.close();
@@ -821,7 +829,9 @@ void main() {
       core.onboardingRequired = false;
       if (finishes) {
         core.phase(VaultPhase.changing);
-        await tester.pumpAndSettle();
+        // It does not settle: the wheel of what covers the app turns.
+        await tester.pump();
+        await tester.pump();
       }
       core.phase(VaultPhase.unlocked);
       await tester.pumpAndSettle();

@@ -11,6 +11,7 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'failure.dart';
 import 'new_password.dart';
 import 'unlock.dart';
@@ -217,9 +218,11 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
           onPressed: busy ? null : () => Navigator.of(context).pop(),
           child: Text(l.vaultCancel),
         ),
-        FilledButton(
+        OwBusyButton(
+          busy: busy,
           onPressed: ready ? change : null,
-          child: Text(busy ? l.vaultChangingPassword : l.vaultChangePassword),
+          label: l.vaultChangePassword,
+          busyLabel: l.vaultChangingPassword,
         ),
       ],
     );

@@ -675,7 +675,7 @@ class _TunnelPopover extends ConsumerWidget {
       color: c.raised,
       elevation: 12,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: c.control),
+        side: BorderSide(color: c.outline),
         borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
       ),
       child: SizedBox(

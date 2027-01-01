@@ -129,7 +129,7 @@ class DragGhost extends StatelessWidget {
             vertical: OwSpace.s3,
           ),
           decoration: BoxDecoration(
-            border: Border.all(color: c.control),
+            border: Border.all(color: c.outline),
             borderRadius: BorderRadius.circular(ow.shape.radius),
           ),
           child: Column(

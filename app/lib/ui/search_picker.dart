@@ -368,7 +368,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
                   key: const ValueKey('picker.cancel'),
                   tooltip: l.cancel,
                   onPressed: _cancel,
-                  icon: const Icon(Icons.close, size: 18),
+                  icon: const Icon(Icons.close, size: OwIcon.large),
                 ),
                 if (_several)
                   IconButton(
@@ -377,7 +377,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
                     onPressed: _done,
                     icon: Icon(
                       Icons.check,
-                      size: 18,
+                      size: OwIcon.large,
                       color: context.ow.colors.accentText,
                     ),
                   ),
@@ -443,7 +443,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
         hintText: widget.hint,
         prefixIcon: Icon(
           Icons.search,
-          size: 16,
+          size: OwIcon.normal,
           color: context.ow.colors.textSubtle,
         ),
       ),
@@ -501,7 +501,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
                   if (_several) ...[
                     Icon(
                       on ? Icons.check_box : Icons.check_box_outline_blank,
-                      size: 18,
+                      size: OwIcon.large,
                       color: on ? c.accentText : c.textMuted,
                     ),
                     const SizedBox(width: OwSpace.s4),
@@ -542,7 +542,7 @@ class _SearchPickerState<T> extends State<_SearchPicker<T>> {
                   ],
                   if (!_several && on) ...[
                     const SizedBox(width: OwSpace.s4),
-                    Icon(Icons.check, size: 16, color: c.accentText),
+                    Icon(Icons.check, size: OwIcon.normal, color: c.accentText),
                   ],
                 ],
               ),

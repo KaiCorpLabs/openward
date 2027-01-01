@@ -524,6 +524,30 @@ void main() {
     expect(find.text('Permisos de $shown'), findsOneWidget);
   }, variant: _here);
 
+  testWidgets('the button under a side is as tall as it says for a mouse', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    final copy = find.byKey(const ValueKey('remote.copy'));
+    expect(tester.getSize(copy).height, greaterThanOrEqualTo(28));
+  }, variant: _here);
+
+  testWidgets('a new name starts with the old one selected, without its '
+      'extension', (tester) async {
+    await open(tester);
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('two.txt');
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.f2);
+    final field = fieldOf(tester, find.byKey(const ValueKey('name.field')));
+    expect(
+      field.controller.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 3),
+    );
+  }, variant: _here);
+
   group('from the list', () {
     /// Copies what is selected, on this side.
     List<String> uploads(List<String> names) => [

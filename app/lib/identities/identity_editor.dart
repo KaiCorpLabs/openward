@@ -14,6 +14,7 @@ import '../keys/key_picker.dart';
 import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
 import '../ui/confirm.dart';
+import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'identities.dart';
@@ -263,7 +264,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
                   padding: const EdgeInsets.all(OwSpace.s6),
                   decoration: BoxDecoration(
                     color: c.sunken,
-                    border: Border.all(color: c.control),
+                    border: Border.all(color: c.outline),
                     borderRadius: BorderRadius.circular(ow.shape.radius),
                   ),
                   child: Text(
@@ -278,7 +279,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: c.sunken,
-                    border: Border.all(color: c.control),
+                    border: Border.all(color: c.outline),
                     borderRadius: BorderRadius.circular(ow.shape.radius),
                   ),
                   child: ReorderableListView.builder(
@@ -632,10 +633,7 @@ class _KeyItem extends StatelessWidget {
               padding: const EdgeInsets.only(left: OwSpace.s12),
               child: TextButton(
                 onPressed: onAddCert,
-                style: TextButton.styleFrom(
-                  textStyle: smallButtonText(context),
-                  visualDensity: OwSize.density,
-                ),
+                style: compactButtonStyle(context, quiet: true),
                 child: Text(l.addCertificate),
               ),
             ),

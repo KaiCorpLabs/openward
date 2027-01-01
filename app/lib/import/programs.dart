@@ -12,6 +12,8 @@ import '../security/state.dart';
 import '../snippets/snippets.dart';
 import '../src/rust/api/programs.dart';
 import '../tunnels/tunnels.dart';
+import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'program_preview.dart';
 import 'program_report.dart';
 import 'termius_consent.dart';
@@ -186,11 +188,8 @@ Future<T> withProgress<T>(
       child: AlertDialog(
         content: Row(
           children: [
-            const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 16),
+            const OwSpinner(large: true),
+            const SizedBox(width: OwSpace.s8),
             Flexible(child: Text(text)),
           ],
         ),

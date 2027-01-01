@@ -11,6 +11,7 @@ import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/hosts/hosts_page.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'lock_fakes.dart';
 import 'measure.dart';
@@ -154,6 +155,19 @@ void main() {
     );
     inLines(tester, ids, columns: 5, width: 1304 / 5);
     expect(tester.getSize(card('host0')).height, greaterThan(usual));
+    await end(tester);
+  });
+
+  testWidgets('a card has the soft edge of what is set apart', (tester) async {
+    core.hostList = [hostView('web')];
+    await show(tester, const Size(1000, 800));
+    final around = tester.widget<Material>(
+      find.ancestor(of: card('web'), matching: find.byType(Material)).first,
+    );
+    expect(
+      (around.shape! as RoundedRectangleBorder).side.color,
+      OwThemes.grafito.colors.outline,
+    );
     await end(tester);
   });
 

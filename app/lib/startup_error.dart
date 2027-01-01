@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app.dart' show contrastTheme;
 import 'core/errors.dart';
 import 'core/platform.dart';
 import 'core/settings.dart';
@@ -38,6 +39,12 @@ class StartupErrorApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: materialTheme(resolveTheme(const Settings(), Brightness.light)),
       darkTheme: materialTheme(resolveTheme(const Settings(), Brightness.dark)),
+      highContrastTheme: materialTheme(
+        contrastTheme(const Settings(), Brightness.light),
+      ),
+      highContrastDarkTheme: materialTheme(
+        contrastTheme(const Settings(), Brightness.dark),
+      ),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,

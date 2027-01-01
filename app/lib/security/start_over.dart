@@ -13,6 +13,7 @@ import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/backups.dart';
 import '../ui/confirm.dart';
+import '../ui/widgets.dart';
 import 'unlock.dart';
 import 'backups.dart';
 
@@ -143,10 +144,11 @@ class _StartOverDialogState extends ConsumerState<StartOverDialog> {
             onPressed: busy ? null : () => Navigator.pop(context),
             child: Text(l.cancel),
           ),
-          FilledButton(
+          OwBusyButton(
             key: const ValueKey('startOver.go'),
-            onPressed: busy || !ready ? null : () => run(change.prepare),
-            child: Text(l.startOverGo),
+            busy: busy,
+            onPressed: ready ? () => run(change.prepare) : null,
+            label: l.startOverGo,
           ),
         ],
       ],

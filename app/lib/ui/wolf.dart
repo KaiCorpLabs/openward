@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import 'svg_path.dart';
+import 'tokens.dart';
 
 enum WolfPose { calm, connecting, locked }
 
@@ -44,7 +45,7 @@ class _ConnectingState extends State<_Connecting>
     with SingleTickerProviderStateMixin {
   late final AnimationController _t = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3200),
+    duration: OwMotion.breath,
   );
 
   static const _ease = Cubic(0.4, 0, 0.2, 1);

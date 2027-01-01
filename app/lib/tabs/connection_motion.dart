@@ -577,11 +577,8 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
       final stage = s.stage;
       next = Row(
         children: [
-          SizedBox.square(
-            dimension: 16,
-            child: CircularProgressIndicator(strokeWidth: 2, color: c.text),
-          ),
-          const SizedBox(width: 12),
+          OwSpinner(color: c.text),
+          const SizedBox(width: OwSpace.s6),
           Expanded(
             child: Text(
               stage == null

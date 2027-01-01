@@ -435,12 +435,12 @@ class _RailButton extends StatelessWidget {
           onTap: onPressed,
           excludeSemantics: true,
           child: FocusOutline(
-            radius: ow.shape.radius + 2,
+            radius: ow.shape.row,
             child: Material(
               color: selected ? ow.colors.selected : Colors.transparent,
-              borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+              borderRadius: BorderRadius.circular(ow.shape.row),
               child: InkWell(
-                borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+                borderRadius: BorderRadius.circular(ow.shape.row),
                 onTap: onPressed,
                 child: SizedBox(
                   width: 40,

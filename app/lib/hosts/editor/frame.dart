@@ -13,6 +13,7 @@ import '../../ui/confirm.dart';
 import '../../ui/environment.dart';
 import '../../ui/keep_focus.dart';
 import '../../ui/list_focus.dart';
+import '../../ui/page.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
 
@@ -65,8 +66,9 @@ class EditorFrame extends StatefulWidget {
   final String? saveLabel;
   final bool saveEnabled;
 
-  /// What saving started is still going: the button says so with
-  /// [saveLabel], and cannot start it again. Leaving is always possible.
+  /// What saving started is still going: its button, when it is the main
+  /// one, says so with [saveLabel], and none can start it again. Leaving is
+  /// always possible.
   final bool working;
 
   /// What the form says now. Closing without saving after it changed asks
@@ -134,41 +136,39 @@ class _EditorFrameState extends State<EditorFrame> {
       :working,
     ) = widget;
     final ready = saveEnabled && !working;
-    final saveText = Text(widget.saveLabel ?? l.save);
-    final saveChild = working
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(width: 8),
-              Flexible(child: Semantics(liveRegion: true, child: saveText)),
-            ],
-          )
-        : saveText;
-    Widget button(VoidCallback onPressed, Widget child, {required bool main}) =>
-        main
-        ? FilledButton(onPressed: ready ? onPressed : null, child: child)
-        : OutlinedButton(onPressed: ready ? onPressed : null, child: child);
+    final saveLabel = widget.saveLabel ?? l.save;
+    final connectLabel = widget.saveAndConnectLabel ?? l.saveAndConnect;
     final connectIsMain = widget.connectIsMain && onSaveAndConnect != null;
-    final saves = [
-      if (onSaveAndConnect != null)
-        button(
-          onSaveAndConnect,
-          Text(widget.saveAndConnectLabel ?? l.saveAndConnect),
-          main: connectIsMain,
-        ),
-      button(onSave, saveChild, main: !connectIsMain),
-    ];
+    final saves = connectIsMain
+        ? [
+            OutlinedButton(
+              onPressed: ready ? onSave : null,
+              child: Text(saveLabel),
+            ),
+            FilledButton(
+              onPressed: ready ? onSaveAndConnect : null,
+              child: Text(connectLabel),
+            ),
+          ]
+        : [
+            if (onSaveAndConnect != null)
+              OutlinedButton(
+                onPressed: ready ? onSaveAndConnect : null,
+                child: Text(connectLabel),
+              ),
+            OwBusyButton(
+              busy: working,
+              onPressed: ready ? onSave : null,
+              label: saveLabel,
+            ),
+          ];
     final right = Wrap(
       alignment: WrapAlignment.end,
       spacing: OwSpace.s4,
       runSpacing: OwSpace.s4,
       children: [
         OutlinedButton(onPressed: _leave, child: Text(l.cancel)),
-        ...connectIsMain ? saves.reversed : saves,
+        ...saves,
       ],
     );
     if (onDelete == null) {
@@ -525,10 +525,12 @@ class SystemBlock extends StatelessWidget {
                     if (chosen != null)
                       TextButton(
                         key: const ValueKey('system.detect'),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: Size(0, OwSize.control(28)),
-                        ),
+                        style: compactButtonStyle(context, quiet: true)
+                            .copyWith(
+                              padding: const WidgetStatePropertyAll(
+                                EdgeInsets.zero,
+                              ),
+                            ),
                         onPressed: () => onChanged(null),
                         child: Text(l.systemDetectAgain),
                       ),

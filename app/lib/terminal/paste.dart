@@ -116,9 +116,12 @@ Future<bool?> confirmBroadcastPaste(
   return showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      icon: Icon(Icons.podcasts, color: c.warn),
       scrollable: true,
-      title: Text(l.broadcastPasteTitle(names.length)),
+      title: OwDialogTitle(
+        l.broadcastPasteTitle(names.length),
+        icon: Icons.podcasts,
+        color: c.warn,
+      ),
       content: SizedBox(
         width: 520,
         child: Column(

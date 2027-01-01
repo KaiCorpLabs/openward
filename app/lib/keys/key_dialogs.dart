@@ -468,22 +468,12 @@ class _NewKeyState extends ConsumerState<_NewKey> {
           onPressed: _busy ? null : () => Navigator.pop(context),
           child: Text(l.cancel),
         ),
-        FilledButton(
+        OwBusyButton(
           key: const ValueKey('newKey.make'),
-          onPressed: _busy || _name.text.trim().isEmpty ? null : _make,
-          child: _busy
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox.square(
-                      dimension: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(l.makingKey),
-                  ],
-                )
-              : Text(l.makeKey),
+          busy: _busy,
+          onPressed: _name.text.trim().isEmpty ? null : _make,
+          label: l.makeKey,
+          busyLabel: l.makingKey,
         ),
       ],
     );
@@ -755,10 +745,11 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
           onPressed: _busy ? null : () => Navigator.pop(context),
           child: Text(l.cancel),
         ),
-        FilledButton(
+        OwBusyButton(
           key: const ValueKey('importKey.save'),
-          onPressed: _busy || !ready ? null : _import,
-          child: Text(l.importAction),
+          busy: _busy,
+          onPressed: ready ? _import : null,
+          label: l.importAction,
         ),
       ],
     );
@@ -1046,11 +1037,8 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
             children: [
               Row(
                 children: [
-                  const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 12),
+                  const OwSpinner(),
+                  const SizedBox(width: OwSpace.s6),
                   Expanded(child: Text(l.installingKey(install.label))),
                 ],
               ),

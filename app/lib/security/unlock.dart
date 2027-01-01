@@ -7,10 +7,11 @@ import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
+import '../ui/announcer.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
-import '../ui/announcer.dart';
+import '../ui/widgets.dart';
 import '../ui/wolf.dart';
 import '../window/chrome.dart';
 import '../src/rust/api/app.dart';
@@ -279,15 +280,13 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                                 style: TextStyle(color: c.textMuted),
                               ),
                               const SizedBox(height: 16),
-                              FilledButton(
-                                onPressed: busy ? null : unlock,
-                                child: Text(
-                                  busy
-                                      ? l.vaultBusy
-                                      : Device.mobile
-                                      ? l.vaultDeviceUnlockMobile
-                                      : l.vaultDeviceUnlock,
-                                ),
+                              OwBusyButton(
+                                busy: busy,
+                                onPressed: unlock,
+                                label: Device.mobile
+                                    ? l.vaultDeviceUnlockMobile
+                                    : l.vaultDeviceUnlock,
+                                busyLabel: l.vaultBusy,
                               ),
                             ] else ...[
                               TextField(
@@ -337,10 +336,12 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                                   child: DetailsButton(cause),
                                 ),
                               const SizedBox(height: 16),
-                              FilledButton(
+                              OwBusyButton(
                                 key: const ValueKey('vault.unlock'),
-                                onPressed: busy ? null : unlock,
-                                child: Text(busy ? l.vaultBusy : l.vaultUnlock),
+                                busy: busy,
+                                onPressed: unlock,
+                                label: l.vaultUnlock,
+                                busyLabel: l.vaultBusy,
                               ),
                               if (view.nativeEnabled) ...[
                                 const SizedBox(height: 8),

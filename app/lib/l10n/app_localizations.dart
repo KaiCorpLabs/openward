@@ -3703,23 +3703,11 @@ abstract class AppLocalizations {
   /// **'Importando…'**
   String get importingNow;
 
-  /// No description provided for @inDark.
-  ///
-  /// In es, this message translates to:
-  /// **'En oscuro'**
-  String get inDark;
-
   /// No description provided for @inGroup.
   ///
   /// In es, this message translates to:
   /// **'en el grupo {name}'**
   String inGroup(String name);
-
-  /// No description provided for @inLight.
-  ///
-  /// In es, this message translates to:
-  /// **'En claro'**
-  String get inLight;
 
   /// No description provided for @inWhere.
   ///
@@ -4506,12 +4494,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Licencias'**
   String get licenses;
-
-  /// No description provided for @lightAndDark.
-  ///
-  /// In es, this message translates to:
-  /// **'Claro y oscuro'**
-  String get lightAndDark;
 
   /// No description provided for @lineHeight.
   ///
@@ -9949,6 +9931,24 @@ abstract class AppLocalizations {
   /// **'Por /etc/os-release:'**
   String get systemByOsRelease;
 
+  /// No description provided for @systemContrast.
+  ///
+  /// In es, this message translates to:
+  /// **'Alto contraste si lo pide el sistema'**
+  String get systemContrast;
+
+  /// No description provided for @systemContrastHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste.'**
+  String get systemContrastHelp;
+
+  /// No description provided for @systemContrastHelpAndroid.
+  ///
+  /// In es, this message translates to:
+  /// **'Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste. En Android, desde la versión 14.'**
+  String get systemContrastHelpAndroid;
+
   /// No description provided for @systemDetectAgain.
   ///
   /// In es, this message translates to:
@@ -10273,6 +10273,18 @@ abstract class AppLocalizations {
   /// **'Oscuro'**
   String get themeDark;
 
+  /// No description provided for @themeForDark.
+  ///
+  /// In es, this message translates to:
+  /// **'Tema en oscuro'**
+  String get themeForDark;
+
+  /// No description provided for @themeForLight.
+  ///
+  /// In es, this message translates to:
+  /// **'Tema en claro'**
+  String get themeForLight;
+
   /// No description provided for @themeHelp.
   ///
   /// In es, this message translates to:
@@ -10285,11 +10297,29 @@ abstract class AppLocalizations {
   /// **'Claro'**
   String get themeLight;
 
+  /// No description provided for @themeSlotHiddenDark.
+  ///
+  /// In es, this message translates to:
+  /// **'Se verá cuando el sistema esté en oscuro.'**
+  String get themeSlotHiddenDark;
+
+  /// No description provided for @themeSlotHiddenLight.
+  ///
+  /// In es, this message translates to:
+  /// **'Se verá cuando el sistema esté en claro.'**
+  String get themeSlotHiddenLight;
+
   /// No description provided for @themeSystem.
   ///
   /// In es, this message translates to:
   /// **'Seguir al sistema'**
   String get themeSystem;
+
+  /// No description provided for @themeSystemContrast.
+  ///
+  /// In es, this message translates to:
+  /// **'Ahora ves Alto contraste porque lo pide el sistema. Puedes evitarlo más abajo, en Accesibilidad.'**
+  String get themeSystemContrast;
 
   /// No description provided for @themeVariant.
   ///
@@ -10843,23 +10873,11 @@ abstract class AppLocalizations {
   /// **'oscuro'**
   String get variantDark;
 
-  /// No description provided for @variantDarkOnly.
-  ///
-  /// In es, this message translates to:
-  /// **'Oscuro'**
-  String get variantDarkOnly;
-
   /// No description provided for @variantLight.
   ///
   /// In es, this message translates to:
   /// **'claro'**
   String get variantLight;
-
-  /// No description provided for @variantLightOnly.
-  ///
-  /// In es, this message translates to:
-  /// **'Claro'**
-  String get variantLightOnly;
 
   /// No description provided for @verificationTitle.
   ///

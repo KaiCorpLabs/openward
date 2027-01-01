@@ -2000,7 +2000,6 @@
   "importSchemeUnnamed": "Importado",
   "importTitle": "Importar ~/.ssh/config",
   "importingNow": "Importando…",
-  "inDark": "En oscuro",
   "inGroup": "en el grupo {name}",
   "@inGroup": {
     "placeholders": {
@@ -2009,7 +2008,6 @@
       }
     }
   },
-  "inLight": "En claro",
   "inWhere": "en {where}",
   "@inWhere": {
     "placeholders": {
@@ -2561,7 +2559,6 @@
   "legendSetHere": "cambiado aquí",
   "library": "Biblioteca",
   "licenses": "Licencias",
-  "lightAndDark": "Claro y oscuro",
   "lineHeight": "Interlineado del terminal",
   "lineNumber": "línea {line}",
   "@lineNumber": {
@@ -4888,6 +4885,9 @@
   },
   "systemByBanner": "Por el banner del servidor:",
   "systemByOsRelease": "Por /etc/os-release:",
+  "systemContrast": "Alto contraste si lo pide el sistema",
+  "systemContrastHelp": "Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste.",
+  "systemContrastHelpAndroid": "Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste. En Android, desde la versión 14.",
   "systemDetectAgain": "Volver a deducirlo al conectar",
   "systemIcon": "Icono del sistema",
   "systemManual": "Elegido a mano",
@@ -4991,9 +4991,14 @@
   "theServerNetwork": "La red del servidor",
   "theme": "Tema",
   "themeDark": "Oscuro",
+  "themeForDark": "Tema en oscuro",
+  "themeForLight": "Tema en claro",
   "themeHelp": "En claro, Papel; en oscuro, Grafito.",
   "themeLight": "Claro",
+  "themeSlotHiddenDark": "Se verá cuando el sistema esté en oscuro.",
+  "themeSlotHiddenLight": "Se verá cuando el sistema esté en claro.",
   "themeSystem": "Seguir al sistema",
+  "themeSystemContrast": "Ahora ves Alto contraste porque lo pide el sistema. Puedes evitarlo más abajo, en Accesibilidad.",
   "themeVariant": "{name} ({variant})",
   "@themeVariant": {
     "placeholders": {
@@ -5368,9 +5373,7 @@
   "user": "Usuario",
   "usualKeys": "las habituales",
   "variantDark": "oscuro",
-  "variantDarkOnly": "Oscuro",
   "variantLight": "claro",
-  "variantLightOnly": "Claro",
   "verificationTitle": "Verificación",
   "verifyRequired": "Pedir el PIN cada vez que se use",
   "verifyRequiredNote": "Lo exigirá la propia llave. Las claves que hiciste así con la versión 0.4.0-beta.7 o una anterior solo lo llevan escrito en su archivo: hazlas de nuevo.",

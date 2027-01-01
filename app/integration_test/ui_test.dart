@@ -3013,7 +3013,12 @@ Host db
     expect(shown().id, 'nativo-oscuro');
     await _shot(tester, '14-nativo');
 
-    // A light-only theme switches the fixed mode to light.
+    // A theme for light switches the fixed mode to light. Those for dark are
+    // the ones listed until then.
+    expect(find.byKey(const ValueKey('family.papel')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('theme.slot.light')));
+    await _settle(tester);
+    expect(shown().id, 'nativo-oscuro', reason: 'nothing chosen yet');
     await tester.tap(find.byKey(const ValueKey('family.papel')));
     await _settle(tester);
     expect(

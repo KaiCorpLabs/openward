@@ -29,6 +29,7 @@ import '../terminal/visible_text.dart';
 import '../ui/announcer.dart';
 import '../ui/confirm.dart';
 import '../ui/move_draggable.dart';
+import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -551,38 +552,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final last = ref.read(settingsProvider).openWith;
     final settings = ref.read(settingsProvider.notifier);
-    final text = TextEditingController(text: last);
-    final program = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.openWithTitle(visibleName(name))),
-        content: SizedBox(
-          width: 420,
-          child: TextField(
-            key: const ValueKey('sftp.openWith.program'),
-            controller: text,
-            autofocus: true,
-            onSubmitted: (v) => Navigator.of(context).pop(v),
-            decoration: InputDecoration(
-              labelText: l.openWithProgram,
-              helperText: isApple ? l.openWithHelpMac : l.openWithHelp,
-              helperMaxLines: 3,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(text.text),
-            child: Text(l.openRemote),
-          ),
-        ],
-      ),
+    final program = await askText(
+      context,
+      title: l.openWithTitle(visibleName(name)),
+      action: l.openRemote,
+      initial: last,
+      label: l.openWithProgram,
+      help: isApple ? l.openWithHelpMac : l.openWithHelp,
+      fieldKey: const ValueKey('sftp.openWith.program'),
     );
-    text.dispose();
     if (program != null && program.trim().isNotEmpty) {
       settings.update((s) => s.copyWith(openWith: program.trim()));
     }
@@ -1380,7 +1358,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               size: 16,
               color: c.textMuted,
             ),
-            const SizedBox(width: 7),
+            const SizedBox(width: OwSpace.s4),
             Text(
               _remote ? _c.label : l.thisComputer,
               style: const TextStyle(fontWeight: FontWeight.w600),
@@ -1719,7 +1697,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         );
       }
       return pane.loading
-          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+          ? const Center(child: OwSpinner(large: true))
           : const SizedBox.shrink();
     }
     final rows = pane.visible;
@@ -1860,7 +1838,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             Row(
               children: [
                 Icon(icon, size: 16, color: iconColor),
-                const SizedBox(width: 9),
+                const SizedBox(width: OwSpace.s4),
                 if (e.garbled) ...[
                   Tooltip(
                     message: l.nameNotText,
@@ -2006,9 +1984,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: OwText.small, color: c.textMuted),
     );
-    final button = TextButton.styleFrom(
-      minimumSize: Size(0, OwSize.control(30)),
-    );
+    final button = compactButtonStyle(context, quiet: true);
     return Container(
       height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s4),
@@ -2047,10 +2023,10 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           OutlinedButton(
             key: ValueKey('${widget.side.name}.copy'),
             onPressed: _canCopy ? _copySelection : null,
-            style: OutlinedButton.styleFrom(
-              minimumSize: Size(0, OwSize.control(30)),
-              foregroundColor: c.accentText,
-              backgroundColor: _canCopy ? c.accentSoft : null,
+            style: compactButtonStyle(
+              context,
+              foreground: c.accentText,
+              background: _canCopy ? c.accentSoft : null,
             ),
             child: Text(
               _remote ? l.downloadArrow : l.uploadToArrow(_otherName),
@@ -2234,7 +2210,7 @@ class _DragBadge extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: c.raised,
-          border: Border.all(color: c.control),
+          border: Border.all(color: c.outline),
           borderRadius: BorderRadius.circular(ow.shape.radius),
           boxShadow: OwElevation.raised,
         ),
@@ -2398,13 +2374,7 @@ class _EditsBar extends StatelessWidget {
                   ),
                   if (!e.busy && (e.failure != null || e.conflict))
                     TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: Size(0, OwSize.control(28)),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: OwSpace.s4,
-                        ),
-                        textStyle: smallButtonText(context),
-                      ),
+                      style: compactButtonStyle(context, quiet: true),
                       // A failure may hide a conflict: that asks again.
                       onPressed: () => edits.upload(e, over: e.failure == null),
                       child: Text(

@@ -160,7 +160,6 @@ class SettingRow extends StatelessWidget {
     final inheritedBox = Tooltip(
       // With the origin: a long one does not fit whole in the box.
       message: '$origin. ${l.setHereHint}',
-      waitDuration: OwMotion.hint,
       // What is below says it already.
       excludeFromSemantics: true,
       child: Semantics(
@@ -364,7 +363,9 @@ class InheritLegend extends StatelessWidget {
       width: 18,
       height: 11,
       child: dashed
-          ? CustomPaint(painter: _DashedBorder(c.textSubtle, 3))
+          ? CustomPaint(
+              painter: _DashedBorder(c.textSubtle, ow.shape.radiusSmall),
+            )
           : DecoratedBox(
               decoration: BoxDecoration(
                 color: c.raised,

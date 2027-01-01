@@ -14,6 +14,7 @@ import '../src/rust/api/programs.dart';
 import '../l10n/l10n.dart';
 import '../security/backups.dart';
 import '../src/rust/api/vault.dart';
+import '../ui/page.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
@@ -464,7 +465,7 @@ class _Stepper extends StatelessWidget {
                             '${i + 1}',
                             style: TextStyle(
                               fontSize: OwText.small,
-                              color: i == current ? c.onPrimary : c.textMuted,
+                              color: i == current ? c.onAccent : c.textMuted,
                             ),
                           ),
                   ),
@@ -527,18 +528,21 @@ class _ThemeCard extends StatelessWidget {
             children: [
               SizedBox(
                 height: 72,
-                child: Row(
-                  children: [
-                    for (final t in themes)
-                      Expanded(child: _MiniWindow(theme: t)),
-                  ],
+                child: OwCardPicture(
+                  selected: selected,
+                  child: Row(
+                    children: [
+                      for (final t in themes)
+                        Expanded(child: _MiniWindow(theme: t)),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
               ExcludeSemantics(
                 child: Text(
                   name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontWeight: OwWeight.strong),
                 ),
               ),
             ],

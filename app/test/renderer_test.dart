@@ -629,6 +629,63 @@ void main() {
     });
   }
 
+  testWidgets('painted: what a search finds, with a line that shows on a '
+      'light background', (tester) async {
+    final p = TermPalette.papel;
+    final r = TerminalRenderer(
+      metrics: CellMetrics.measure(),
+      palette: p,
+      devicePixelRatio: 1,
+    );
+    addTearDown(r.dispose);
+    r
+      ..apply(_frame([RowUpdate(0, const [])], row: 2, col: 10))
+      ..setSearch(const [
+        (row: 0, start: 2, end: 4, selected: false),
+        (row: 1, start: 2, end: 4, selected: true),
+      ]);
+    final cw = r.metrics.width;
+    final ch = r.metrics.height;
+    final size = Size(cw * 20, ch * 3);
+    final (data, width) = (await tester.runAsync(() async {
+      final recorder = PictureRecorder();
+      r.paint(Canvas(recorder), size);
+      final image = await recorder.endRecording().toImage(
+        size.width.ceil(),
+        size.height.ceil(),
+      );
+      final data = await image.toByteData();
+      final width = image.width;
+      image.dispose();
+      return (data!, width);
+    }))!;
+    Color at(double x, double y) {
+      final i = (y.floor() * width + x.floor()) * 4;
+      return Color.fromARGB(
+        data.getUint8(i + 3),
+        data.getUint8(i),
+        data.getUint8(i + 1),
+        data.getUint8(i + 2),
+      );
+    }
+
+    // In the middle of the three cells: the fill, and the last pixel.
+    final x = 3.5 * cw;
+    for (final (row, fill) in [(0, p.match), (1, p.matchChosen)]) {
+      final inside = at(x, (row + 0.5) * ch);
+      expect(
+        TermPalette.contrast(inside, Color.alphaBlend(fill, p.background)),
+        lessThan(1.02),
+        reason: 'row $row',
+      );
+      expect(
+        TermPalette.contrast(at(x, (row + 1) * ch - 1), p.background),
+        greaterThanOrEqualTo(3),
+        reason: 'row $row',
+      );
+    }
+  });
+
   testWidgets('painted: backgrounds, inverse, hidden text, glyphs and the '
       'cursor, in their cells', (tester) async {
     final r = renderer();

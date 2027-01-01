@@ -1,16 +1,32 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/address.dart';
 import 'package:vaelik/src/rust/api/workspaces.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/workspaces/workspaces.dart';
+import 'package:vaelik/workspaces/workspaces_page.dart';
 
-import 'address_fake.dart';
 import 'fakes.dart';
+import 'phone.dart';
+
+/// One workspace, and the names it is given.
+class _Core extends PhoneCore {
+  final names = <String>[];
+
+  @override
+  Future<BigInt> renameWorkspace({
+    required String id,
+    required BigInt rev,
+    required String name,
+  }) async {
+    names.add(name);
+    return rev + BigInt.one;
+  }
+}
 
 void main() {
-  setUpAll(initAddresses);
+  setUpAll(initPhone);
 
   testWidgets('the open tabs, laid out as they are, and opened again', (
     tester,
@@ -141,5 +157,49 @@ void main() {
     expect(capturedActive(state()), 0);
     tabs.select(0);
     expect(capturedActive(state()), 0);
+  });
+
+  testWidgets('with no name, the dialog that renames stays open', (
+    tester,
+  ) async {
+    final core = _Core()
+      ..workspaceList = [
+        WorkspaceView(
+          id: 'w',
+          rev: BigInt.one,
+          spec: const WorkspaceSpec(name: 'Guardia', tabs: [], active: 0),
+          sessions: 0,
+        ),
+      ];
+    await startPhone(
+      tester,
+      phoneContainer(core),
+      size: tablet,
+      home: const Scaffold(body: WorkspacesPage()),
+    );
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await tester.tap(find.byKey(const ValueKey('workspace.menu.Guardia')));
+    await settle();
+    await tester.tap(find.text('Renombrar'));
+    await settle();
+    final field = find.byKey(const ValueKey('workspace.rename'));
+    final save = find.widgetWithText(FilledButton, 'Guardar');
+    await tester.enterText(field, '  ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle();
+    expect(field, findsOneWidget);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tester.enterText(field, 'Locales');
+    await tester.pump();
+    await tester.tap(save);
+    await settle();
+    expect(field, findsNothing);
+    expect(core.names, ['Locales']);
+    await endPhone(tester);
   });
 }
