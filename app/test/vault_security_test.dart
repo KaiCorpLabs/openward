@@ -19,7 +19,8 @@ import 'package:vaelik/src/rust/api/credentials.dart';
 import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/ui/themes.dart';
-import 'package:vaelik/ui/umbral.dart';
+import 'package:vaelik/ui/vaelik_mark.dart';
+import 'package:vaelik/ui/wolf.dart';
 import 'package:vaelik/window/chrome.dart';
 
 import 'fakes.dart';
@@ -729,18 +730,19 @@ void main() {
     },
   );
   testWidgets(
-    'VaultUnlock and VaultOnboarding render UmbralMark and password visibility toggle works',
+    'onboarding has the mark and the lock its wolf, asleep; the password can be seen',
     (tester) async {
       final core = Core()..onboardingRequired = true;
       core.phase(VaultPhase.legacy);
       await tester.pumpWidget(harness(core));
       await tester.pumpAndSettle();
-      expect(find.byType(UmbralMark), findsOneWidget);
+      expect(find.byType(VaelikMark), findsOneWidget);
 
       core.onboardingRequired = false;
       core.phase(VaultPhase.locked);
       await tester.pumpAndSettle();
-      expect(find.byType(UmbralMark), findsOneWidget);
+      expect(find.byType(VaelikMark), findsNothing);
+      expect(tester.widget<Wolf>(find.byType(Wolf)).pose, WolfPose.locked);
 
       final fieldFinder = find.byKey(const ValueKey('vault.password'));
       final toggleFinder = find.byKey(

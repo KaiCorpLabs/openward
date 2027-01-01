@@ -14,6 +14,7 @@ import 'package:vaelik/src/rust/api/logs.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/ui/tokens.dart' show OwSize;
+import 'package:vaelik/ui/wolf.dart';
 
 import 'lock_fakes.dart' show logEntry;
 import 'phone.dart';
@@ -258,6 +259,30 @@ void main() {
       size: size,
       home: const Scaffold(body: HostsPage()),
     );
+
+    for (final size in [tablet, const Size(760, 480)]) {
+      testWidgets('with no hosts yet, it has the wolf, in $size', (
+        tester,
+      ) async {
+        core.hostList = [];
+        await startPhone(tester, ref, size: size);
+        await tester.tap(key('tabs.new'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          tester.widget<Wolf>(find.byType(Wolf)).pose,
+          WolfPose.calm,
+          reason: 'one on the page, none in the sidebar beside it',
+        );
+        expect(
+          find.descendant(
+            of: find.byType(HostsPage),
+            matching: find.text(es.noHostsTitle),
+          ),
+          findsOneWidget,
+        );
+        await endPhone(tester);
+      });
+    }
 
     testWidgets('opens a terminal of this machine', (tester) async {
       await show(tester, tablet);

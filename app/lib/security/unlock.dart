@@ -9,8 +9,9 @@ import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
-import '../ui/umbral.dart';
+import '../ui/vaelik_mark.dart';
 import '../ui/announcer.dart';
+import '../ui/wolf.dart';
 import '../window/chrome.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/security.dart';
@@ -201,6 +202,8 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
     final paused = view.phase == VaultPhase.legacyPaused;
     final deviceOnly = ref.read(vaelikProvider).vaultNeedsPassword();
     final topBar = customTitleBar && !ref.watch(fullScreenProvider);
+    // A phone has its keyboard up with this.
+    final low = touchFirst || MediaQuery.sizeOf(context).height < 620;
     return Material(
       color: c.surface,
       child: Stack(
@@ -222,25 +225,32 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Center(
-                              child: UmbralMark(size: 56, color: c.accent),
+                              child: paused
+                                  ? const VaelikMark(size: 56)
+                                  : Wolf(
+                                      WolfPose.locked,
+                                      height: low ? 96 : 132,
+                                    ),
                             ),
                             const SizedBox(height: 20),
                             Semantics(
                               header: true,
                               child: Text(
-                                'Vaelik',
+                                paused ? 'Vaelik' : l.vaultLocked,
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context)
                                     .textTheme
                                     .headlineSmall,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              paused ? l.vaultPaused : l.vaultLocked,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: c.textMuted),
-                            ),
+                            if (paused) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                l.vaultPaused,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: c.textMuted),
+                              ),
+                            ],
                             const SizedBox(height: 24),
                             if (paused)
                               FilledButton(

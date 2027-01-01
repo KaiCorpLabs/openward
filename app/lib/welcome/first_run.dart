@@ -17,7 +17,7 @@ import '../src/rust/api/vault.dart';
 import '../terminal/keys.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
-import '../ui/umbral.dart';
+import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
 import 'whats_new.dart';
@@ -161,7 +161,7 @@ class _FirstRunState extends ConsumerState<FirstRun> {
     return [
       const Align(
         alignment: AlignmentDirectional.centerStart,
-        child: UmbralMark(size: 56),
+        child: VaelikMark(size: 56),
       ),
       const SizedBox(height: 14),
       Semantics(

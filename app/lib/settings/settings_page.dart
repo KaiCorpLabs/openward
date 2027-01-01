@@ -24,7 +24,7 @@ import '../terminal/keys.dart';
 import '../ui/confirm.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
-import '../ui/umbral.dart';
+import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
 import '../welcome/whats_new.dart';
 import 'appearance_page.dart';
@@ -410,7 +410,7 @@ class _General extends ConsumerWidget {
                     applicationVersion: appVersion,
                     applicationIcon: const Padding(
                       padding: EdgeInsets.all(OwSpace.s4),
-                      child: UmbralMark(size: 48),
+                      child: VaelikMark(size: 48),
                     ),
                   ),
                   child: Text(l.licenses),
@@ -418,7 +418,7 @@ class _General extends ConsumerWidget {
               ];
               return Row(
                 children: [
-                  const UmbralMark(size: 36),
+                  const VaelikMark(size: 36),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

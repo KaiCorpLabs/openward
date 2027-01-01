@@ -28,7 +28,7 @@ import '../tunnels/tunnels.dart';
 import '../tunnels/tunnels_page.dart' show forwardText;
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
-import '../ui/umbral.dart';
+import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
 import '../window/shortcuts.dart';
 import 'recent.dart';
@@ -269,7 +269,7 @@ class _StartPageState extends ConsumerState<StartPage> {
               );
         return Row(
           children: [
-            const UmbralMark(size: 30),
+            const VaelikMark(size: 30),
             const SizedBox(width: 12),
             Semantics(header: true, child: Text(title, style: titleStyle)),
             const Spacer(),

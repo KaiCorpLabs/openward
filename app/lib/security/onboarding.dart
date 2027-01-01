@@ -6,7 +6,7 @@ import '../core/platform.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../ui/tokens.dart';
-import '../ui/umbral.dart';
+import '../ui/vaelik_mark.dart';
 import '../window/chrome.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
@@ -83,7 +83,7 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
                           children: [
                             Align(
                               alignment: AlignmentDirectional.centerStart,
-                              child: UmbralMark(size: 56, color: c.accent),
+                              child: VaelikMark(size: 56),
                             ),
                             const SizedBox(height: 16),
                             Semantics(

@@ -22,6 +22,7 @@ import 'package:vaelik/tabs/status_bar.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/ui/wolf.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
@@ -325,7 +326,29 @@ void main() {
     await send(tester, _stage);
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(ConnectingCard), findsOneWidget);
+    expect(tester.widget<Wolf>(find.byType(Wolf)).pose, WolfPose.connecting);
     await end(tester);
+  });
+
+  testWidgets('in a low pane, «Conectando» keeps its room for «Cancelar»', (
+    tester,
+  ) async {
+    final other = TerminalController(app: core, label: 'local');
+    await show(
+      tester,
+      tab: SessionTab.withPanes(
+        Panes.of(PaneSplit(Axis.vertical, Pane(c), Pane(other))),
+      ),
+    );
+    await send(tester, _stage);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ConnectingCard), findsOneWidget);
+    expect(find.byType(Wolf), findsNothing);
+    final pane = tester.getRect(find.byType(OverPane));
+    final cancel = tester.getRect(find.text('Cancelar'));
+    expect(pane.expandToInclude(cancel), pane);
+    await end(tester);
+    other.dispose();
   });
 
   testWidgets('the card of a lost connection folds to read the terminal', (

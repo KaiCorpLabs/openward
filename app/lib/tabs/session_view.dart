@@ -703,15 +703,7 @@ class PaneContent extends ConsumerWidget {
                   delay: card is ConnectingCard
                       ? OwMotion.showAfter
                       : Duration.zero,
-                  child: ColoredBox(
-                    color: ow.colors.scrim,
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(OwSpace.s8),
-                        child: card,
-                      ),
-                    ),
-                  ),
+                  child: OverPane(child: card),
                 ),
               ),
           ],

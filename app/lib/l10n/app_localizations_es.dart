@@ -4029,7 +4029,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get newsLogoBody =>
-      'Umbral, una O abierta con un chevrón: en el icono de la app y, dentro, en la bienvenida, el inicio, Acerca de y aquí, en el color de tu tema.';
+      'Una V con las orejas de un lobo y el > de la consola: en el icono de la app y, dentro, en la bienvenida, el inicio, Acerca de y aquí, en los colores de tu tema. El lobo entero sale cuando aún no tienes hosts, mientras conectas y con el vault bloqueado.';
 
   @override
   String get newsLogoTitle => 'Logo nuevo';

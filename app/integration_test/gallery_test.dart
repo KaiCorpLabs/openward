@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vaelik/app.dart';
+import 'package:vaelik/core/address.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/core/rust_init.dart';
 import 'package:vaelik/core/errors.dart';
@@ -36,6 +37,7 @@ import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/ui/wolf.dart';
 import 'package:vaelik/welcome/whats_new.dart';
 import 'package:vaelik/window/sidebar_state.dart';
 
@@ -347,6 +349,40 @@ void main() {
     final betaContainer = ProviderScope.containerOf(
       tester.element(find.byType(VaelikApp)),
     );
+
+    // The wolf's three screens, dark and light: no hosts yet, connecting (to
+    // a server that never says a word) and the vault locked.
+    final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(silent.close);
+    silent.listen((_) {});
+    final betaTabs = betaContainer.read(tabsProvider.notifier);
+    for (final light in [false, true]) {
+      final name = light ? 'claro' : 'oscuro';
+      betaContainer
+          .read(settingsProvider.notifier)
+          .update(
+            (s) =>
+                s.copyWith(theme: light ? ThemeChoice.light : ThemeChoice.dark),
+          );
+      betaTabs.openPage(PageKind.hosts);
+      await tester.pump(const Duration(milliseconds: 300));
+      await shot('d9-1-no-hosts-$name');
+      betaTabs.openAddress(
+        QuickTarget(address: '127.0.0.1', port: silent.port, user: 'ana'),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await shot('d9-2-connecting-$name');
+      expect(find.byType(Wolf), findsOneWidget);
+      betaTabs.closeCurrent();
+      await beta.lockVault();
+      await tester.pumpAndSettle();
+      await shot('d9-3-locked-$name');
+      await beta.unlockVault(password: password);
+      await tester.pumpAndSettle();
+      betaTabs.closeCurrent();
+      await tester.pumpAndSettle();
+    }
+
     betaContainer
         .read(settingsSectionProvider.notifier)
         .show(SettingsSection.security);
