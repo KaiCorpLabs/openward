@@ -153,10 +153,13 @@ void main() {
       await show(tester);
       // The last one: its row goes as the others move up.
       await tester.tap(key('sidebar.open.c'), buttons: kSecondaryButton);
+      // One starts the menu, the other gives it time to open.
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       tabs.close(0);
       await tester.pump();
       await tester.tap(find.text(es.closeTab));
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(tester.takeException(), isNull);
       expect(names(), ['b']);

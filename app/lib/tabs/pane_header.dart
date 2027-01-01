@@ -283,15 +283,57 @@ class PanePicker extends ConsumerStatefulWidget {
 
 class _PanePickerState extends ConsumerState<PanePicker> {
   final _query = TextEditingController();
+  final _search = FocusNode(debugLabel: 'PanePicker');
   int _at = 0;
+
+  /// The pane has the keyboard, as of the last build.
+  late bool _active;
 
   /// One for each row in order, to bring the highlighted one into view.
   final _rows = <GlobalKey>[];
 
   @override
+  void initState() {
+    super.initState();
+    _attach();
+    // `autofocus` would leave it to the terminal that had it before.
+    if (_active) _focusSoon();
+  }
+
+  @override
+  void didUpdateWidget(PanePicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final was = _active && identical(oldWidget.pane, widget.pane);
+    if (!identical(oldWidget.pane, widget.pane)) _detach(oldWidget.pane);
+    _attach();
+    if (_active && !was) _focusSoon();
+  }
+
+  @override
   void dispose() {
+    _detach(widget.pane);
+    _search.dispose();
     _query.dispose();
     super.dispose();
+  }
+
+  void _attach() {
+    widget.pane.focusPicker = _focusSearch;
+    _active = identical(widget.tab.panes.active, widget.pane);
+  }
+
+  /// A split or move can mount the next one before this goes.
+  void _detach(Pane pane) {
+    if (pane.focusPicker == _focusSearch) pane.focusPicker = null;
+  }
+
+  void _focusSoon() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusSearch());
+
+  /// Not from a dialog or a menu in front.
+  void _focusSearch() {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _search.requestFocus();
   }
 
   void _highlight(int at) {
@@ -380,16 +422,23 @@ class _PanePickerState extends ConsumerState<PanePicker> {
 
     // Round from one end to the other.
     void move(int step) {
-      if (choices.isNotEmpty) _highlight((at + step) % choices.length);
+      if (choices.isEmpty) return;
+      // From a row that Tab went to: the highlight leaves it.
+      _search.requestFocus();
+      _highlight((at + step) % choices.length);
     }
 
-    Widget row(_Choice choice, {required bool chosen}) => Material(
+    Widget row(int i, _Choice choice, {required bool chosen}) => Material(
       color: chosen ? c.selected : Colors.transparent,
       borderRadius: BorderRadius.circular(ow.shape.radius),
       child: InkWell(
         borderRadius: BorderRadius.circular(ow.shape.radius),
         key: ValueKey('pane.choice.${choice.title}'),
         onTap: choice.open,
+        // Enter takes the highlighted one: with Tab, the one it is on.
+        onFocusChange: (on) {
+          if (on) _highlight(i);
+        },
         child: Container(
           constraints: BoxConstraints(minHeight: OwSize.control(0)),
           padding: const EdgeInsets.symmetric(
@@ -468,6 +517,7 @@ class _PanePickerState extends ConsumerState<PanePicker> {
                   TextField(
                     key: const ValueKey('pane.search'),
                     controller: _query,
+                    focusNode: _search,
                     autofocus: true,
                     style: fieldTextStyle(context),
                     decoration: InputDecoration(hintText: l.paneSearch),
@@ -508,7 +558,7 @@ class _PanePickerState extends ConsumerState<PanePicker> {
                               ),
                             KeyedSubtree(
                               key: _rows[i],
-                              child: row(choices[i], chosen: i == at),
+                              child: row(i, choices[i], chosen: i == at),
                             ),
                           ],
                         ],

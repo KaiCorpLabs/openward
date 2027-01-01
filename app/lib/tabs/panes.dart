@@ -15,6 +15,10 @@ final class Pane extends PaneNode {
 
   TerminalController? controller;
 
+  /// Set by the picker while the pane asks what to open: gives its search
+  /// the keyboard.
+  VoidCallback? focusPicker;
+
   /// The pane it was split from, for "the same host".
   final TerminalController? from;
 }
@@ -27,8 +31,23 @@ final class PaneSplit extends PaneNode {
   PaneNode first;
   PaneNode second;
 
-  /// The first part's share of the space.
+  /// The first part's share of the space, as it was asked for.
   double ratio;
+
+  /// Between which shares the room there is lets it move, as last laid out;
+  /// the same one twice where there is no room to.
+  double least = 0.15;
+  double most = 0.85;
+
+  /// The first part's share as it is drawn.
+  double get share => ratio.clamp(least, most);
+
+  /// The share after moving `by` from what is drawn, where it would stop
+  /// included; null if it does not move that way.
+  double? step(double by) {
+    final to = (share + by).clamp(0.15, 0.85).clamp(least, most);
+    return (to - share) * by > 1e-9 ? to : null;
+  }
 }
 
 /// Where something dropped on a pane goes: the half of it that it takes.
@@ -152,13 +171,30 @@ class Panes extends ChangeNotifier {
   /// `at`; `focus` (or the first of them) gets the keyboard. While
   /// broadcasting, what comes in does not receive until it is let in.
   void insertBeside(Pane at, PaneNode node, DropSide side, {Pane? focus}) {
-    final split = side.before
-        ? PaneSplit(side.axis, node, at)
-        : PaneSplit(side.axis, at, node);
-    _replace(at, split);
+    _putBeside(at, node, side);
     if (broadcast) _left.addAll(_leaves(node));
     active = focus ?? _leaves(node).first;
     maximized = null;
+    notifyListeners();
+  }
+
+  void _putBeside(Pane at, PaneNode node, DropSide side) => _replace(
+    at,
+    side.before
+        ? PaneSplit(side.axis, node, at)
+        : PaneSplit(side.axis, at, node),
+  );
+
+  /// Moves `pane` to the `side` half of `at`, another of these. It never
+  /// leaves the tab: a broadcast goes on, and it receives it or not as before.
+  void move(Pane pane, Pane at, DropSide side) {
+    final from = _parent(pane);
+    if (from == null || identical(pane, at) || _parent(at) == null) return;
+    _replace(from, identical(from.first, pane) ? from.second : from.first);
+    _putBeside(at, pane, side);
+    active = pane;
+    maximized = null;
+    resizingSplit = null;
     notifyListeners();
   }
 
@@ -190,8 +226,8 @@ class Panes extends ChangeNotifier {
     if (pa == null || pb == null) return;
     final aFirst = identical(pa.first, a), bFirst = identical(pb.first, b);
     if (identical(pa, pb)) {
-      pa.first = b;
-      pa.second = a;
+      pa.first = aFirst ? b : a;
+      pa.second = aFirst ? a : b;
     } else {
       aFirst ? pa.first = b : pa.second = b;
       bFirst ? pb.first = a : pb.second = a;
@@ -241,17 +277,19 @@ class Panes extends ChangeNotifier {
   }
 
   /// Gives `pane` the keyboard. While one is shown alone, this one is now:
-  /// what is typed never goes to a pane that is not seen.
+  /// what is typed never goes to a pane that is not seen. Nothing if it is
+  /// gone.
   void focus(Pane pane) {
-    if (identical(active, pane)) return;
+    if (identical(active, pane) || !leaves.contains(pane)) return;
     active = pane;
     if (maximized != null) maximized = pane;
     notifyListeners();
   }
 
   /// `pane` has no session any more and asks what to open, with the
-  /// keyboard.
+  /// keyboard. Nothing if it is gone.
   void empty(Pane pane) {
+    if (!leaves.contains(pane)) return;
     pane.controller = null;
     active = pane;
     if (maximized != null) maximized = pane;
@@ -275,12 +313,14 @@ class Panes extends ChangeNotifier {
   }
 
   /// Gives the active pane `by` more of the room that it shares with the
-  /// other half of its split, or less if negative. Nothing while one is
-  /// shown alone: it would not be seen.
+  /// other half of its split, or less if negative, as far as it is seen to
+  /// move: past that, the way back would do nothing at first. Nothing while
+  /// one is shown alone.
   void grow(double by) {
     final split = _parent(active);
     if (split == null || maximized != null) return;
-    resize(split, split.ratio + (identical(split.first, active) ? by : -by));
+    final to = split.step(identical(split.first, active) ? by : -by);
+    if (to != null) resize(split, to);
   }
 
   /// The room between the two parts of a split, where its divider is.

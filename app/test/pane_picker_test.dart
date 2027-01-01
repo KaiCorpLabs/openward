@@ -1,10 +1,11 @@
 // What a new pane asks with: the highlight goes round all that it offers,
-// and what is highlighted is always in view.
+// and what is highlighted is always in view; and when it has the keyboard.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/tabs/pane_header.dart';
+import 'package:vaelik/tabs/session_view.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/ui/widgets.dart';
 
@@ -123,5 +124,117 @@ void main() {
     await tester.pump();
     expectOn('web-117');
     await endPhone(tester);
+  });
+
+  bool searching(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const ValueKey('pane.search')))
+      .focusNode!
+      .hasPrimaryFocus;
+
+  testWidgets('the highlight goes where Tab does, and Enter opens that one', (
+    tester,
+  ) async {
+    final pane = await show(tester, 3);
+    await press(tester, LogicalKeyboardKey.tab, 2);
+    expect(searching(tester), isFalse);
+    expectOn('web-02');
+    // The arrows go on from there, with the keyboard back in the search.
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(searching(tester), isTrue);
+    expectOn('web-03');
+    await press(tester, LogicalKeyboardKey.tab, 2);
+    expectOn('web-02');
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(pane.controller?.hostId, 'h2');
+    await endPhone(tester);
+  });
+
+  group('beside a terminal', () {
+    late PhoneCore core;
+    late TabsNotifier tabs;
+    late SessionTab tab;
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+    }
+
+    /// A tab with a terminal, on view.
+    Future<void> start(WidgetTester tester) async {
+      core = PhoneCore()..hostList = [phoneHost('h1', 'web-01')];
+      final ref = phoneContainer(core);
+      tabs = ref.read(tabsProvider.notifier)..openLocal();
+      tab = ref.read(tabsProvider).current! as SessionTab;
+      await startPhone(
+        tester,
+        ref,
+        size: const Size(800, 600),
+        home: Scaffold(body: TabView(tab: tab)),
+      );
+      await settle(tester);
+    }
+
+    testWidgets('what is typed goes to the search once its pane is the '
+        'active one', (tester) async {
+      await start(tester);
+      tabs.split(Axis.horizontal);
+      final pane = tab.panes.active;
+      await settle(tester);
+      expect(searching(tester), isTrue);
+      tabs.focusPane(AxisDirection.left);
+      await settle(tester);
+      expect(searching(tester), isFalse);
+      // A click on it, away from its field.
+      await tester.tap(find.text('¿Qué abres en este panel?'));
+      await settle(tester);
+      expect(tab.panes.active, same(pane));
+      expect(searching(tester), isTrue);
+
+      tabs.focusPane(AxisDirection.left);
+      await settle(tester);
+      tabs.focusPane(AxisDirection.right);
+      await settle(tester);
+      expect(searching(tester), isTrue);
+      tester.testTextInput.enterText('web');
+      await tester.pump();
+      expectOn('web-01');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(pane.controller?.hostId, 'h1');
+      expect((core.sessions.first as PhoneSession).sent, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('it takes the keyboard back when the pane is given it', (
+      tester,
+    ) async {
+      await start(tester);
+      tabs.split(Axis.horizontal);
+      await settle(tester);
+      FocusManager.instance.primaryFocus!.unfocus();
+      await settle(tester);
+      expect(searching(tester), isFalse);
+      tabs.toggleBroadcast();
+      await settle(tester);
+      expect(searching(tester), isTrue);
+      await endPhone(tester);
+    });
+
+    testWidgets('a new pane has it, not the terminal that had it before', (
+      tester,
+    ) async {
+      await start(tester);
+      tabs.split(Axis.horizontal);
+      tabs.fillPane(tab, tab.panes.active);
+      await settle(tester);
+      tabs.focusPane(AxisDirection.left);
+      await settle(tester);
+      tabs.focusPane(AxisDirection.right);
+      await settle(tester);
+      tabs.split(Axis.vertical);
+      await settle(tester);
+      expect(searching(tester), isTrue);
+      await endPhone(tester);
+    });
   });
 }

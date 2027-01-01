@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/errors.dart' show appNavigator;
 import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/providers.dart' show searchProvider;
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/settings/settings_page.dart';
@@ -259,6 +260,8 @@ void main() {
     set((s) => s.copyWith(sidebar: SidebarMode.hidden));
     await startPhone(tester, ref, size: const Size(1280, 900));
     final peek = key('sidebar.peek');
+    // Over the start page, which has the favorites, its own are folded.
+    ref.read(searchProvider.notifier).set('db');
     ref.read(sidebarProvider.notifier).setPeek(true);
     await tester.pump();
     final at = tester.getCenter(

@@ -46,6 +46,11 @@ void main() {
     expect(panes.leaves, [b, a, c]);
     panes.swap(a, c);
     expect(panes.leaves, [b, c, a]);
+    // The two of one split, whichever of them it is asked from.
+    panes.swap(a, c);
+    expect(panes.leaves, [b, a, c]);
+    panes.swap(a, c);
+    expect(panes.leaves, [b, c, a]);
     expect(Panes(null).swapPartner(Panes(null).active), isNull);
   });
 
@@ -280,5 +285,82 @@ void main() {
     panes.empty(a);
     expect(panes.active, same(a));
     expect(panes.maximized, same(a));
+  });
+
+  test('a pane that is gone neither takes the keyboard nor is emptied', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    final b = panes.split(Axis.horizontal);
+    panes.remove(a);
+    var told = 0;
+    panes
+      ..addListener(() => told++)
+      ..focus(a)
+      ..empty(a);
+    expect(panes.active, same(b));
+    expect(told, 0);
+  });
+
+  test('a pane moves beside another of its tab', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    // a | (b over c)
+    final b = panes.split(Axis.horizontal);
+    final c = panes.split(Axis.vertical);
+    panes.toggleMaximize();
+    var told = 0;
+    panes.addListener(() => told++);
+    panes.move(a, c, DropSide.right);
+    expect(told, 1);
+    expect(panes.leaves, [b, c, a]);
+    final root = panes.root as PaneSplit;
+    expect((root.axis, root.first), (Axis.vertical, same(b)));
+    expect((root.second as PaneSplit).axis, Axis.horizontal);
+    expect(panes.active, same(a));
+    expect(panes.maximized, isNull);
+
+    // Beside the one it shares its split with.
+    panes.move(a, c, DropSide.top);
+    expect(panes.leaves, [b, a, c]);
+    expect((root.second as PaneSplit).axis, Axis.vertical);
+
+    panes
+      ..move(a, a, DropSide.left)
+      ..move(Pane(), a, DropSide.left)
+      ..move(a, Pane(), DropSide.left);
+    expect(panes.leaves, [b, a, c]);
+    expect(told, 2);
+  });
+
+  test('a pane grows only as far as there is room, and back at once', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    panes.split(Axis.horizontal);
+    panes.focus(a);
+    final root = panes.root as PaneSplit
+      ..least = 0.2
+      ..most = 0.6;
+    for (var i = 0; i < 5; i++) {
+      panes.grow(0.05);
+    }
+    expect(root.ratio, closeTo(0.6, 1e-9));
+    panes.grow(-0.05);
+    expect(root.ratio, closeTo(0.55, 1e-9));
+
+    // Shared out when there was more room: from where it is drawn.
+    root.ratio = 0.85;
+    panes.grow(0.05);
+    expect(root.ratio, 0.85, reason: 'it is at its end');
+    panes.grow(-0.05);
+    expect(root.ratio, closeTo(0.55, 1e-9));
+
+    // No room to share out another way.
+    root
+      ..least = 0.5
+      ..most = 0.5;
+    panes
+      ..grow(0.05)
+      ..grow(-0.05);
+    expect(root.ratio, closeTo(0.55, 1e-9));
   });
 }

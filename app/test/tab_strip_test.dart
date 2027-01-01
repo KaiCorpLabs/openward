@@ -9,6 +9,7 @@ import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/tabs/drag.dart';
 import 'package:vaelik/tabs/tab_strip.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/ui/double_click.dart';
 
 import 'phone.dart';
 
@@ -121,6 +122,35 @@ void main() {
     expect(names(), ['db', 'c']);
     await end(tester);
   });
+
+  for (final closes in [true, false]) {
+    testWidgets('the name is for the pane it was asked about, though '
+        '${closes ? 'it closes' : 'another is active'} meanwhile', (
+      tester,
+    ) async {
+      await show(tester, ['a']);
+      final split = ref.read(tabsProvider).tabs.single as SessionTab;
+      tabs
+        ..split(Axis.horizontal)
+        ..fillSame(split, split.panes.active);
+      final [a, b] = split.panes.leaves;
+      final (first, second) = (a.controller!, b.controller!);
+      tabs.focusPaneOf(split, a);
+      await tester.pump();
+      renameTab(tester.element(find.byType(TabStrip)), 0).ignore();
+      await settle(tester);
+      closes ? tabs.closePane(split, a) : tabs.focusPaneOf(split, b);
+      await tester.pump();
+      expect(split.controller, second);
+      await tester.enterText(find.byType(TextField), 'db');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(second.customTitle, isNull);
+      expect(first.customTitle, closes ? 'a' : 'db');
+      await end(tester);
+    });
+  }
 
   testWidgets('with its active pane still asking what to open, a tab has no '
       'name to change', (tester) async {
@@ -246,9 +276,86 @@ void main() {
       await tester.pump();
       expect(front(), 't9');
       expect(position(tester).pixels, was);
-      await tester.pump(const Duration(milliseconds: 301));
+      await tester.pump(DoubleClicks.time);
       await tester.pump();
       expectInView(tester, 't9');
+      await end(tester);
+    });
+
+    testWidgets('and counts from letting go of the first', (tester) async {
+      final at = await halfOut(tester);
+      final was = position(tester).pixels;
+      final mouse = await tester.startGesture(
+        at,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await mouse.up();
+      // Past the time since it was pressed, not since it was let go.
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(position(tester).pixels, was);
+      await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+      await settle(tester);
+      expect(find.text(es.renameTabTitle), findsOneWidget);
+      expect(names(), many);
+      expect(front(), 't9');
+      await tester.tap(find.text(es.cancel));
+      await settle(tester);
+      await end(tester);
+    });
+
+    testWidgets('held, it does not move until it is let go', (tester) async {
+      final at = await halfOut(tester);
+      final was = position(tester).pixels;
+      final mouse = await tester.startGesture(
+        at,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await tester.pump(DoubleClicks.time * 2);
+      expect(position(tester).pixels, was);
+      await mouse.up();
+      await tester.pump(DoubleClicks.time);
+      await tester.pump();
+      expectInView(tester, 't9');
+      await end(tester);
+    });
+
+    testWidgets('the one in front stays in view as one before it goes', (
+      tester,
+    ) async {
+      await show(tester, many);
+      tabs.select(3);
+      await tester.pump();
+      await tester.pump();
+      // The first one in view.
+      final by = tester.getRect(tab('t3')).left - view(tester).left;
+      position(tester).jumpTo(position(tester).pixels + by);
+      await tester.pump();
+      expect(tester.getRect(tab('t3')).left, closeTo(view(tester).left, 0.5));
+      tabs.close(0);
+      await tester.pump();
+      await tester.pump();
+      expect(front(), 't3');
+      expectInView(tester, 't3');
+      await end(tester);
+    });
+
+    testWidgets('but not if it was out of view', (tester) async {
+      await show(tester, many);
+      tabs.select(0);
+      await tester.pump();
+      await tester.pump();
+      position(tester).jumpTo(position(tester).maxScrollExtent / 2);
+      await tester.pump();
+      final was = position(tester).pixels;
+      expect(tester.getRect(tab('t0')).right, lessThan(view(tester).left));
+      tabs.close(14);
+      await tester.pump();
+      await tester.pump();
+      expect(position(tester).maxScrollExtent, greaterThan(was));
+      expect(position(tester).pixels, was);
       await end(tester);
     });
 
@@ -270,6 +377,8 @@ void main() {
       expect(position(tester).pixels, was);
       await mouse.up();
       await tester.pump();
+      await tester.pump(DoubleClicks.time);
+      expect(position(tester).pixels, was);
       await end(tester);
     });
   });

@@ -34,6 +34,10 @@ import 'sftp_fakes.dart' show sftpConnected, sftpCut;
 class _Session extends PhoneSession {
   int presses = 0;
   int scrolled = 0;
+  int selectedAll = 0;
+
+  @override
+  void selectAll() => selectedAll++;
 
   @override
   void selectPress({required double x, required double y}) => presses++;
@@ -1139,6 +1143,29 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('the keys stop where the divider does, and go back at once', (
+      tester,
+    ) async {
+      final root = PaneSplit(
+        Axis.horizontal,
+        Pane(c),
+        PaneSplit(Axis.horizontal, Pane(local('b')), Pane(local('c'))),
+      );
+      final tab = tabOf(root);
+      await show(tester, tab: tab, size: const Size(840, 600));
+      double at() => tester.getTopLeft(divider(root)).dx;
+      for (var i = 0; i < 6; i++) {
+        tab.panes.grow(0.05);
+        await tester.pump();
+      }
+      // The other two need 328 of the 820 there are.
+      expect(at(), moreOrLessEquals(6 + 492, epsilon: 1));
+      tab.panes.grow(-0.05);
+      await tester.pump();
+      expect(at(), moreOrLessEquals(6 + 451, epsilon: 1));
+      await close(tester);
+    });
+
     testWidgets('only the divider being dragged lights up', (tester) async {
       final inner = PaneSplit(
         Axis.horizontal,
@@ -1276,6 +1303,144 @@ void main() {
       await tester.pump();
       expect(shares(), [false]);
       await close(tester);
+    });
+  });
+
+  group('a pane that closes meanwhile', () {
+    final es = lookupAppLocalizations(const Locale('es'));
+    late TabsNotifier tabs;
+    setUp(() => tabs = ref.read(tabsProvider.notifier));
+
+    /// A tab in front with so many local terminals.
+    SessionTab open(int panes) {
+      tabs.openLocal();
+      final tab = ref.read(tabsProvider).current! as SessionTab;
+      for (var i = 1; i < panes; i++) {
+        tabs.split(Axis.horizontal);
+        tabs.fillPane(tab, tab.panes.active);
+      }
+      return tab;
+    }
+
+    /// The tab in front, as the window has it.
+    Future<void> window(WidgetTester tester) => startPhone(
+      tester,
+      ref,
+      size: const Size(1200, 800),
+      home: Scaffold(
+        body: Consumer(
+          builder: (context, ref, _) =>
+              switch (ref.watch(tabsProvider).current) {
+                final SessionTab tab => TabView(key: ObjectKey(tab), tab: tab),
+                _ => const SizedBox(),
+              },
+        ),
+      ),
+    );
+
+    /// The menu of the first terminal.
+    Future<void> menu(WidgetTester tester) async {
+      await tester.tapAt(
+        tester.getCenter(find.byType(TerminalPane).first),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> choose(WidgetTester tester, String what) async {
+      await tester.tap(find.text(what));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    Future<void> exit(WidgetTester tester, Pane pane) async {
+      await send(
+        tester,
+        event(SessionEventKind.closed, closed: const ClosedView(exitCode: 0)),
+        to: pane.controller,
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    for (final (what, panes) in [
+      (es.splitRight, 2),
+      (es.openOtherHere, 2),
+      (es.selectAllText, 2),
+      (es.moveToNewTab, 3),
+    ]) {
+      testWidgets('with its menu open: «$what» does nothing', (tester) async {
+        final tab = open(panes);
+        final [first, ...left] = tab.panes.leaves;
+        await window(tester);
+        await menu(tester);
+        await exit(tester, first);
+        expect(tab.panes.leaves, left);
+        await choose(tester, what);
+        expect(ref.read(tabsProvider).tabs, [same(tab)]);
+        expect(tab.panes.leaves, left);
+        expect(left, contains(tab.panes.active));
+        expect((first.controller!.session as _Session).selectedAll, 0);
+        await end(tester);
+      });
+    }
+
+    testWidgets('and its tab: the next one is not split', (tester) async {
+      final next = open(1);
+      final tab = open(1);
+      await window(tester);
+      await menu(tester);
+      await exit(tester, tab.panes.active);
+      expect(ref.read(tabsProvider).current, same(next));
+      await choose(tester, es.splitRight);
+      expect(next.panes.isSplit, isFalse);
+      await end(tester);
+    });
+
+    testWidgets('beside the one with the menu: that one still closes', (
+      tester,
+    ) async {
+      final tab = open(2);
+      await window(tester);
+      await menu(tester);
+      await exit(tester, tab.panes.leaves.last);
+      expect(tab.panes.isSplit, isFalse);
+      await choose(tester, es.closePane);
+      expect(ref.read(tabsProvider).tabs, isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('a drag whose header is gone ends as any other', (
+      tester,
+    ) async {
+      final other = open(1);
+      final tab = open(2);
+      await window(tester);
+      final mouse = await tester.startGesture(
+        tester.getCenter(find.byType(PaneHeader).first),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(0, 20));
+      await mouse.moveBy(const Offset(0, 100));
+      await tester.pump();
+      expect(find.byType(DragGhost), findsOneWidget);
+      tabs.select(0);
+      await tester.pump();
+      await tester.pump();
+      await mouse.moveTo(const Offset(300, 400));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+      expect(other.panes.leaves, hasLength(2));
+      expect(tab.panes.leaves, hasLength(1));
+      // Esc is of the drag only while there is one.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(dragCancelled.value, isFalse);
+      await end(tester);
     });
   });
 

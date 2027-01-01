@@ -512,4 +512,88 @@ void main() {
     expect((state().tabs[1] as SessionTab).controller, same(session));
     expect(state().current, same(tab));
   });
+
+  for (final others in [1, 2]) {
+    testWidgets('a pane that closed on its own does nothing more, with '
+        '$others left', (tester) async {
+      final target = open('x');
+      final x = target.panes.active;
+      final tab = open('a');
+      final a = tab.panes.active;
+      final b = beside('b');
+      if (others == 2) beside('c');
+      final left = inPanes(tab).sublist(1);
+      // Its shell ended with its menu open, or while it was dragged.
+      tabs.closePane(tab, a);
+      final calls = app.calls.length;
+      tabs
+        ..openOtherHere(tab, a)
+        ..moveToNewTab(tab, a)
+        ..detachPane(tab, a, 0)
+        ..focusPaneOf(tab, a)
+        ..splitAround(tab, a, DropSide.left)
+        ..dropPane(tab, a, tab, b, DropSide.right)
+        ..dropPane(tab, a, target, x, DropSide.left)
+        // Nor does it take anything in.
+        ..dropPane(target, x, tab, a, DropSide.left)
+        ..dropTab(target, tab, a, DropSide.left)
+        ..dropHost(hostView('web'), tab, a, DropSide.left);
+      expect(state().tabs, [same(target), same(tab)]);
+      expect(inPanes(target), ['x']);
+      expect(inPanes(tab), left);
+      expect(app.calls, hasLength(calls));
+      expect(tab.panes.leaves, contains(tab.panes.active));
+      expect(tab.panes.neighbor(AxisDirection.right), isNull);
+      tabs.split(Axis.vertical);
+      expect(inPanes(tab), [...left, '?']);
+      // After a frame, which here no widget asks for.
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      expect(a.controller!.session.isDisposed, isTrue);
+      expect(b.controller!.session.isDisposed, isFalse);
+    });
+  }
+
+  testWidgets('a pane that moves in its tab goes on in the broadcast as it '
+      'was; one that comes in waits to be let in', (tester) async {
+    final other = open('x');
+    final x = other.panes.active;
+    final tab = open('a');
+    final a = tab.panes.active;
+    final b = beside('b');
+    final panes = tab.panes..setBroadcast(true);
+    tabs.dropPane(tab, a, tab, b, DropSide.bottom);
+    expect(inPanes(tab), ['b', 'a']);
+    expect(panes.broadcast, isTrue);
+    expect(panes.leaves.where(panes.receives), [b, a]);
+
+    final c = beside('c');
+    panes.setReceives(c, false);
+    tabs
+      ..dropPane(tab, a, tab, c, DropSide.right)
+      ..dropPane(tab, c, tab, b, DropSide.left);
+    expect(inPanes(tab), ['c', 'b', 'a']);
+    expect(panes.leaves.where(panes.receives), [b, a]);
+
+    tabs.dropPane(other, x, tab, a, DropSide.right);
+    expect(inPanes(tab), ['c', 'b', 'a', 'x']);
+    expect(panes.leaves.where(panes.receives), [b, a]);
+    await tester.pump();
+  });
+
+  testWidgets('a session is renamed though another pane is the active one, and '
+      'not once it is gone', (tester) async {
+    final tab = open('a');
+    final a = tab.panes.active.controller!;
+    final b = beside('b');
+    tabs.renameSession(a, ' one ');
+    expect(a.customTitle, 'one');
+    expect(b.controller!.customTitle, isNull);
+    tabs
+      ..closeSession(a)
+      ..renameSession(a, 'two');
+    expect(a.customTitle, 'one');
+    expect(b.controller!.customTitle, isNull);
+    await tester.pump();
+  });
 }

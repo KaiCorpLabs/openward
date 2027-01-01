@@ -239,7 +239,11 @@ class _PaletteState extends ConsumerState<_Palette> {
               : last
               ? AppShortcut.lastTab.label(l)
               : null,
-          run: (_) async => tabs.select(i),
+          // Where it is by then: one before it may have closed.
+          run: (_) async {
+            final at = home.read(tabsProvider).tabs.indexOf(t);
+            if (at >= 0) tabs.select(at);
+          },
         ),
       );
     }
@@ -514,7 +518,11 @@ class _PaletteState extends ConsumerState<_Palette> {
           'closeTab',
           split == null ? l.closeTab : l.closePane,
           Icons.close,
-          () => unawaited(guard.closeCurrent(window)),
+          split == null
+              ? () => onTab((i) => unawaited(guard.closeTab(window, i)))
+              : () => onPane(
+                  (tab, pane) => unawaited(guard.closePane(window, tab, pane)),
+                ),
           shortcut: AppShortcut.closeTab,
         ),
       if (split != null)

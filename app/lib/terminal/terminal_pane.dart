@@ -698,31 +698,36 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   Future<void> _contextMenu(Offset at) async {
     final hasSelection = _session.hasSelection();
     final l = context.l10n;
+    // Its shell may end, and the pane close, with the menu open. What the
+    // pane adds looks for itself: it goes on if only what draws it changed.
+    VoidCallback own(void Function() f) => () {
+      if (mounted && !_c.isDisposed) f();
+    };
     final action = await showMenu<VoidCallback>(
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
       items: [
         PopupMenuItem(
           enabled: hasSelection,
-          value: _copy,
+          value: own(_copy),
           height: OwSize.control(34),
           child: _MenuRow(l.copy, AppShortcut.copy.label(l)),
         ),
         if (!widget.readOnly)
           PopupMenuItem(
-            value: _paste,
+            value: own(_paste),
             height: OwSize.control(34),
             child: _MenuRow(l.paste, AppShortcut.paste.label(l)),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(
-          value: _c.openFind,
+          value: own(_c.openFind),
           height: OwSize.control(34),
           child: _MenuRow(l.findEllipsis, AppShortcut.find.label(l)),
         ),
         if (!widget.readOnly) ...[
           PopupMenuItem(
-            value: () => showSnippetPalette(context),
+            value: own(() => showSnippetPalette(context)),
             height: OwSize.control(34),
             child: _MenuRow(l.snippetsEllipsis, AppShortcut.snippets.label(l)),
           ),
@@ -732,20 +737,20 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
             key: const ValueKey('terminal.clearScrollback'),
             enabled:
                 _c.phase != Phase.connected || !(_c.connected?.mosh ?? false),
-            value: _session.clearHistory,
+            value: own(_session.clearHistory),
             height: OwSize.control(34),
             child: _MenuRow(l.clearScrollback, ''),
           ),
         ],
         const PopupMenuDivider(),
         PopupMenuItem(
-          value: _session.selectAll,
+          value: own(_session.selectAll),
           height: OwSize.control(34),
           child: _MenuRow(l.selectAllText, AppShortcut.selectAll.label(l)),
         ),
         PopupMenuItem(
           enabled: hasSelection,
-          value: _session.clearSelection,
+          value: own(_session.clearSelection),
           height: OwSize.control(34),
           child: _MenuRow(l.clearSelection, ''),
         ),
@@ -753,7 +758,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       ],
     );
     action?.call();
-    focusNode.requestFocus();
+    if (mounted) focusNode.requestFocus();
   }
 
   // ------------------------------------------------------------------ paste

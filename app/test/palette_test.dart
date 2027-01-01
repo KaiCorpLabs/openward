@@ -468,6 +468,55 @@ void main() {
       expect(state().tabs, hasLength(2));
     });
 
+    testWidgets('one that closes with the palette open does not have the '
+        'next one closed', (tester) async {
+      start();
+      tabs
+        ..openHost(app.hostList.last)
+        ..select(1);
+      final palette = await _open(tester, container);
+      await type(tester, '>cerrar la pes');
+      tabs.close(1);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await palette.closed;
+      expect(state().tabs, hasLength(2));
+      expect(state().currentSession?.hostId, 'h2');
+    });
+
+    testWidgets('a pane that closes with the palette open does not have the '
+        'other one closed', (tester) async {
+      final tab = startSplit();
+      final palette = await _open(tester, container);
+      await type(tester, '>cerrar el panel');
+      tabs.closePane(tab, tab.panes.active);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await palette.closed;
+      expect(state().current, same(tab));
+      expect(inPanes(tab), ['web-1']);
+    });
+
+    testWidgets('another is picked though one before it closes', (
+      tester,
+    ) async {
+      start();
+      tabs
+        ..openHost(app.hostList.last)
+        ..select(1);
+      final palette = await _open(tester, container);
+      await type(tester, 'db-main');
+      tabs.close(0);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await palette.closed;
+      expect(app.calls, ['connect h1', 'connect h2']);
+      expect(state().currentSession?.hostId, 'h2');
+    });
+
     testWidgets('its panes change size, and the one shown alone goes back', (
       tester,
     ) async {

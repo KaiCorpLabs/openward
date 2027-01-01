@@ -6,7 +6,6 @@ import 'package:flutter/gestures.dart'
         GestureBinding,
         PointerScrollEvent,
         PointerSignalEvent,
-        kDoubleTapTimeout,
         kMiddleMouseButton,
         kPrimaryMouseButton,
         kSecondaryMouseButton;
@@ -24,6 +23,7 @@ import '../sftp/queue_view.dart';
 import '../terminal/controller.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 import '../ui/confirm.dart';
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -145,25 +145,24 @@ class TabStrip extends ConsumerWidget {
   }
 }
 
-/// Asks for a name for the tab at `index`, and gives it to it. It is that of
-/// its active pane's session: a page has none, nor a pane that still asks
-/// what to open.
+/// Asks for a name for the tab at `index`. It is that of its active pane's
+/// session: a page has none, nor a pane that still asks what to open.
 Future<void> renameTab(BuildContext context, int index) async {
   final app = ProviderScope.containerOf(context, listen: false);
   final tab = app.read(tabsProvider).tabs.elementAtOrNull(index);
-  if (tab is! SessionTab || tab.controller == null) return;
+  final c = tab is SessionTab ? tab.controller : null;
+  if (c == null) return;
   final l = context.l10n;
   final name = await askText(
     context,
     title: l.renameTabTitle,
     action: l.rename,
-    initial: tab.controller?.displayTitle ?? '',
+    initial: c.displayTitle,
     help: l.renameTabHelp,
   );
   if (name == null) return;
-  // Where the tab is now: others may have closed or moved meanwhile.
-  final at = app.read(tabsProvider).tabs.indexOf(tab);
-  if (at >= 0) app.read(tabsProvider.notifier).rename(at, name);
+  // For the session it was asked about: another pane may be active by now.
+  app.read(tabsProvider.notifier).renameSession(c, name);
 }
 
 /// The tabs, each draggable, and where something dragged over them would
@@ -204,7 +203,13 @@ class _TabRowState extends ConsumerState<_TabRow> {
   /// under what is dragged.
   OpenTab? _kept;
 
+  /// The tab in front has yet to come into view: a press brought it, and it
+  /// waits for a second one.
+  bool _waiting = false;
   Timer? _soon;
+
+  /// A button, or a finger, is down on the bar.
+  bool _held = false;
 
   @override
   void didUpdateWidget(_TabRow old) {
@@ -213,25 +218,78 @@ class _TabRowState extends ConsumerState<_TabRow> {
     final kept = _kept;
     _pressed = _kept = null;
     final now = widget.state.current;
-    if (identical(now, old.state.current)) return;
-    _soon?.cancel();
+    if (identical(now, old.state.current)) {
+      // One before it that goes takes it along: if it was in view, it stays.
+      // What is laid out is still as it was before.
+      if (!_waiting &&
+          !identical(widget.state.tabs, old.state.tabs) &&
+          _inView(now)) {
+        _revealNext();
+      }
+      return;
+    }
+    _stopWaiting();
     if (now == null || identical(now, kept)) return;
     if (identical(now, pressed)) {
       // Not under the pointer: the second click of a double one would fall
       // on its ×.
-      _soon = Timer(kDoubleTapTimeout, _reveal);
+      _waiting = true;
+      _wait();
     } else {
-      // Once it is laid out: it may be new.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+      _revealNext();
     }
   }
 
+  /// Brings the tab in front into view once there is no time left for a
+  /// second click, which counts from letting go of the first.
+  void _wait() {
+    _soon?.cancel();
+    if (!_waiting || _held) return;
+    _soon = Timer(DoubleClicks.time, () {
+      _waiting = false;
+      _reveal();
+    });
+  }
+
+  void _stopWaiting() {
+    _waiting = false;
+    _soon?.cancel();
+  }
+
+  void _down(PointerDownEvent _) {
+    _held = true;
+    _soon?.cancel();
+  }
+
+  void _up(PointerEvent _) {
+    // For a later press on a ×, which brings no tab.
+    _before = null;
+    _held = false;
+    _wait();
+  }
+
+  /// Once it is laid out: it may be new, or elsewhere.
+  void _revealNext() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+
   @override
   void dispose() {
-    _soon?.cancel();
+    // What was pressed may be let go later.
+    _stopWaiting();
     _scroll.dispose();
     _more.dispose();
     super.dispose();
+  }
+
+  /// Whether any of `t` is in view, as last laid out.
+  bool _inView(OpenTab? t) {
+    final tab = _keys[t]?.currentContext?.findRenderObject();
+    if (tab == null) return false;
+    final view = RenderAbstractViewport.of(tab);
+    final at = _scroll.position;
+    final width = at.viewportDimension;
+    return view.getOffsetToReveal(tab, 0).offset < at.pixels + width &&
+        view.getOffsetToReveal(tab, 1).offset + width > at.pixels;
   }
 
   /// Brings the tab in front into view, as little as it takes, clear of
@@ -260,7 +318,7 @@ class _TabRowState extends ConsumerState<_TabRow> {
       case ScrollUpdateNotification(:final metrics):
         at = metrics;
         // The user is already moving it.
-        _soon?.cancel();
+        _stopWaiting();
       default:
         return false;
     }
@@ -298,7 +356,7 @@ class _TabRowState extends ConsumerState<_TabRow> {
   }
 
   void _dragged(OpenTab t) {
-    _soon?.cancel();
+    _stopWaiting();
     final before = _before;
     if (before == null || identical(before, t)) return;
     _at(before, (i) {
@@ -380,9 +438,9 @@ class _TabRowState extends ConsumerState<_TabRow> {
               onNotification: _onScroll,
               child: Listener(
                 onPointerSignal: _onWheel,
-                // For a later press on a ×, which brings no tab.
-                onPointerUp: (_) => _before = null,
-                onPointerCancel: (_) => _before = null,
+                onPointerDown: _down,
+                onPointerUp: _up,
+                onPointerCancel: _up,
                 child: SingleChildScrollView(
                   controller: _scroll,
                   scrollDirection: Axis.horizontal,

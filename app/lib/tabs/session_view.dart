@@ -167,8 +167,18 @@ List<PopupMenuEntry<VoidCallback>> paneMenu(
   Pane pane,
 ) {
   final l = context.l10n;
-  final tabs = ProviderScope.containerOf(context).read(tabsProvider.notifier);
+  final app = ProviderScope.containerOf(context);
+  final tabs = app.read(tabsProvider.notifier);
+  // Not `context`, the terminal's: it is another once a pane beside it
+  // closes, which may be with the menu open.
+  final window = Navigator.of(context).context;
+  // What these do is to the pane in front: nothing if this one went, its
+  // shell ended, with the menu open.
   void here(void Function() f) {
+    if (!identical(app.read(tabsProvider).current, tab) ||
+        !tab.panes.leaves.contains(pane)) {
+      return;
+    }
     tab.panes.focus(pane);
     f();
   }
@@ -221,7 +231,7 @@ List<PopupMenuEntry<VoidCallback>> paneMenu(
       context,
       tab.panes.isSplit ? l.closePane : l.closeTab,
       AppShortcut.closeTab.label(l),
-      () => guard.closePane(context, tab, pane),
+      () => guard.closePane(window, tab, pane),
     ),
     menuHint(context, l.terminalMenuHint),
   ];
@@ -253,11 +263,15 @@ class _Layout extends ConsumerWidget {
         final (least, most) = total >= a + b
             ? (a / total, math.max(a / total, 1 - b / total))
             : (a / (a + b), a / (a + b));
+        split
+          ..least = least
+          ..most = most;
         // On a whole pixel, so that the borders of both parts are sharp.
         final dpr = MediaQuery.devicePixelRatioOf(context);
-        final first =
-            ((total * _share(split, least, most) * dpr).roundToDouble() / dpr)
-                .clamp(0.0, total);
+        final first = ((total * split.share * dpr).roundToDouble() / dpr).clamp(
+          0.0,
+          total,
+        );
         return Flex(
           direction: split.axis,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,8 +285,6 @@ class _Layout extends ConsumerWidget {
               panes: tab.panes,
               split: split,
               total: total,
-              least: least,
-              most: most,
               thickness: gap,
             ),
             Expanded(
@@ -289,11 +301,6 @@ class _Layout extends ConsumerWidget {
   }
 }
 
-/// The first part's share as it is drawn: what was asked for, as far as the
-/// room there is now allows.
-double _share(PaneSplit split, double least, double most) =>
-    split.ratio.clamp(least, most);
-
 /// The border between two parts: it lights up under the pointer, drags
 /// to share the room, and a double click shares it evenly. A screen reader
 /// moves it as a slider.
@@ -302,19 +309,12 @@ class _Divider extends StatefulWidget {
     required this.panes,
     required this.split,
     required this.total,
-    required this.least,
-    required this.most,
     required this.thickness,
   });
 
   final Panes panes;
   final PaneSplit split;
   final double total;
-
-  /// Between which shares of the first part it moves; the same one twice
-  /// where there is no room to.
-  final double least;
-  final double most;
   final double thickness;
 
   @override
@@ -324,36 +324,28 @@ class _Divider extends StatefulWidget {
 class _DividerState extends State<_Divider> {
   bool _hover = false;
 
-  double get _now => _share(widget.split, widget.least, widget.most);
-
   /// From what is drawn, not from what was asked for: otherwise the first
   /// pixels of a drag would do nothing.
   void _drag(double delta) {
-    if (widget.least >= widget.most) return;
+    final split = widget.split;
+    if (split.least >= split.most) return;
     widget.panes.resize(
-      widget.split,
-      (_now + delta / widget.total).clamp(widget.least, widget.most),
+      split,
+      (split.share + delta / widget.total).clamp(split.least, split.most),
     );
-  }
-
-  /// The share after a step of the slider, where it would stop included;
-  /// null if it does not move that way.
-  double? _step(double by) {
-    final to = (_now + by).clamp(0.15, 0.85).clamp(widget.least, widget.most);
-    return (to - _now) * by > 1e-9 ? to : null;
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final more = _step(0.05);
-    final less = _step(-0.05);
+    final more = widget.split.step(0.05);
+    final less = widget.split.step(-0.05);
     String percent(double share) => l.percent((share * 100).round());
     return Semantics(
       container: true,
       slider: true,
       label: l.dividerLabel,
-      value: percent(_now),
+      value: percent(widget.split.share),
       increasedValue: more == null ? null : percent(more),
       decreasedValue: less == null ? null : percent(less),
       onIncrease: more == null

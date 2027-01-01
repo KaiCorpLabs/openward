@@ -97,7 +97,10 @@ class WindowDraggable extends StatelessWidget {
       _dragStarted();
       onStarted?.call();
     },
-    onDragEnd: (_) => _dragEnded(),
+    // Not `onDragEnd`, which is not told once this is gone: its pane may
+    // close, or the tab change, during the drag.
+    onDragCompleted: _dragEnded,
+    onDraggableCanceled: (_, _) => _dragEnded(),
     child: child,
   );
 }
