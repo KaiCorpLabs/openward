@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Graphite, the default Umbral background (assets/brand/umbral/README.md). -->
+    <!-- Graphite, the icon's background (assets/brand/vaelik/README.md). -->
     <color name="ic_launcher_background">#12161B</color>
-    <!-- Teal, Umbral's own color, behind the notification's icon. -->
+    <!-- Turquoise, the brand's accent, behind the notification's icon. -->
     <color name="notification">#3CC8B0</color>
 </resources>

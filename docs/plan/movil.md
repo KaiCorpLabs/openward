@@ -56,7 +56,7 @@
   - ProxyCommand y Mosh, salvo si ya vienen de un escritorio;
   - serie, terminal local, el pegado con clic derecho y la carpeta de registros.
 - **Textos de teléfono:** «este teléfono» en vez de «esta cuenta del sistema», y la bienvenida no menciona `~/.ssh/config`.
-- **Iconos:** `tool/make_icons.dart` genera también el AppIcon de iOS y el icono adaptativo de Android (con monocromo), a partir de los mismos másteres Umbral.
+- **Iconos:** `tool/make_icons.dart` genera también el AppIcon de iOS y el icono adaptativo de Android (con monocromo), a partir de los [SVG de la marca](../../assets/brand/vaelik/README.md).
 
 **Nativo.**
 - `openward/security`: el vault se bloquea al apagarse la pantalla (Android) o al bloquearse el dispositivo (iOS, si tiene código), igual que con el bloqueo del sistema en escritorio. En iOS, la captura del selector de apps muestra una portada negra. iOS no avisa del bloqueo a una app ya suspendida: al volver, la portada sigue puesta hasta que el núcleo comprueba si se cumplió el tiempo sin uso («resume») y el resultado está en la pantalla; si se cumplió, lo primero que se ve es ya la pantalla de bloqueo. Se pregunta al activarse la app, no al entrar en primer plano, porque hasta entonces Flutter no tiene dónde dibujar. Con el bloqueo automático en «Nunca», o si vuelve antes de ese tiempo, el vault sigue abierto.

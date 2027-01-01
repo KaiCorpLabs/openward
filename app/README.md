@@ -56,7 +56,7 @@ fvm flutter test integration_test/ui_test.dart -d macos
 tool/package-macos.sh
 ```
 
-**Regenerar los iconos Umbral** (escritorio, el AppIcon de iOS y el icono adaptativo de Android) desde sus fuentes aprobadas. La [guía de marca](../assets/brand/umbral/README.md) documenta los SVG editables, los másteres oscuro y claro, la máscara de escritorio y las rutas de cada plataforma. Grafito oscuro es el predeterminado; la variante clara se exporta a `build/branding/`.
+**Regenerar los iconos** (escritorio, el AppIcon de iOS, y el icono adaptativo y el de notificación de Android) desde los SVG de la marca. La [guía de marca](../assets/brand/vaelik/README.md) explica los dibujos, los colores y las rutas de cada plataforma.
 
 ```bash
 fvm flutter test --no-pub tool/make_icons.dart

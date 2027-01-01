@@ -22,6 +22,7 @@ import 'package:vaelik/tabs/status_bar.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/ui/wolf.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
@@ -170,12 +171,16 @@ void main() {
   }
 
   /// The tab with [c], started, on a desktop's window.
-  Future<void> show(WidgetTester tester, {SessionTab? tab}) async {
+  Future<void> show(
+    WidgetTester tester, {
+    SessionTab? tab,
+    Size size = const Size(1200, 800),
+  }) async {
     c.start();
     await startPhone(
       tester,
       ref,
-      size: const Size(1200, 800),
+      size: size,
       home: Scaffold(body: TabView(tab: tab ?? SessionTab(c))),
     );
   }
@@ -325,6 +330,39 @@ void main() {
     await send(tester, _stage);
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(ConnectingCard), findsOneWidget);
+    expect(tester.widget<Wolf>(find.byType(Wolf)).pose, WolfPose.connecting);
+    await end(tester);
+  });
+
+  testWidgets('beside another terminal, «Conectando» has no wolf', (
+    tester,
+  ) async {
+    final other = TerminalController(app: core, label: 'local');
+    await show(
+      tester,
+      tab: SessionTab.withPanes(
+        Panes.of(PaneSplit(Axis.horizontal, Pane(c), Pane(other))),
+      ),
+    );
+    await send(tester, _stage);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ConnectingCard), findsOneWidget);
+    expect(find.byType(Wolf), findsNothing);
+    await end(tester);
+    other.dispose();
+  });
+
+  testWidgets('in a low window, «Conectando» keeps its room for «Cancelar»', (
+    tester,
+  ) async {
+    await show(tester, size: const Size(760, 480));
+    await send(tester, _stage);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ConnectingCard), findsOneWidget);
+    expect(find.byType(Wolf), findsNothing);
+    final pane = tester.getRect(find.byType(OverPane));
+    final cancel = tester.getRect(find.text('Cancelar'));
+    expect(pane.expandToInclude(cancel), pane);
     await end(tester);
   });
 
@@ -622,8 +660,10 @@ void main() {
       await send(tester, _stage);
       await tester.pump(const Duration(seconds: 1));
       expect(says, findsNothing);
+      expect(find.byType(Wolf), findsOneWidget);
       await send(tester, banner);
       expect(find.text('«web-1» dice:'), findsOneWidget);
+      expect(find.byType(Wolf), findsNothing, reason: 'its room is for this');
       expect(find.text(said), findsOneWidget);
       await send(tester, refused);
       expect(find.byType(FailureCard), findsOneWidget);

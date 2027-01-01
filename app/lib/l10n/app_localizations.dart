@@ -6052,7 +6052,7 @@ abstract class AppLocalizations {
   /// No description provided for @newsLogoBody.
   ///
   /// In es, this message translates to:
-  /// **'Umbral, una O abierta con un chevrón: en el icono de la app y, dentro, en la bienvenida, el inicio, Acerca de y aquí, en el color de tu tema.'**
+  /// **'Una V con las orejas de un lobo y el > de la consola: en el icono de la app y, dentro, en la bienvenida, el inicio, Acerca de y aquí, en los colores de tu tema. El lobo entero sale cuando aún no tienes hosts, mientras conectas y con el vault bloqueado.'**
   String get newsLogoBody;
 
   /// No description provided for @newsLogoTitle.

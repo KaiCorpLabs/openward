@@ -1263,18 +1263,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       children: [
         Positioned.fill(child: body),
         if (_dropping) Positioned.fill(child: _dropOverlay()),
-        if (card != null)
-          Positioned.fill(
-            child: ColoredBox(
-              color: c.scrim,
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(OwSpace.s8),
-                  child: card,
-                ),
-              ),
-            ),
-          ),
+        if (card != null) Positioned.fill(child: OverPane(child: card)),
       ],
     );
     // Not while another copy is being looked into: it would be lost.

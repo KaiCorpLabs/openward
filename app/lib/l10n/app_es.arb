@@ -3159,7 +3159,7 @@
   "newsLatencyTitle": "La latencia, siempre a la vista",
   "newsLinesBody": "Un host puede ser SSH, Telnet o un puerto serie de este equipo, para la consola de un switch o un router. «Puerto serie» en el inicio abre uno a mano. Telnet avisa de que no cifra.",
   "newsLinesTitle": "Telnet y puerto serie",
-  "newsLogoBody": "Umbral, una O abierta con un chevrón: en el icono de la app y, dentro, en la bienvenida, el inicio, Acerca de y aquí, en el color de tu tema.",
+  "newsLogoBody": "Una V con las orejas de un lobo y el > de la consola: en el icono de la app y, dentro, en la bienvenida, el inicio, Acerca de y aquí, en los colores de tu tema. El lobo entero sale cuando aún no tienes hosts, mientras conectas y con el vault bloqueado.",
   "newsLogoTitle": "Logo nuevo",
   "newsLogsBody": "Cada conexión deja su entrada en Registros ({shortcut}): dónde, cuándo y cómo acabó. Donde lo actives (Ajustes › Registros, o en un grupo o un host), también lo que salió en pantalla, para buscar en él, volver a verlo comando a comando y exportarlo. Nunca lo que escribes; viene apagado mientras no vaya cifrado.",
   "@newsLogsBody": {

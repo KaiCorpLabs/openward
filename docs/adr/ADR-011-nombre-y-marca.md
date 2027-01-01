@@ -49,7 +49,8 @@ De ADR-007 y sus revisiones:
 - **La firma de Windows habrá que pagarla.** SignPath solo firma gratis software con licencia OSI.
 - **F-Droid queda fuera** mientras el cliente no sea software libre.
 - **La confianza no se puede apoyar en que el cliente sea open source**, como hacía la [revisión del 2026-11-13 de ADR-006](ADR-006-servidor-open-core.md#revisión-del-2026-11-13). Se apoya en los formatos documentados, en el [modelo de amenazas](../THREAT_MODEL.md) y en la auditoría externa prevista antes de lanzar la sincronización.
-- **Quedan por hacer o decidir:** el logotipo nuevo, que va en su propio cambio; en qué tap de Homebrew sale Vaelik; y la licencia y publicación del servidor, que [ADR-010](ADR-010-monorepo-go-supabase.md) dejó pendientes.
+- **El logotipo nuevo** va en su propio cambio y está en [assets/brand/vaelik](../../assets/brand/vaelik/README.md).
+- **Quedan por hacer o decidir:** en qué tap de Homebrew sale Vaelik; y la licencia y publicación del servidor, que [ADR-010](ADR-010-monorepo-go-supabase.md) dejó pendientes.
 
 ## Validación y revisión
 

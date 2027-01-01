@@ -1327,7 +1327,7 @@
   "newsLatencyTitle": "Latency in sight",
   "newsLinesBody": "A host can be SSH, Telnet or a serial port of this computer, for a switch's or a router's console. “Serial port” on the start page opens one by hand. Telnet warns that it is not encrypted.",
   "newsLinesTitle": "Telnet and serial ports",
-  "newsLogoBody": "Umbral, an open O with a chevron: in the app's icon and, inside, on the welcome, the start page, About and here, in your theme's color.",
+  "newsLogoBody": "A V with a wolf's ears and the console's >: in the app's icon and, inside, on the welcome, the start page, About and here, in your theme's colors. The whole wolf shows when you have no hosts yet, while connecting and with the vault locked.",
   "newsLogoTitle": "A new logo",
   "newsLogsBody": "Every connection leaves its entry in Session logs ({shortcut}): where, when and how it ended. Where you turn it on (Settings › Logs, or a group or a host), also what appeared on screen, to search it, watch it again command by command and export it. Never what you type; off by default while it is not encrypted.",
   "@newsLogsBody": {

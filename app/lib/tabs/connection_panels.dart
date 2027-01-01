@@ -18,6 +18,7 @@ import '../terminal/controller.dart';
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../ui/wolf.dart';
 import 'connection_motion.dart';
 import 'messages.dart';
 import 'tabs.dart';
@@ -52,6 +53,41 @@ class OverlayPanel extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// A card over a pane that has nothing else to show: in its middle, and
+/// scrolling when it does not fit. It tells the card how tall the pane is.
+class OverPane extends StatelessWidget {
+  const OverPane({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.ow.colors.scrim,
+    child: LayoutBuilder(
+      builder: (context, box) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(OwSpace.s8),
+          child: _PaneHeight(box.maxHeight, child: child),
+        ),
+      ),
+    ),
+  );
+}
+
+class _PaneHeight extends InheritedWidget {
+  const _PaneHeight(this.height, {required super.child});
+
+  final double height;
+
+  /// The pane's, or the window's where the card is a dialog.
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PaneHeight>()?.height ??
+      MediaQuery.sizeOf(context).height;
+
+  @override
+  bool updateShouldNotify(_PaneHeight old) => old.height != height;
 }
 
 /// The route, hop by hop: done, in progress (and what it is doing), or
@@ -183,9 +219,13 @@ class ServerSays extends StatelessWidget {
 
 /// Over an empty terminal while the first connection comes up.
 class ConnectingCard extends StatelessWidget {
-  const ConnectingCard({super.key, required this.controller});
+  const ConnectingCard({super.key, required this.controller, this.wolf = true});
 
   final ConnectionController controller;
+
+  /// The brand's wolf over it, when there is room. Not where a terminal in
+  /// use is beside it.
+  final bool wolf;
 
   @override
   Widget build(BuildContext context) {
@@ -197,12 +237,31 @@ class ConnectingCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l.connectingTo(controller.label),
-            style: Theme.of(context).textTheme.titleMedium,
+          Center(
+            child: Column(
+              children: [
+                // What it says and «Cancel» go first: in a low pane, and with
+                // what a server says at length.
+                if (wolf &&
+                    controller.banner == null &&
+                    _PaneHeight.of(context) >= heightForText(context, 480)) ...[
+                  const Wolf(WolfPose.connecting, height: 112),
+                  const SizedBox(height: 14),
+                ],
+                Text(
+                  l.connectingTo(controller.label),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (via != null)
+                  Text(
+                    via,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.ow.colors.textMuted),
+                  ),
+              ],
+            ),
           ),
-          if (via != null)
-            Text(via, style: TextStyle(color: context.ow.colors.textMuted)),
           const SizedBox(height: 16),
           connectingRoute(l, controller),
           const SizedBox(height: 4),
@@ -212,8 +271,7 @@ class ConnectingCard extends StatelessWidget {
             ServerSays(said),
           ],
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
+          Center(
             child: OutlinedButton(
               onPressed: controller.cancel,
               child: Text(l.cancel),

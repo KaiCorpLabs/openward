@@ -7,7 +7,7 @@ import '../core/version.dart';
 import '../l10n/l10n.dart';
 import '../terminal/keys.dart';
 import '../ui/tokens.dart';
-import '../ui/umbral.dart';
+import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
 import '../window/shortcuts.dart';
 
@@ -262,7 +262,7 @@ class _WhatsNew extends StatelessWidget {
         children: [
           Row(
             children: [
-              const UmbralMark(size: 18),
+              const VaelikMark(size: 18),
               const SizedBox(width: 8),
               Text(
                 'Vaelik $appVersion',

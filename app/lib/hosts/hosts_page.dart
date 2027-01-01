@@ -24,6 +24,7 @@ import '../terminal/keys.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../ui/wolf.dart';
 import '../window/shortcuts.dart' show localKeys, withKeys;
 import 'host_actions.dart';
 import 'sidebar.dart' show hostStatus, hostStatusText;
@@ -216,7 +217,11 @@ class _HostsPageState extends ConsumerState<HostsPage> {
               Expanded(
                 child: short
                     ? ListView(children: [...top, _empty(context, actions)])
-                    : _empty(context, actions),
+                    : Center(
+                        child: SingleChildScrollView(
+                          child: _empty(context, actions),
+                        ),
+                      ),
               )
             else ...[
               Expanded(
@@ -693,8 +698,8 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.dns_outlined, size: 36, color: c.textSubtle),
-            const SizedBox(height: 12),
+            const Wolf(WolfPose.calm),
+            const SizedBox(height: 16),
             Text(
               l.noHostsTitle,
               style: const TextStyle(fontWeight: FontWeight.w600),

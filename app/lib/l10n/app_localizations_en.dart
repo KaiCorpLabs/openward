@@ -4022,7 +4022,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsLogoBody =>
-      'Umbral, an open O with a chevron: in the app\'s icon and, inside, on the welcome, the start page, About and here, in your theme\'s color.';
+      'A V with a wolf\'s ears and the console\'s >: in the app\'s icon and, inside, on the welcome, the start page, About and here, in your theme\'s colors. The whole wolf shows when you have no hosts yet, while connecting and with the vault locked.';
 
   @override
   String get newsLogoTitle => 'A new logo';

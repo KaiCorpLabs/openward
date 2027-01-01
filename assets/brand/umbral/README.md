@@ -1,5 +1,7 @@
 # OpenWard · Umbral
 
+> **Historia.** Fue la identidad de la app hasta la 0.4.0-beta.10. La vigente está en [`../vaelik`](../vaelik/README.md), y el generador de iconos ya no lee estos archivos.
+
 Identidad aprobada el 19 de octubre de 2026: una O abierta con un chevrón
 separado que representa entrada y avance. **Grafito oscuro es el icono
 predeterminado** en macOS, Windows y Linux. La variante clara está disponible
