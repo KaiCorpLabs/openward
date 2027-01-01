@@ -216,7 +216,7 @@ Las seis PR se revisaron juntas antes de fusionarlas. Lo que sigue es menor, no 
 | SFTP | «A medias en el servidor», y la pregunta al salir, siguen ahí aunque otra copia haya terminado ese archivo. | `openward-sftp/src/transfer.rs`, `app/lib/tabs/close_guard.dart` | Q3 |
 | Importadores | Con dos perfiles de Tabby con el mismo id, los túneles del segundo acaban en el primero. | `openward-import/src/bundle.rs` (`normalize`), `tabby.rs` | Q3 |
 | Terminal | En iOS, una letra coreana escrita con un vaciado del campo aún en camino no compone la sílaba. | `app/lib/terminal/terminal_pane.dart` | Se queda: ver Q4 |
-| Avisos | Un error de la interfaz que se repite antes de 5 segundos no vuelve a avisar, aunque venga de otra acción. Sí se cuenta en el informe. | `app/lib/core/recent_errors.dart` | Q6 |
+| Avisos | Un error de la interfaz que se repite antes de 5 segundos no vuelve a avisar, aunque venga de otra acción. Sí se cuenta en el informe. | `app/lib/core/recent_errors.dart` | Hecho, en Q6 |
 | Release | Si la consulta a GitHub falla, el guion cree que no hay borrador y crea otro para el mismo tag. | `.github/scripts/draft-release.sh` | Q7 |
 | Pruebas | `a_socks_tunnel_takes_a_browser_s_load` falla en macOS cerca de una de cada diez veces (4 de 40 en `main`), con «Connection reset by peer». Es la cola de espera de macOS y no el túnel: ver «Los archivos abiertos en macOS». | `openward-app/tests/servers.rs` | Hecho, después de Q5 |
 
@@ -408,7 +408,7 @@ Que una copia termine bien o diga por qué, y que importar no dependa de que el 
 **La puerta de Q3** está cubierta con pruebas: la matriz de SFTP en `openward-sftp/tests/servers.rs` ([PR-109](auditoria-0.4-hallazgos.md#pr-109)); la carpeta de 50.000 entradas y el borrado de 5.000 en `a_huge_folder_shows_before_it_ends_and_can_be_cancelled` y `removing_a_big_folder_counts_and_can_be_cancelled`; los importadores en `openward-import/tests/gate.rs`; y el SFTP sin ratón en `ui_test.dart`.
 
 **Diferencias con el plan:**
-- **PR-111 queda a medias:** está la parte de SFTP. Telnet y «Ejecutar en hosts» van con [CX-111](auditoria-0.4-hallazgos.md#cx-111) en Q4 y [DS-109](auditoria-0.4-hallazgos.md#ds-109) en Q6, y la paleta, en Q6.
+- **PR-111 queda a medias:** está la parte de SFTP. Telnet y «Ejecutar en hosts» van con [CX-111](auditoria-0.4-hallazgos.md#cx-111) en Q4 y [DS-109](auditoria-0.4-hallazgos.md#ds-109) en Q6, y la paleta, en Q6. Con Q6 queda entero.
 - **Decisiones que cambian pruebas de antes:** los enlaces a carpetas cuentan como «sin copiar»; cancelar deja la carpeta con los permisos de su origen; y una carpeta nueva hereda el setgid.
 - **Ir a una ruta es ⌘⇧G, no ⌘L,** que ya bloquea el vault. No hay atajo para ordenar: se hace desde las cabeceras y el menú, que se alcanzan con el teclado.
 - **No se lista el destino para saber qué hay:** se pregunta por cada elemento elegido, porque el destino puede ser una carpeta enorme. Lo que aparezca allí después de preguntar no se reemplaza.
@@ -983,6 +983,28 @@ Lo que se ve y se toca, con las pruebas del sistema de diseño subidas al nivel 
 - Quedan valores escritos a mano, los que cuenta `design_tokens_baseline.json`. Se pasan al tocar cada pantalla.
 
 **Sin probar, temas y sistema de diseño:** nada a mano. Faltan los 18 temas en pantalla, sobre todo los botones bajos en una ventana estrecha y los apagados en un diálogo, el contraste del sistema en Windows, Linux, iOS y Android, y la letra al doble en la galería.
+
+**Qué deja hecho, snippets, lector de pantalla y textos** (TM-112, UI-124, UI-153, UI-154, UI-160, UI-163, DS-104, DS-109, DS-114, DS-115, DS-127, DS-135, DS-136, DS-145, DS-146, DS-152, DS-164, DS-165, DS-166 y PR-105):
+- **«Ejecutar en hosts» va en dos pasos** ([DS-109](auditoria-0.4-hallazgos.md#ds-109)): elegir, y revisar a toda la altura el texto exacto que se envía. Parte de los valores por defecto del snippet, y una variable vacía sale como `{{nombre}}` ([UI-124](auditoria-0.4-hallazgos.md#ui-124)).
+- **Un comando va donde se dijo o no va:** al panel y a la sesión que había al elegirlo, con el número del panel si hay dos iguales ([DS-136](auditoria-0.4-hallazgos.md#ds-136)). Lo que no llegó a una sesión cerrada, cambiada o con Mosh arrancando se dice y se puede repetir, siempre con otra revisión ([UI-163](auditoria-0.4-hallazgos.md#ui-163)). Vale también para el historial. Reintentar una conexión fallida no envía el comando que esperaba, y la tarjeta lo dice ([UI-153](auditoria-0.4-hallazgos.md#ui-153)). Dejar Intro pulsado no aprueba nada sin leer.
+- **Borrar un snippet o un túnel se deshace y vuelve el mismo** ([UI-154](auditoria-0.4-hallazgos.md#ui-154)): los hosts que lo usan lo siguen usando, y uno importado sigue pidiendo revisión, que antes se perdía. Pregunta antes solo si algún host lo ejecuta al conectar.
+- **Espacios de trabajo:** reemplazar uno pregunta y dice qué había y qué habrá ([DS-104](auditoria-0.4-hallazgos.md#ds-104)), y dos no pueden llamarse igual ([UI-160](auditoria-0.4-hallazgos.md#ui-160)).
+- **Un lector de pantalla oye más:** la salida nueva del terminal cuando se detiene, con un ajuste para apagarlo ([TM-112](auditoria-0.4-hallazgos.md#tm-112)); el estado en pestañas, paneles y SFTP, con una × para el fallo, que antes solo se distinguía por el color ([DS-115](auditoria-0.4-hallazgos.md#ds-115)); y los cortes de SFTP, el final de las transferencias y el bloqueo ([DS-127](auditoria-0.4-hallazgos.md#ds-127)). Con el vault bloqueado no se nombra ningún host.
+- **Los avisos de error se quedan hasta cerrarlos,** con su botón ([DS-114](auditoria-0.4-hallazgos.md#ds-114)). Uno nuevo quita de delante el anterior, y pulsar otra vez un botón que falla vuelve a decirlo.
+- **Una auditoría sin ventana** ([PR-105](auditoria-0.4-hallazgos.md#pr-105)): el alta, el bloqueo, la recuperación, el SFTP y las tarjetas de conexión, en cuatro aspectos y con el tabulador. Encontró y se arreglaron filas de SFTP sin nombre, un botón sin nombre en el teléfono, la barra de estado que no cabía con la letra al doble y un terminal sin sesión del que el teclado no salía.
+- **Un solo vocabulario** ([DS-145](auditoria-0.4-hallazgos.md#ds-145)): «difusión», «mensaje del servidor» y «saltos entre hosts», escrito en `CONTRIBUTING.md`; «poscuántico» lleva su explicación. «Nuevo host» se llama igual en todas partes ([DS-146](auditoria-0.4-hallazgos.md#ds-146)), y ninguna frase se monta juntando trozos ([DS-166](auditoria-0.4-hallazgos.md#ds-166)).
+- **Fechas y horas de la región del sistema** ([DS-165](auditoria-0.4-hallazgos.md#ds-165)), también con reloj de 12 horas. En un Mac en español, la pregunta de la red local sale en español ([DS-164](auditoria-0.4-hallazgos.md#ds-164)), y el archivo de claves conocidas se llama por su nombre ([DS-152](auditoria-0.4-hallazgos.md#ds-152)).
+- **Las novedades** enseñan lo que hay desde la última versión que se vio, y lo anterior, aparte ([DS-135](auditoria-0.4-hallazgos.md#ds-135)).
+
+**Límites, snippets, lector de pantalla y textos:**
+- Lo que lee el lector es lo que se ve: también una contraseña que imprima un programa. Con salida sin fin dice lo último cada cinco segundos, diez líneas como mucho. De un snippet de varias líneas puede leer las últimas, con los valores puestos.
+- Lo que espera en la línea del cursor, como «¿Continuar? [s/N]», no se anuncia: depende de que el lector siga el campo con el foco.
+- En Android no se lee la salida nueva: cada anuncio corta a TalkBack. Cada fila se sigue leyendo al pasar por ella.
+- En Linux el motor de Flutter no pasa al lector los avisos en pantalla. Se anuncian aparte los de deshacer y los de un comando que no se envió, no los demás errores.
+- Si varios hosts pierden a la vez el comando que esperaba, queda a la vista el último aviso.
+- La auditoría usa dobles de las sesiones, no un servidor de verdad, y no mira una sesión SSH conectada y en reposo.
+
+**Sin probar, snippets, lector de pantalla y textos:** nada a mano. Faltan VoiceOver, NVDA, Orca y TalkBack de verdad, sobre todo con la salida del terminal; la pregunta de la red local en un Mac en español; «Ejecutar en hosts» en un teléfono con el teclado abierto; y una región con reloj de 12 horas en cada sistema.
 
 Todos los hallazgos del hito: TM-112, UI-109, UI-110, UI-111, UI-113, UI-114, UI-115, UI-116, UI-117, UI-121, UI-123, UI-124, UI-128, UI-134, UI-135, UI-143, UI-144, UI-145, UI-146, UI-151, UI-152, UI-153, UI-154, UI-155, UI-156, UI-157, UI-158, UI-160, UI-163, DS-103, DS-104, DS-105, DS-106, DS-107, DS-109, DS-110, DS-112, DS-113, DS-114, DS-115, DS-118, DS-119, DS-120, DS-121, DS-122, DS-123, DS-124, DS-127, DS-129, DS-130, DS-135, DS-136, DS-138, DS-139, DS-140, DS-141, DS-142, DS-143, DS-144, DS-145, DS-146, DS-147, DS-152, DS-154, DS-155, DS-156, DS-157, DS-158, DS-159, DS-160, DS-162, DS-163, DS-164, DS-165, DS-166, PR-105, PR-113, PR-119, AR-105, AR-109, AR-110.
 

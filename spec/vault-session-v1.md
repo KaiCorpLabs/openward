@@ -68,7 +68,8 @@ Names, addresses and labels already read (the host list, snippets, identities,
 workspaces, tunnels) stay in memory, unseen, and are read again on unlock: an
 editor cannot outlive the lock without the lists it is drawn from. Session logs
 do not: the list, its search and the open recording are dropped at the lock and
-read again after it. Nothing asked of a locked vault is taken for an empty one:
+read again after it. Nor does what a screen reader was about to be told of a
+terminal's output: it is dropped, and nothing is said by name over the lock. Nothing asked of a locked vault is taken for an empty one:
 the transfer queue answers that it is locked, and Transfers, Session logs and
 remote editing go on when it opens.
 
