@@ -219,9 +219,13 @@ class ServerSays extends StatelessWidget {
 
 /// Over an empty terminal while the first connection comes up.
 class ConnectingCard extends StatelessWidget {
-  const ConnectingCard({super.key, required this.controller});
+  const ConnectingCard({super.key, required this.controller, this.wolf = true});
 
   final ConnectionController controller;
+
+  /// The brand's wolf over it, when there is room. Not where a terminal in
+  /// use is beside it.
+  final bool wolf;
 
   @override
   Widget build(BuildContext context) {
@@ -236,8 +240,11 @@ class ConnectingCard extends StatelessWidget {
           Center(
             child: Column(
               children: [
-                // In a low pane, what it says and «Cancel» go first.
-                if (_PaneHeight.of(context) >= heightForText(context, 480)) ...[
+                // What it says and «Cancel» go first: in a low pane, and with
+                // what a server says at length.
+                if (wolf &&
+                    controller.banner == null &&
+                    _PaneHeight.of(context) >= heightForText(context, 480)) ...[
                   const Wolf(WolfPose.connecting, height: 112),
                   const SizedBox(height: 14),
                 ],

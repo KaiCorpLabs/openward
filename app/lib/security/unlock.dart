@@ -233,6 +233,18 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                                     ),
                             ),
                             const SizedBox(height: 20),
+                            if (!paused) ...[
+                              // Which app asks for the password.
+                              Text(
+                                'Vaelik',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
                             Semantics(
                               header: true,
                               child: Text(

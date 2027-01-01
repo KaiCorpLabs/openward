@@ -567,7 +567,7 @@ class PaneContent extends ConsumerWidget {
   /// Has the keyboard.
   final bool active;
 
-  /// The theme's terminal card, when it has one (a tab with one pane).
+  /// Alone in its tab: with the theme's terminal card, when it has one.
   final bool inset;
 
   /// A few lines of height: the card gives them its margins.
@@ -616,7 +616,7 @@ class PaneContent extends ConsumerWidget {
             : c.everConnected
             ? null
             : c.phase == Phase.connecting && !c.isLocal
-            ? ConnectingCard(controller: c)
+            ? ConnectingCard(controller: c, wolf: inset)
             : failed
             ? FailureCard(controller: c)
             : null;

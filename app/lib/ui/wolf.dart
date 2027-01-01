@@ -1,7 +1,7 @@
 // The brand's wolf, for three moments only: no hosts yet, connecting and the
 // vault locked. Never beside a terminal in use nor with a security warning,
 // and never in place of the mark. The paths and colors are those of
-// assets/brand/vaelik/svg/lobo-*.svg.
+// assets/brand/vaelik/svg/lobo-*.svg, all of straight lines.
 
 import 'package:flutter/material.dart';
 

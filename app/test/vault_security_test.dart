@@ -742,6 +742,7 @@ void main() {
       core.phase(VaultPhase.locked);
       await tester.pumpAndSettle();
       expect(find.byType(VaelikMark), findsNothing);
+      expect(find.text('Vaelik'), findsOneWidget);
       expect(tester.widget<Wolf>(find.byType(Wolf)).pose, WolfPose.locked);
 
       final fieldFinder = find.byKey(const ValueKey('vault.password'));

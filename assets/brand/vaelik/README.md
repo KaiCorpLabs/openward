@@ -4,7 +4,7 @@ Identidad aprobada el 30 de diciembre de 2026: una V cuyos brazos son las orejas
 
 ## Archivos
 
-Todo está en `svg/`, con trazados rectos y colores lisos.
+Todo está en `svg/`, en vectores y con colores lisos. El símbolo y el lobo son de trazos rectos, salvo el túnel de `lobo-tunel`.
 
 | Archivos | Qué son |
 |---|---|
