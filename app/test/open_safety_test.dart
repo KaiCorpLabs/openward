@@ -174,11 +174,17 @@ void main(List<String> args) {
       expect(File('${target.path}/copia.txt').existsSync(), isTrue);
     }
 
-    // The next day; and the other run has ended.
-    await cleanStaleOpenCopies(
-      temp: tmp,
-      now: DateTime.now().add(const Duration(days: 2)),
-    );
+    // The next day; and the other run has ended. Windows may take a moment
+    // to let go of what a killed process had locked.
+    final wait = Stopwatch()..start();
+    while (true) {
+      await cleanStaleOpenCopies(
+        temp: tmp,
+        now: DateTime.now().add(const Duration(days: 2)),
+      );
+      if (!open.existsSync() || wait.elapsed.inSeconds >= 10) break;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     expect(old.existsSync(), isFalse, reason: 'a version before the lock');
     expect(open.existsSync(), isFalse, reason: 'its run ended');
     expect(other.existsSync(), isTrue);
