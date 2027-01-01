@@ -104,12 +104,6 @@ abstract class AppLocalizations {
   /// **'Acerca de'**
   String get about;
 
-  /// No description provided for @aboutVersion.
-  ///
-  /// In es, this message translates to:
-  /// **'Vaelik {version}'**
-  String aboutVersion(String version);
-
   /// No description provided for @accessibility.
   ///
   /// In es, this message translates to:
@@ -338,6 +332,24 @@ abstract class AppLocalizations {
   /// **'{name}: no se pudo conectar. {why}'**
   String announceFailed(String name, String why);
 
+  /// No description provided for @announceOutput.
+  ///
+  /// In es, this message translates to:
+  /// **'Leer la salida nueva'**
+  String get announceOutput;
+
+  /// No description provided for @announceOutputHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Con un lector de pantalla, dice lo que sale en el terminal cuando se detiene, tal como se ve: también una contraseña que muestre un programa. No lo hace en los programas a pantalla completa.'**
+  String get announceOutputHelp;
+
+  /// No description provided for @announceOutputMore.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 línea más arriba} other{{count} líneas más arriba}}'**
+  String announceOutputMore(int count);
+
   /// No description provided for @announcePrompt.
   ///
   /// In es, this message translates to:
@@ -349,6 +361,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{name}: se cortó, reconectando'**
   String announceReconnecting(String name);
+
+  /// No description provided for @announceTransferFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha copiado «{name}»: {why}'**
+  String announceTransferFailed(String name, String why);
+
+  /// No description provided for @announceTransfersDone.
+  ///
+  /// In es, this message translates to:
+  /// **'{failed, plural, =0{Transferencias terminadas} =1{Transferencias terminadas, 1 con error} other{Transferencias terminadas, {failed} con error}}'**
+  String announceTransfersDone(int failed);
 
   /// No description provided for @announceTunnelFailed.
   ///
@@ -545,7 +569,7 @@ abstract class AppLocalizations {
   /// No description provided for @broadcastBanner.
   ///
   /// In es, this message translates to:
-  /// **'{count, plural, =1{Broadcast: lo que escribas va a 1 de {total} paneles ({names}).} other{Broadcast: lo que escribas va a {count} de {total} paneles ({names}).}}'**
+  /// **'{count, plural, =1{Difusión: lo que escribas va a 1 de {total} paneles ({names}).} other{Difusión: lo que escribas va a {count} de {total} paneles ({names}).}}'**
   String broadcastBanner(int count, int total, String names);
 
   /// No description provided for @broadcastExit.
@@ -557,19 +581,19 @@ abstract class AppLocalizations {
   /// No description provided for @broadcastOff.
   ///
   /// In es, this message translates to:
-  /// **'Apagar el broadcast'**
+  /// **'Apagar la difusión'**
   String get broadcastOff;
 
   /// No description provided for @broadcastOn.
   ///
   /// In es, this message translates to:
-  /// **'Broadcast en esta pestaña'**
+  /// **'Difusión en esta pestaña'**
   String get broadcastOn;
 
   /// No description provided for @broadcastPasteAlways.
   ///
   /// In es, this message translates to:
-  /// **'Con broadcast, pegar siempre lo pregunta, aunque sea una línea.'**
+  /// **'Con la difusión encendida, pegar siempre lo pregunta, aunque sea una línea.'**
   String get broadcastPasteAlways;
 
   /// No description provided for @broadcastPasteBody.
@@ -587,7 +611,7 @@ abstract class AppLocalizations {
   /// No description provided for @broadcastStatus.
   ///
   /// In es, this message translates to:
-  /// **'{count, plural, =1{Broadcast · 1 panel} other{Broadcast · {count} paneles}}'**
+  /// **'{count, plural, =1{Difusión · 1 panel} other{Difusión · {count} paneles}}'**
   String broadcastStatus(int count);
 
   /// No description provided for @bySsh.
@@ -1130,11 +1154,29 @@ abstract class AppLocalizations {
   /// **'Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con {keys}. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio. Dentro de tmux, GNU Screen o Mosh no hay historial: Vaelik no puede seguir ahí lo que escribes.'**
   String commandHistoryHelp(String keys);
 
+  /// No description provided for @commandNotSent.
+  ///
+  /// In es, this message translates to:
+  /// **'Este comando no se ha enviado. Si vuelves a intentarlo, no se enviará:'**
+  String get commandNotSent;
+
   /// No description provided for @commandPalette.
   ///
   /// In es, this message translates to:
   /// **'Paleta de comandos'**
   String get commandPalette;
+
+  /// No description provided for @commandWaiting.
+  ///
+  /// In es, this message translates to:
+  /// **'Al conectar se enviará este comando:'**
+  String get commandWaiting;
+
+  /// No description provided for @commandWaitingTyped.
+  ///
+  /// In es, this message translates to:
+  /// **'Al conectar se dejará escrito este comando:'**
+  String get commandWaitingTyped;
 
   /// No description provided for @conflictChoose.
   ///
@@ -1597,6 +1639,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'La usan {who}: seguirán nombrándola y no podrán entrar con ella.'**
   String deleteKeyUsed(String who);
+
+  /// No description provided for @deleteSnippetInUse.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 host lo ejecuta al conectar y dejará de hacerlo.} other{{count} hosts lo ejecutan al conectar y dejarán de hacerlo.}}'**
+  String deleteSnippetInUse(int count);
+
+  /// No description provided for @deleteSnippetTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Eliminar el snippet «{name}»?'**
+  String deleteSnippetTitle(String name);
 
   /// No description provided for @deleteStoredKeyBody.
   ///
@@ -2569,6 +2623,12 @@ abstract class AppLocalizations {
   /// **'Ya existe: {path}'**
   String fileExists(String path);
 
+  /// No description provided for @folderContents.
+  ///
+  /// In es, this message translates to:
+  /// **'Contenido de la carpeta'**
+  String get folderContents;
+
   /// No description provided for @forgetCredentialBody.
   ///
   /// In es, this message translates to:
@@ -2676,6 +2736,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.'**
   String get logAddressUnclear;
+
+  /// No description provided for @logsHitsInLogs.
+  ///
+  /// In es, this message translates to:
+  /// **'{total, plural, =1{1 coincidencia} other{{total} coincidencias}} en {logs, plural, =1{1 registro} other{{logs} registros}}'**
+  String logsHitsInLogs(int total, int logs);
 
   /// No description provided for @menuTab.
   ///
@@ -3576,12 +3642,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{Hemos encontrado 1 host en tu ~/.ssh/config.} other{Hemos encontrado {count} hosts en tu ~/.ssh/config.}}'**
   String importFound(int count);
-
-  /// No description provided for @importFrom.
-  ///
-  /// In es, this message translates to:
-  /// **'Importar de ~/.ssh/config'**
-  String get importFrom;
 
   /// No description provided for @importFromSshConfig.
   ///
@@ -5203,18 +5263,6 @@ abstract class AppLocalizations {
   /// **'A los {time} de la sesión'**
   String logsHitAt(String time);
 
-  /// No description provided for @logsHits.
-  ///
-  /// In es, this message translates to:
-  /// **'{count, plural, =1{1 coincidencia} other{{count} coincidencias}}'**
-  String logsHits(int count);
-
-  /// No description provided for @logsHitsIn.
-  ///
-  /// In es, this message translates to:
-  /// **'{count, plural, =1{en 1 registro} other{en {count} registros}}'**
-  String logsHitsIn(int count);
-
   /// No description provided for @logsHost.
   ///
   /// In es, this message translates to:
@@ -5382,12 +5430,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Abrir aquí'**
   String get logsOpenHere;
-
-  /// No description provided for @logsPick.
-  ///
-  /// In es, this message translates to:
-  /// **'Elige una sesión para ver lo último que se vio.'**
-  String get logsPick;
 
   /// No description provided for @logsRecorded.
   ///
@@ -5695,23 +5737,11 @@ abstract class AppLocalizations {
   /// **'Falta la ruta del socket del agente.'**
   String get missingSocket;
 
-  /// No description provided for @monthsShort.
-  ///
-  /// In es, this message translates to:
-  /// **'ene,feb,mar,abr,may,jun,jul,ago,sept,oct,nov,dic'**
-  String get monthsShort;
-
   /// No description provided for @moreActions.
   ///
   /// In es, this message translates to:
   /// **'Más acciones'**
   String get moreActions;
-
-  /// No description provided for @moreOptions.
-  ///
-  /// In es, this message translates to:
-  /// **'Más opciones'**
-  String get moreOptions;
 
   /// No description provided for @moshFallbackNoClient.
   ///
@@ -6220,7 +6250,7 @@ abstract class AppLocalizations {
   /// No description provided for @newsPanesTitle.
   ///
   /// In es, this message translates to:
-  /// **'Paneles y broadcast'**
+  /// **'Paneles y difusión'**
   String get newsPanesTitle;
 
   /// No description provided for @newsPanesTitle2.
@@ -6727,12 +6757,6 @@ abstract class AppLocalizations {
   /// **'Abrir'**
   String get open;
 
-  /// No description provided for @openATerminalFirst.
-  ///
-  /// In es, this message translates to:
-  /// **'Abre un terminal para ejecutarlo'**
-  String get openATerminalFirst;
-
   /// No description provided for @openAction.
   ///
   /// In es, this message translates to:
@@ -6934,7 +6958,7 @@ abstract class AppLocalizations {
   /// No description provided for @paletteBroadcast.
   ///
   /// In es, this message translates to:
-  /// **'Broadcast en esta pestaña (encender o apagar)'**
+  /// **'Difusión en esta pestaña (encender o apagar)'**
   String get paletteBroadcast;
 
   /// No description provided for @paletteChoose.
@@ -6942,6 +6966,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'elegir'**
   String get paletteChoose;
+
+  /// No description provided for @paletteClose.
+  ///
+  /// In es, this message translates to:
+  /// **'cerrar'**
+  String get paletteClose;
 
   /// No description provided for @paletteCloseOtherTabs.
   ///
@@ -7008,6 +7038,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'solo acciones'**
   String get paletteOnlyActions;
+
+  /// No description provided for @paletteOpen.
+  ///
+  /// In es, this message translates to:
+  /// **'abrir'**
+  String get paletteOpen;
 
   /// No description provided for @paletteRecent.
   ///
@@ -7170,6 +7206,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Pegar solo en {name}'**
   String pasteOnlyHere(String name);
+
+  /// No description provided for @pasteSendTo.
+  ///
+  /// In es, this message translates to:
+  /// **'Enviar a: {name}'**
+  String pasteSendTo(String name);
 
   /// No description provided for @pause.
   ///
@@ -7428,6 +7470,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{kex} (poscuántico)'**
   String postQuantumKex(String kex);
+
+  /// No description provided for @postQuantumTip.
+  ///
+  /// In es, this message translates to:
+  /// **'Poscuántico: el intercambio de claves está pensado para que quien grabe hoy la conexión no pueda descifrarla más adelante con un ordenador cuántico.'**
+  String get postQuantumTip;
 
   /// No description provided for @pressEnterAtTheEnd.
   ///
@@ -8167,6 +8215,18 @@ abstract class AppLocalizations {
   /// **'Repítela'**
   String get repeatPassphrase;
 
+  /// No description provided for @replaceWorkspaceBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Ahora guarda {before}. Pasará a guardar las pestañas abiertas: {after}. Esto no se puede deshacer.'**
+  String replaceWorkspaceBody(String before, String after);
+
+  /// No description provided for @replaceWorkspaceTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Reemplazar «{name}»?'**
+  String replaceWorkspaceTitle(String name);
+
   /// No description provided for @reportCopied.
   ///
   /// In es, this message translates to:
@@ -8506,7 +8566,7 @@ abstract class AppLocalizations {
   /// No description provided for @runSnippetBroadcast.
   ///
   /// In es, this message translates to:
-  /// **'Va a los {count} paneles que reciben el broadcast'**
+  /// **'Va a los {count} paneles que reciben la difusión'**
   String runSnippetBroadcast(int count);
 
   /// No description provided for @runSnippetHint.
@@ -8550,6 +8610,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Más ancha'**
   String get sidebarWider;
+
+  /// No description provided for @snippetNotSentTo.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha enviado a {names}: su sesión no estaba lista o ha cambiado.'**
+  String snippetNotSentTo(String names);
+
+  /// No description provided for @snippetQueuedNotSent.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha enviado a {name} el comando que esperaba a la conexión.'**
+  String snippetQueuedNotSent(String name);
 
   /// No description provided for @snippetReviewHelp.
   ///
@@ -8640,12 +8712,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'No se ha podido guardar la clave: {error}'**
   String saveKeyFailed(String error);
-
-  /// No description provided for @saveNewHost.
-  ///
-  /// In es, this message translates to:
-  /// **'Guardar un host nuevo'**
-  String get saveNewHost;
 
   /// No description provided for @saveOpenTabs.
   ///
@@ -8899,12 +8965,6 @@ abstract class AppLocalizations {
   /// **'Elige el puerto.'**
   String get serialPortMissing;
 
-  /// No description provided for @serialPortsAgain.
-  ///
-  /// In es, this message translates to:
-  /// **'Buscar otra vez'**
-  String get serialPortsAgain;
-
   /// No description provided for @serialPortsNone.
   ///
   /// In es, this message translates to:
@@ -8922,12 +8982,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Enviar un break por el puerto serie'**
   String get serialSendBreak;
-
-  /// No description provided for @serialShort.
-  ///
-  /// In es, this message translates to:
-  /// **'Serie'**
-  String get serialShort;
 
   /// No description provided for @serialStopBits.
   ///
@@ -9190,7 +9244,7 @@ abstract class AppLocalizations {
   /// No description provided for @shortcutNewHost.
   ///
   /// In es, this message translates to:
-  /// **'Guarda un host nuevo'**
+  /// **'Crea un nuevo host'**
   String get shortcutNewHost;
 
   /// No description provided for @shortcutNextTab.
@@ -9541,6 +9595,12 @@ abstract class AppLocalizations {
   /// **'sudo systemctl restart {open}servicio{close}'**
   String snippetScriptExample(String open, String close);
 
+  /// No description provided for @snippetSendAgain.
+  ///
+  /// In es, this message translates to:
+  /// **'Repetir ahí'**
+  String get snippetSendAgain;
+
   /// No description provided for @snippetTypeOnlyNote.
   ///
   /// In es, this message translates to:
@@ -9574,7 +9634,7 @@ abstract class AppLocalizations {
   /// No description provided for @snippetsHowToRun.
   ///
   /// In es, this message translates to:
-  /// **'En un terminal: {shortcut} o el botón «Snippets» de la barra de estado. Con broadcast, van a todos los paneles que reciben.'**
+  /// **'En un terminal: {shortcut} o el botón «Snippets» de la barra de estado. Con la difusión encendida, van a todos los paneles que reciben.'**
   String snippetsHowToRun(String shortcut);
 
   /// No description provided for @snippetsIntro.
@@ -9694,7 +9754,7 @@ abstract class AppLocalizations {
   /// No description provided for @startShortcutNewHost.
   ///
   /// In es, this message translates to:
-  /// **'host nuevo'**
+  /// **'nuevo host'**
   String get startShortcutNewHost;
 
   /// No description provided for @startShortcutSearch.
@@ -9922,7 +9982,7 @@ abstract class AppLocalizations {
   /// No description provided for @systemByBanner.
   ///
   /// In es, this message translates to:
-  /// **'Por el banner del servidor:'**
+  /// **'Por el mensaje del servidor:'**
   String get systemByBanner;
 
   /// No description provided for @systemByOsRelease.
@@ -9976,7 +10036,7 @@ abstract class AppLocalizations {
   /// No description provided for @systemNotYet.
   ///
   /// In es, this message translates to:
-  /// **'Se sabrá al conectar, por el banner del servidor.'**
+  /// **'Se sabrá al conectar, por el mensaje del servidor.'**
   String get systemNotYet;
 
   /// No description provided for @systemOnNextConnection.
@@ -10192,7 +10252,7 @@ abstract class AppLocalizations {
   /// No description provided for @termiusLeavesChains.
   ///
   /// In es, this message translates to:
-  /// **'Cadenas de saltos (host chaining): añádelas a mano'**
+  /// **'Saltos entre hosts: añádelos a mano'**
   String get termiusLeavesChains;
 
   /// No description provided for @termiusLeavesKeys.
@@ -10284,12 +10344,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Tema en claro'**
   String get themeForLight;
-
-  /// No description provided for @themeHelp.
-  ///
-  /// In es, this message translates to:
-  /// **'En claro, Papel; en oscuro, Grafito.'**
-  String get themeHelp;
 
   /// No description provided for @themeLight.
   ///
@@ -10960,7 +11014,7 @@ abstract class AppLocalizations {
   /// No description provided for @warnHostChain.
   ///
   /// In es, this message translates to:
-  /// **'Las cadenas de saltos de Termius no se han traído: añade los saltos a mano en cada host.'**
+  /// **'Los saltos entre hosts de Termius no se han traído: añádelos a mano en cada host.'**
   String get warnHostChain;
 
   /// No description provided for @warnIncludeTooDeep.
@@ -11131,10 +11185,16 @@ abstract class AppLocalizations {
   /// **'Qué hay de nuevo'**
   String get whatsNew;
 
+  /// No description provided for @whatsNewAll.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver también lo anterior'**
+  String get whatsNewAll;
+
   /// No description provided for @whatsNewIntro.
   ///
   /// In es, this message translates to:
-  /// **'Todo lo que hacías con tu cliente anterior, ya aquí. Lo verás una vez; está también en Ajustes › General.'**
+  /// **'Lo nuevo de Vaelik. Está también en Ajustes › General.'**
   String get whatsNewIntro;
 
   /// No description provided for @whatsNewReport.
@@ -11178,6 +11238,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Sin frase de paso'**
   String get withoutPassphrase;
+
+  /// No description provided for @workspaceNameTaken.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay un espacio de trabajo con ese nombre.'**
+  String get workspaceNameTaken;
 
   /// No description provided for @workspaceNumbered.
   ///

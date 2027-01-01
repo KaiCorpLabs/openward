@@ -1,7 +1,6 @@
 // Sizes, dates, permissions and times as the browser shows them.
 
-import 'package:intl/intl.dart';
-
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 
 const _units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -15,30 +14,26 @@ String formatSize(AppLocalizations l, int bytes) {
     unit++;
   }
   final digits = unit == 0 || value >= 10 ? 0 : 1;
-  final number = NumberFormat.decimalPatternDigits(
-    locale: l.localeName,
-    decimalDigits: digits,
-  ).format(value);
+  final number = formatDecimal(l, value, digits);
   return '$number ${_units[unit]}';
 }
 
 /// `hoy 10:02`, `ayer 18:40`, `12 oct`, or with the year if it is not this
-/// one.
+/// one, all as the system's region writes them.
 String formatDate(AppLocalizations l, int? secondsSinceEpoch, {DateTime? now}) {
   if (secondsSinceEpoch == null) return '';
   final t = DateTime.fromMillisecondsSinceEpoch(secondsSinceEpoch * 1000);
   final today = now ?? DateTime.now();
-  final day = DateTime(t.year, t.month, t.day);
-  final days = DateTime(
+  // In UTC, where no day has 23 hours.
+  final days = DateTime.utc(
     today.year,
     today.month,
     today.day,
-  ).difference(day).inDays;
-  final time = DateFormat.Hm(l.localeName).format(t);
+  ).difference(DateTime.utc(t.year, t.month, t.day)).inDays;
+  final time = timeFormat(l).format(t);
   if (days == 0) return l.todayAt(time);
   if (days == 1) return l.yesterdayAt(time);
-  final pattern = t.year == today.year ? 'd MMM' : 'd MMM y';
-  return DateFormat(pattern, l.localeName).format(t).replaceAll('.', '');
+  return shortDate(l, t, year: t.year != today.year);
 }
 
 /// `rwxr-xr-x`.

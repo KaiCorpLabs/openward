@@ -127,7 +127,8 @@ pub struct Vault {
     unknown: usize,
     /// Rows that do not open. They stay in storage untouched.
     aside: Vec<SetAside>,
-    /// The last host or group deleted, until the vault is locked.
+    /// The last host, group, snippet or tunnel deleted, until the vault is
+    /// locked.
     last_deleted: Option<Deleted>,
     /// This device's own defaults, over the built-in ones: chosen in its
     /// settings, never stored in the vault nor synced.
@@ -137,7 +138,8 @@ pub struct Vault {
     on_change: Option<Box<dyn Fn() + Send>>,
 }
 
-/// A host or a group deleted, as it was, for [`Vault::undo_delete`].
+/// A host, a group, a snippet or a tunnel deleted, as it was, for
+/// [`Vault::undo_delete`].
 struct Deleted {
     id: ItemId,
     /// It, and a host's tunnels.
@@ -749,7 +751,7 @@ impl Vault {
         let gone: Vec<Item> = gone.iter().filter_map(|g| self.items.remove(g)).collect();
         if matches!(
             gone.first().map(|item| &item.body.data),
-            Some(Data::Host(_) | Data::Group(_))
+            Some(Data::Host(_) | Data::Group(_) | Data::Snippet(_) | Data::PortForward(_))
         ) {
             self.last_deleted = Some(Deleted {
                 id,
@@ -769,11 +771,12 @@ impl Vault {
         Ok(())
     }
 
-    /// Brings back the host or group `id`, if it is the last one deleted and
-    /// the vault was not locked since: with its own id, so that whatever
-    /// names it finds it again, and with its tunnels. What was inside a
-    /// group goes back into it, unless it was moved elsewhere meanwhile.
-    /// All in one transaction, or nothing.
+    /// Brings back the host, group, snippet or tunnel `id`, if it is the last
+    /// of them deleted and the vault was not locked since: with its own id,
+    /// so that whatever names it finds it again, and as it was, what this
+    /// version does not know included. A host comes with its tunnels. What
+    /// was inside a group goes back into it, unless it was moved elsewhere
+    /// meanwhile. All in one transaction, or nothing.
     pub fn undo_delete(&mut self, id: ItemId) -> Result<()> {
         if self.is_locked() {
             return Err(Error::Locked);

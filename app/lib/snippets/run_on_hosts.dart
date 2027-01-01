@@ -5,7 +5,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
@@ -16,6 +15,7 @@ import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
 import '../terminal/visible_text.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart' show heightForText;
 import 'snippets.dart';
 
 /// At most this many panes in one tab.
@@ -87,12 +87,11 @@ class _HostsDialog extends ConsumerStatefulWidget {
 class _HostsDialogState extends ConsumerState<_HostsDialog> {
   final _filter = TextEditingController();
   final Set<String> _chosen = {};
-  Map<String, String> _shownValues = {};
-  List<_ApprovedHost> _shownCommands = [];
-  late final Map<String, TextEditingController> _values = {
-    for (final name in widget.snippet.variables.asked)
-      name: TextEditingController(),
-  };
+  late final _values = snippetFields(widget.snippet);
+
+  /// The commands on view to be approved, made once: what is sent is what
+  /// was read. Null while the hosts are being chosen.
+  List<_ApprovedHost>? _reviewing;
 
   @override
   void dispose() {
@@ -133,179 +132,242 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
         h.tags.any((t) => t.toLowerCase().contains(f));
   }
 
-  void _send() {
-    final values = {for (final e in _values.entries) e.key: e.value.text};
-    if (!mapEquals(values, _shownValues)) {
-      setState(() {});
-      return;
-    }
-    Navigator.of(context).pop(_shownCommands);
+  void _review(List<HostView> chosen) {
+    final values = snippetValues(_values);
+    setState(
+      () => _reviewing = [
+        for (final h in chosen)
+          (
+            host: h,
+            text: renderSnippet(
+              script: widget.snippet.spec.script,
+              values: [
+                for (final e in {...builtinValuesForHost(h), ...values}.entries)
+                  SnippetValue(name: e.key, value: e.value),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final c = context.ow.colors;
-    final library = ref.watch(libraryProvider);
     final hosts = _hosts;
-    final shown = hosts.where(_matches).toList();
     final chosen = hosts.where((h) => _chosen.contains(h.id)).toList();
     final tooMany = chosen.length > runOnHostsMax;
-    _shownValues = {for (final e in _values.entries) e.key: e.value.text};
-    _shownCommands = [
-      for (final h in chosen)
-        (
-          host: h,
-          text: renderSnippet(
-            script: widget.snippet.spec.script,
-            values: [
-              for (final e in {
-                ...builtinValuesForHost(h),
-                ..._shownValues,
-              }.entries)
-                SnippetValue(name: e.key, value: e.value),
-            ],
-          ),
-        ),
-    ];
+    final reviewing = _reviewing;
     return AlertDialog(
       title: Text(l.runOnHostsTitle(visibleName(widget.snippet.spec.label))),
       content: SizedBox(
         width: 520,
-        height: 460,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final MapEntry(:key, :value) in _values.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: OwSpace.s4),
-                child: TextField(
-                  key: ValueKey('runOnHosts.value.$key'),
-                  controller: value,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(labelText: key),
-                ),
+        // The same in both steps: the buttons stay where they are.
+        height: 560,
+        child: reviewing == null
+            ? _choose(context, hosts, tooMany: tooMany)
+            : _commands(context, reviewing),
+      ),
+      actions: reviewing == null
+          ? [
+              OutlinedButton(
+                key: const ValueKey('runOnHosts.cancel'),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(l.cancel),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('runOnHosts.filter'),
-                    controller: _filter,
-                    autofocus: _values.isEmpty,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      hintText: l.runOnHostsFilter,
-                    ),
-                  ),
+              FilledButton(
+                key: const ValueKey('runOnHosts.review'),
+                onPressed: chosen.isEmpty || tooMany
+                    ? null
+                    : () => _review(chosen),
+                child: Text(l.review),
+              ),
+            ]
+          : [
+              OutlinedButton(
+                key: const ValueKey('runOnHosts.back'),
+                // Not the one that runs: Enter held down on «Review» would
+                // approve what nobody read.
+                autofocus: true,
+                onPressed: () => setState(() => _reviewing = null),
+                child: Text(l.back),
+              ),
+              FilledButton(
+                key: const ValueKey('runOnHosts.run'),
+                onPressed: () => Navigator.of(context).pop(reviewing),
+                child: Text(l.runOnHostsAction(reviewing.length)),
+              ),
+            ],
+    );
+  }
+
+  /// The values, the filter and the hosts, which scroll together: many
+  /// variables leave the hosts their room. The filter stays on top of them.
+  Widget _choose(
+    BuildContext context,
+    List<HostView> hosts, {
+    required bool tooMany,
+  }) {
+    final l = context.l10n;
+    final c = context.ow.colors;
+    final library = ref.watch(libraryProvider);
+    final shown = hosts.where(_matches).toList();
+    final note = TextStyle(fontSize: OwText.small, color: c.textMuted);
+    final filter = TextField(
+      key: const ValueKey('runOnHosts.filter'),
+      controller: _filter,
+      autofocus: _values.isEmpty,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search, size: OwIcon.large),
+        hintText: l.runOnHostsFilter,
+      ),
+    );
+    final all = TextButton(
+      key: const ValueKey('runOnHosts.all'),
+      onPressed: shown.isEmpty
+          ? null
+          : () => setState(() => _chosen.addAll(shown.map((h) => h.id))),
+      child: Text(l.runOnHostsAll),
+    );
+    final none = TextButton(
+      onPressed: _chosen.isEmpty ? null : () => setState(_chosen.clear),
+      child: Text(l.runOnHostsNone),
+    );
+    final top = ColoredBox(
+      color: c.raised,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: OwSpace.s2),
+        child: LayoutBuilder(
+          builder: (context, box) => box.maxWidth < heightForText(context, 400)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    filter,
+                    Wrap(alignment: WrapAlignment.end, children: [all, none]),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: filter),
+                    const SizedBox(width: OwSpace.s3),
+                    all,
+                    none,
+                  ],
                 ),
-                const SizedBox(width: OwSpace.s3),
-                TextButton(
-                  key: const ValueKey('runOnHosts.all'),
-                  onPressed: shown.isEmpty
-                      ? null
-                      : () => setState(
-                          () => _chosen.addAll(shown.map((h) => h.id)),
-                        ),
-                  child: Text(l.runOnHostsAll),
-                ),
-                TextButton(
-                  onPressed: _chosen.isEmpty
-                      ? null
-                      : () => setState(_chosen.clear),
-                  child: Text(l.runOnHostsNone),
-                ),
-              ],
-            ),
-            const SizedBox(height: OwSpace.s2),
-            Expanded(
-              child: ListView(
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: CustomScrollView(
+            key: const ValueKey('runOnHosts.choose'),
+            slivers: [
+              SliverList.list(
                 children: [
-                  // With the hosts, or in a small window with large text
-                  // there would be no room for them.
-                  Text(
-                    l.runOnHostsNote,
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: c.textMuted,
-                    ),
-                  ),
-                  if (library.hosts.any(startsAtLogin))
-                    Text(
-                      l.runOnHostsTelnet,
-                      key: const ValueKey('runOnHosts.telnet'),
-                      style: TextStyle(
-                        fontSize: OwText.small,
-                        color: c.textMuted,
+                  for (final (i, MapEntry(key: name, value: field))
+                      in _values.entries.indexed)
+                    Padding(
+                      // Above the first, its label would be cut.
+                      padding: EdgeInsets.only(
+                        top: i == 0 ? OwSpace.s3 : 0,
+                        bottom: OwSpace.s4,
                       ),
-                    ),
-                  for (final h in shown)
-                    CheckboxListTile(
-                      key: ValueKey('runOnHosts.host.${h.label}'),
-                      dense: true,
-                      value: _chosen.contains(h.id),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: Text(visibleName(h.label)),
-                      subtitle: Text(
-                        visibleName(
-                          [
-                            hostAddress(h),
-                            if (h.groupId != null)
-                              ?library.group(h.groupId!)?.name,
-                          ].join(' · '),
-                        ),
-                      ),
-                      onChanged: (v) => setState(
-                        () => v == true
-                            ? _chosen.add(h.id)
-                            : _chosen.remove(h.id),
+                      child: TextField(
+                        key: ValueKey('runOnHosts.value.$name'),
+                        controller: field,
+                        autofocus: i == 0,
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(labelText: name),
                       ),
                     ),
                 ],
               ),
-            ),
-            if (chosen.isNotEmpty && !tooMany) ...[
-              const SizedBox(height: OwSpace.s2),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(l.snippetReviewHelp),
-                      for (final command in _shownCommands)
-                        snippetCommandPreview(
-                          context,
-                          SnippetCommand(
-                            destination:
-                                '${command.host.label} · ${hostAddress(command.host)}',
-                            text: command.text,
-                          ),
-                        ),
-                    ],
+              // In a low window it would leave the hosts no room.
+              if (MediaQuery.sizeOf(context).height <
+                  heightForText(context, 560))
+                SliverToBoxAdapter(child: top)
+              else
+                PinnedHeaderSliver(child: top),
+              SliverToBoxAdapter(child: Text(l.runOnHostsNote, style: note)),
+              if (library.hosts.any(startsAtLogin))
+                SliverToBoxAdapter(
+                  child: Text(
+                    l.runOnHostsTelnet,
+                    key: const ValueKey('runOnHosts.telnet'),
+                    style: note,
                   ),
                 ),
+              SliverList.builder(
+                itemCount: shown.length,
+                itemBuilder: (context, i) {
+                  final h = shown[i];
+                  return CheckboxListTile(
+                    key: ValueKey('runOnHosts.host.${h.label}'),
+                    dense: true,
+                    value: _chosen.contains(h.id),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(visibleName(h.label)),
+                    subtitle: Text(
+                      visibleName(
+                        [
+                          hostAddress(h),
+                          if (h.groupId != null)
+                            ?library.group(h.groupId!)?.name,
+                        ].join(' · '),
+                      ),
+                    ),
+                    onChanged: (v) => setState(
+                      () =>
+                          v == true ? _chosen.add(h.id) : _chosen.remove(h.id),
+                    ),
+                  );
+                },
               ),
             ],
-            if (tooMany)
-              Text(
-                l.runOnHostsMax(runOnHostsMax),
-                style: TextStyle(fontSize: OwText.small, color: c.warn),
-              ),
-          ],
+          ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('runOnHosts.run'),
-          onPressed: chosen.isEmpty || tooMany ? null : _send,
-          child: Text(l.runOnHostsAction(chosen.length)),
-        ),
+        if (tooMany)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              l.runOnHostsMax(runOnHostsMax),
+              style: TextStyle(fontSize: OwText.small, color: c.warn),
+            ),
+          ),
       ],
+    );
+  }
+
+  /// What each host gets, to read before it is sent.
+  Widget _commands(BuildContext context, List<_ApprovedHost> commands) {
+    final l = context.l10n;
+    return SingleChildScrollView(
+      key: const ValueKey('runOnHosts.commands'),
+      // The keys that scroll a page reach it from the buttons.
+      primary: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l.snippetReviewHelp),
+          for (final command in commands)
+            snippetCommandPreview(
+              context,
+              SnippetCommand(
+                destination:
+                    '${command.host.label} · ${hostAddress(command.host)}',
+                text: command.text,
+              ),
+            ),
+          Text(
+            widget.snippet.spec.typeOnly
+                ? l.snippetTypeOnlyNote
+                : l.snippetWithEnter,
+          ),
+        ],
+      ),
     );
   }
 }

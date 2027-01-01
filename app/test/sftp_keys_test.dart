@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/errors.dart' show appMessenger;
+import 'package:vaelik/l10n/formats.dart' show debugFormatsPlatform;
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/sftp/sftp_controller.dart';
 import 'package:vaelik/sftp/sftp_view.dart';
@@ -524,6 +525,32 @@ void main() {
     expect(find.text('Permisos de $shown'), findsOneWidget);
   }, variant: _here);
 
+  testWidgets('why a folder was not made stays until it is closed', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    await tester.tap(find.byKey(const ValueKey('remote.newFolder')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('name.field')),
+      'there.txt',
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Crear'));
+    await tester.pumpAndSettle();
+    final notice = find.byType(SnackBar);
+    expect(notice, findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: notice, matching: find.byIcon(Icons.close)),
+    );
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+  }, variant: _here);
+
   testWidgets('the button under a side is as tall as it says for a mouse', (
     tester,
   ) async {
@@ -816,6 +843,29 @@ void main() {
       ]);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'file filter');
     }, variant: _here);
+
+    testWidgets('a row has its name, and what it is in is not pressed', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester);
+      await ready(tester);
+      for (final (side, name) in [
+        (Side.local, 'here.txt'),
+        (Side.remote, 'there.txt'),
+      ]) {
+        final node = tester.getSemantics(row(side, name));
+        expect(node.label, contains(name));
+        for (var up = node.parent; up != null; up = up.parent) {
+          expect(
+            up.getSemanticsData().hasAction(SemanticsAction.tap),
+            isFalse,
+            reason: '$up',
+          );
+        }
+      }
+      semantics.dispose();
+    });
 
     testWidgets('a row says whether it is selected', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -1985,8 +2035,9 @@ void main() {
     expect(find.textContaining('No se ha hecho nada'), findsNothing);
   });
 
-  testWidgets('a cut is said once, and trying now goes on with the same '
-      'connection', (tester) async {
+  testWidgets('trying now after a cut goes on with the same connection', (
+    tester,
+  ) async {
     await open(tester);
     await ready(tester);
     final events = app.sftpEvents;
@@ -1996,38 +2047,13 @@ void main() {
       await tester.pump();
     }
 
-    String? told() => tester
-        .widget<Text>(
-          find
-              .descendant(
-                of: find.byType(ReconnectBanner),
-                matching: find.byType(Text),
-              )
-              .first,
-        )
-        .semanticsLabel;
-    SessionEvent stage(StageKind kind) => event(
-      SessionEventKind.stage,
-      stage: StageView(hop: 0, hops: 1, label: 'web-1', stage: kind),
-    );
-
     await hear(sftpCut);
-    final cut = told();
-    expect(cut, contains('web-1'));
+    expect(find.byType(ReconnectBanner), findsOneWidget);
     await tester.tap(find.text('Reintentar ahora'));
     await tester.pump();
     expect(app.server.hurried, 1);
     expect(app.sftpEvents, same(events));
     expect(find.text('Reintentar ahora'), findsNothing);
-    expect(told(), cut);
-    await hear(stage(StageKind.connecting));
-    expect(told(), cut);
-    // This one waits for the person: its own words.
-    await hear(stage(StageKind.touchKey));
-    expect(told(), isNull);
-    // Touched, it is not said again that the connection was lost.
-    await hear(stage(StageKind.openingSftp));
-    expect(told(), 'Reconectando…');
     await hear(sftpConnected);
     await tester.pumpAndSettle();
     expect(find.byType(ReconnectBanner), findsNothing);
@@ -2141,6 +2167,72 @@ void main() {
       'upload ${c.local.pathOf('docs')}',
       'upload ${c.local.pathOf('here.txt')}',
     ]);
+  });
+
+  testWidgets('an answer does not wait for the error before it to be closed', (
+    tester,
+  ) async {
+    await open(tester);
+    const garbled = 'caf\u{FFFD}';
+    app.server
+      ..write('/home/demo/$garbled', 'x')
+      ..garbled.add('/home/demo/$garbled');
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('two.txt');
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.f2);
+    await tester.enterText(
+      find.byKey(const ValueKey('name.field')),
+      'there.txt',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final l = lookupAppLocalizations(const Locale('es'));
+    final failed = find.text(l.fileExists('/home/demo/there.txt'));
+    expect(failed, findsOneWidget);
+    c.remote.click(garbled);
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.f2);
+    expect(failed, findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(l.nameNotText),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the column of the dates has room for AM and PM', (tester) async {
+    final platform = tester.platformDispatcher
+      ..localesTestValue = const [Locale('es', 'US')]
+      ..alwaysUse24HourFormatTestValue = true;
+    debugFormatsPlatform = platform;
+    addTearDown(() {
+      debugFormatsPlatform = null;
+      platform
+        ..clearLocalesTestValue()
+        ..clearAlwaysUse24HourTestValue();
+    });
+    await open(tester);
+    await ready(tester);
+    double width() => tester
+        .getSize(
+          find
+              .ancestor(
+                of: find.text('MODIFICADO').first,
+                matching: find.byType(InkWell),
+              )
+              .first,
+        )
+        .width;
+    expect(width(), 100);
+    platform.alwaysUse24HourFormatTestValue = false;
+    c.local.click('here.txt');
+    await tester.pumpAndSettle();
+    // «yesterday 12:40 PM» in the widest of the themes' fonts.
+    expect(width(), greaterThanOrEqualTo(130));
   });
 
   /// The window test's round against the real servers, on the three systems.

@@ -4,12 +4,12 @@ import 'dart:ui' show AppExitType;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/backups.dart';
 import '../ui/confirm.dart';
@@ -231,7 +231,9 @@ class _StartOverSectionState extends ConsumerState<StartOverSection> {
           Builder(
             builder: (context) {
               final at = DateTime.fromMillisecondsSinceEpoch(p.at * 1000);
-              final date = DateFormat.yMMMd(l.localeName).add_Hm().format(at);
+              final date =
+                  '${shortDate(l, at, year: true)} '
+                  '${timeFormat(l).format(at)}';
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

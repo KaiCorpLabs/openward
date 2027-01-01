@@ -24,6 +24,25 @@ Antes de integrar en `main` o publicar una versión, comprueba que la CI de GitH
 
 El núcleo prohíbe `unsafe` (`unsafe_code = "forbid"`). Las únicas excepciones son crates de FFI aislados y revisados (bindings de Flutter, firmantes de plataforma, motores en C), un préstamo del descriptor del terminal local en `vaelik-pty` y el asignador de memoria con el que miden las pruebas, `vaelik-measure`.
 
+## Textos de la app
+
+Están en `app/lib/l10n/app_es.arb` y `app_en.arb`; tras cambiarlos, `flutter gen-l10n` desde `app/`. En español de España, de tú y sobrios.
+
+| Concepto | En español | En inglés |
+|---|---|---|
+| Escribir en varios paneles a la vez | difusión | broadcast |
+| Lo que el servidor dice al conectar | mensaje del servidor | banner |
+| Llegar a un host pasando por otros | saltos entre hosts | host chaining |
+| Crear un host guardado | nuevo host | new host |
+| Cifrado que resiste a un ordenador cuántico | poscuántico, con una frase que lo explique | post-quantum |
+| Dónde se guardan hosts, claves y snippets | vault | vault |
+| Comando guardado para reutilizarlo | snippet | snippet |
+| Hoja de recuperación del vault | kit | kit |
+
+- Los nombres de productos, archivos y protocolos no se traducen: tmux, Mosh, SOCKS, Keychain.
+- Un texto no se reutiliza dentro de otro ni se pasa a minúsculas en el código: cada frase tiene su clave, con huecos para lo que cambia.
+- Fechas, horas y números salen de `app/lib/l10n/formats.dart`, que los escribe según la región del sistema. Solo los nombres de archivo llevan un formato fijo.
+
 ## Datos de prueba
 
 No incluyas en el repositorio grabaciones de terminal, capturas ni logs con hosts, usuarios, rutas o claves reales. Graba en contenedores desechables con datos sintéticos.

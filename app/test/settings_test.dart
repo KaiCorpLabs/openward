@@ -119,6 +119,13 @@ void main() {
     expect(Settings.fromJson({'font_size': 13}).readOsRelease, isFalse);
   });
 
+  test('new output is read aloud unless turned off', () {
+    expect(Settings.fromJson({'font_size': 13}).announceOutput, isTrue);
+    final off = const Settings().copyWith(announceOutput: false);
+    expect(Settings.fromJson(off.toJson()).announceOutput, isFalse);
+    expect(off, isNot(const Settings()));
+  });
+
   /// Option as Alt was a yes or no; now it says which.
   test('the Option keys as Alt: the old yes or no, and which', () {
     expect(

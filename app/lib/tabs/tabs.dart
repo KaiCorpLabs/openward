@@ -5,7 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/errors.dart' show appNavigator, reportUncaught;
+import '../core/errors.dart' show appMessenger, appNavigator, reportUncaught;
 import '../core/local_documents.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
@@ -21,10 +21,14 @@ import '../snippets/snippets.dart'
         SnippetCommand,
         snippetsProvider,
         prepareStartupSnippet,
-        reviewSnippetCommands;
+        reviewSnippetCommands,
+        snippetDestination,
+        tellNotSent,
+        terminalNames;
 import '../src/rust/api/app.dart' show Vaelik;
 import '../src/rust/api/vault.dart';
 import '../terminal/controller.dart';
+import '../terminal/visible_text.dart' show visibleName;
 import 'panes.dart';
 
 export 'panes.dart' show DropSide, Pane, PaneNode, PaneSplit, Panes, paneNames;
@@ -285,14 +289,15 @@ class TabsNotifier extends Notifier<TabsState> {
           await WidgetsBinding.instance.endOfFrame;
           final context = appNavigator.currentContext;
           if (context == null || !context.mounted || c.isDisposed) return false;
-          final connected = c.connected;
           return reviewSnippetCommands(
             context,
             label: snippet.spec.label,
             commands: [
               SnippetCommand(
-                destination:
-                    '${c.displayTitle} · ${connected?.host ?? ""}:${connected?.port ?? ""}',
+                destination: snippetDestination(
+                  c,
+                  name: terminalNames(context, state)[c],
+                ),
                 text: text,
               ),
             ],
@@ -300,6 +305,12 @@ class TabsNotifier extends Notifier<TabsState> {
           );
         },
       );
+      c.onQueuedLost = () {
+        final context = appMessenger.currentContext;
+        if (context == null || !ref.mounted) return;
+        final name = terminalNames(context, state)[c] ?? c.displayTitle;
+        tellNotSent((l) => l.snippetQueuedNotSent(visibleName(name)));
+      };
     }
     return c;
   }

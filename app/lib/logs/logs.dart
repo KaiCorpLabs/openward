@@ -5,13 +5,13 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/address.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../home/start_page.dart' show durationText;
 import '../l10n/app_localizations.dart';
+import '../l10n/formats.dart';
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 
@@ -231,6 +231,9 @@ String logStopText(AppLocalizations l, LogStop stop) => switch (stop) {
 
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
+/// Not 24 hours less: the day that the clocks change has 23 or 25.
+DateTime _dayBefore(DateTime t) => DateTime(t.year, t.month, t.day - 1);
+
 /// Sessions by the day they began, the newest day first; each day keeps
 /// the order it was given (newest first).
 List<(DateTime, List<LogEntry>)> byDay(Iterable<LogEntry> entries) {
@@ -243,46 +246,34 @@ List<(DateTime, List<LogEntry>)> byDay(Iterable<LogEntry> entries) {
   return out;
 }
 
-/// «Hoy · miércoles 28», «Ayer · martes 27», «lunes 26»; another month
-/// says it, another year too.
+/// «Hoy · miércoles, 28 de octubre», «Ayer · martes, 27 de octubre», «lunes,
+/// 26 de octubre»; another year says it.
 String dayTitle(AppLocalizations l, DateTime day, {DateTime? now}) {
   final today = _day(now ?? DateTime.now());
-  final lang = l.localeName;
-  final name = DateFormat('EEEE d', lang).format(day);
+  final name = longDay(l, day, year: day.year != today.year);
   if (day == today) return '${l.logsToday} · $name';
-  if (day == today.subtract(const Duration(days: 1))) {
-    return '${l.logsYesterday} · $name';
-  }
-  if (day.year != today.year) {
-    return DateFormat('EEEE d MMM y', lang).format(day).replaceAll('.', '');
-  }
-  if (day.month != today.month) {
-    return DateFormat('EEEE d MMM', lang).format(day).replaceAll('.', '');
-  }
+  if (day == _dayBefore(today)) return '${l.logsYesterday} · $name';
   return name;
 }
 
 /// «10:05 – 11:02», or «10:42 – ahora» while it goes on.
 String timeRange(AppLocalizations l, LogEntry e) {
-  final hm = DateFormat.Hm(l.localeName);
+  final hour = timeFormat(l);
   final end = ended(e);
-  return '${hm.format(started(e))} – '
-      '${end == null ? l.logsNow : hm.format(end)}';
+  return '${hour.format(started(e))} – '
+      '${end == null ? l.logsNow : hour.format(end)}';
 }
 
-/// When it began, in a few words: «hoy, 10:05», «ayer, 18:10», «26 oct,
+/// When it began, in a few words: «hoy 10:05», «ayer 18:10», «26 oct,
 /// 11:05».
 String whenText(AppLocalizations l, LogEntry e, {DateTime? now}) {
   final at = started(e);
   final today = _day(now ?? DateTime.now());
   final day = _day(at);
-  final time = DateFormat.Hm(l.localeName).format(at);
-  if (day == today) return '${l.logsToday.toLowerCase()}, $time';
-  if (day == today.subtract(const Duration(days: 1))) {
-    return '${l.logsYesterday.toLowerCase()}, $time';
-  }
-  final date = DateFormat('d MMM', l.localeName).format(at).replaceAll('.', '');
-  return '$date, $time';
+  final time = timeFormat(l).format(at);
+  if (day == today) return l.todayAt(time);
+  if (day == _dayBefore(today)) return l.yesterdayAt(time);
+  return '${shortDate(l, at)}, $time';
 }
 
 /// «42 min» or «1 h 45 min»; a session still going says so far.

@@ -178,6 +178,7 @@ class Settings {
     this.shortcutProfile = ShortcutProfile.system,
     this.terminalKeysFirst = false,
     this.autocomplete = true,
+    this.announceOutput = true,
     this.openWith = '',
   });
 
@@ -282,6 +283,9 @@ class Settings {
   /// command history on).
   final bool autocomplete;
 
+  /// A screen reader says what comes out in the terminal.
+  final bool announceOutput;
+
   /// The program remote files were last opened with («Abrir con…»).
   final String openWith;
 
@@ -349,6 +353,7 @@ class Settings {
     ShortcutProfile? shortcutProfile,
     bool? terminalKeysFirst,
     bool? autocomplete,
+    bool? announceOutput,
     String? openWith,
   }) => Settings(
     fontSize: fontSize ?? this.fontSize,
@@ -388,6 +393,7 @@ class Settings {
     shortcutProfile: shortcutProfile ?? this.shortcutProfile,
     terminalKeysFirst: terminalKeysFirst ?? this.terminalKeysFirst,
     autocomplete: autocomplete ?? this.autocomplete,
+    announceOutput: announceOutput ?? this.announceOutput,
     openWith: openWith ?? this.openWith,
   );
 
@@ -450,6 +456,7 @@ class Settings {
     'shortcut_profile': shortcutProfile.name,
     'terminal_keys_first': terminalKeysFirst,
     'autocomplete': autocomplete,
+    'announce_output': announceOutput,
     if (openWith.isNotEmpty) 'open_with': openWith,
   };
 
@@ -538,6 +545,7 @@ class Settings {
       ),
       terminalKeysFirst: flag('terminal_keys_first', d.terminalKeysFirst),
       autocomplete: flag('autocomplete', d.autocomplete),
+      announceOutput: flag('announce_output', d.announceOutput),
       openWith: text('open_with', d.openWith),
     );
   }

@@ -55,7 +55,7 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
       ...rows([
         (l.shortcutPalette, AppShortcut.palette),
         (l.openLocal, AppShortcut.openLocal),
-        (l.saveNewHost, AppShortcut.newHost),
+        (l.newHost, AppShortcut.newHost),
         (l.shortcutHosts, AppShortcut.hosts),
         (l.logs, AppShortcut.logs),
         (l.closeTab, AppShortcut.closeTab),

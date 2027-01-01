@@ -83,12 +83,15 @@ class LatencyChip extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(ow.shape.radius),
           onTap: () => showConnectionInfo(context, c),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OwSpace.s3,
-              vertical: OwSpace.s1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: OwSize.control(28)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OwSpace.s3,
+                vertical: OwSpace.s1,
+              ),
+              child: text,
             ),
-            child: text,
           ),
         ),
       ),

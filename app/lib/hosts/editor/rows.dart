@@ -595,7 +595,8 @@ class _TagsFieldState extends State<TagsField> {
                   ),
                   IconButton(
                     tooltip: l.removeTag(t),
-                    visualDensity: OwSize.density,
+                    // The compact density would take 8 off these.
+                    visualDensity: VisualDensity.standard,
                     constraints: BoxConstraints(
                       minWidth: OwSize.control(28),
                       minHeight: OwSize.control(28),

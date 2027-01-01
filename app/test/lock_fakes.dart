@@ -35,6 +35,20 @@ class QuietSession extends FakeSession {
   @override
   TermFrame? poll() => null;
 
+  /// What answers yes or no has to: null is neither.
+  @override
+  bool key({
+    required int hidUsage,
+    required KeyKind kind,
+    required int mods,
+    required String text,
+    required int unshifted,
+  }) => true;
+  @override
+  bool pauseLog({required bool paused}) => true;
+  @override
+  bool sendBreak() => false;
+
   /// The rest (the size, the theme, the focus) is nothing to these tests.
   @override
   dynamic noSuchMethod(Invocation invocation) => null;

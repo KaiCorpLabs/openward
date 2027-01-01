@@ -81,21 +81,25 @@ class SidebarRail extends ConsumerWidget {
               children: [
                 if (favorites.isNotEmpty) divider(),
                 Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    children: [
-                      for (final h in favorites)
-                        Center(
-                          child: _FavoriteButton(
-                            host: h,
-                            sessions: [
-                              for (final s in sessions)
-                                if (s.hostId == h.id) s,
-                            ],
+                  // In the order they are in, for Tab: those out of view are
+                  // laid out behind the buttons, and would go in among them.
+                  child: FocusTraversalGroup(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        for (final h in favorites)
+                          Center(
+                            child: _FavoriteButton(
+                              host: h,
+                              sessions: [
+                                for (final s in sessions)
+                                  if (s.hostId == h.id) s,
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 if (open.isNotEmpty) ...[
@@ -289,11 +293,13 @@ class _OpenItem extends StatelessWidget {
     final c = context.ow.colors;
     final env = tabHost(tab, library)?.environment;
     final t = tab;
-    final status = t is SessionTab
-        ? (t.panes.active.controller ?? t.panes.controllers.firstOrNull)?.let(
-            tabStatus,
-          )
-        : null;
+    final shown = switch (t) {
+      SessionTab(:final panes) =>
+        panes.active.controller ?? panes.controllers.firstOrNull,
+      SftpTab(:final controller) => controller,
+      PageTab() => null,
+    };
+    final status = shown == null ? null : tabStatus(shown);
     return SizedBox(
       width: 260,
       child: Row(
@@ -442,10 +448,14 @@ class _RailButton extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(ow.shape.row),
                 onTap: onPressed,
-                child: SizedBox(
-                  width: 40,
-                  height: 36,
-                  child: Center(child: child),
+                // Taller where the count does not fit: with large text.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    maxWidth: 40,
+                    minHeight: 36,
+                  ),
+                  child: Center(heightFactor: 1, child: child),
                 ),
               ),
             ),
@@ -454,8 +464,4 @@ class _RailButton extends StatelessWidget {
       ),
     );
   }
-}
-
-extension<T extends Object> on T {
-  R let<R>(R Function(T) f) => f(this);
 }

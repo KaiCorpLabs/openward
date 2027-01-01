@@ -448,9 +448,8 @@ void connectAgain(WidgetRef ref, LogEntry e) {
 void _connectTo(TabsNotifier tabs, LogEntry e) {
   if (logTarget(e) case final t?) return tabs.openAddress(t);
   final messenger = appMessenger.currentState;
-  messenger?.showSnackBar(
-    SnackBar(content: Text(messenger.context.l10n.logAddressUnclear)),
-  );
+  if (messenger == null) return;
+  showPlainErrorNotice(messenger, messenger.context.l10n.logAddressUnclear);
 }
 
 /// Saves a session with a note, or changes its note.
@@ -555,7 +554,7 @@ Future<void> exportLog(
     });
     if (!read) return;
     if (none) {
-      messenger.showSnackBar(SnackBar(content: Text(l.logExportNoText)));
+      showPlainErrorNotice(messenger, l.logExportNoText);
       return;
     }
   }
@@ -571,7 +570,7 @@ Future<void> exportLog(
   );
   if (!done) return to.cancel();
   if (await to.finish()) {
-    messenger.showSnackBar(SnackBar(content: Text(l.logExported(to.shown))));
+    showAnswerNotice(messenger, l.logExported(to.shown));
   }
 }
 
@@ -972,8 +971,7 @@ class _ExportMenu extends ConsumerWidget {
     });
     if (!done || !context.mounted) return;
     if (!long) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.logCopied)));
+      showAnswerNotice(ScaffoldMessenger.of(context), l.logCopied);
       return;
     }
     final export = await confirmAction(

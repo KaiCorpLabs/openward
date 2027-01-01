@@ -45,7 +45,10 @@ class StatusBar extends ConsumerWidget {
     final pq = k?.postQuantum ?? false;
     final color = failed ? c.danger : c.textMuted;
     final small = TextStyle(fontSize: OwText.small, color: color);
-    final Widget line;
+
+    // What it says, for a screen reader where the line is one control.
+    var said = '';
+    final Widget Function({required bool scrolls}) line;
     if (k != null) {
       // The algorithms and the route are in the latency's card and in the
       // connection's details: here, how it is doing.
@@ -57,8 +60,20 @@ class StatusBar extends ConsumerWidget {
         // says when the server is late).
         if (ssh && !k.mosh) LatencyChip(controller: s),
       ];
-      final row = Row(
-        mainAxisSize: touchFirst ? MainAxisSize.min : MainAxisSize.max,
+      final rtt = ssh && !k.mosh ? s.rttMs : null;
+      said = [
+        l.statusConnected,
+        if (pq) l.postQuantum,
+        if (k.mosh) 'Mosh',
+        if (k.protocol == ProtocolKind.telnet) l.statusUnencrypted,
+        if (k.protocol == ProtocolKind.serial) k.host,
+        if (s.persistent case final p?) p.inTmux ? 'tmux' : l.tmuxMissing,
+        if (rtt != null)
+          s.rttHigh ? l.latencyHighLabel(rtt) : l.latencyLabel(rtt),
+        ?via,
+      ].join(', ');
+      Widget row({required bool scrolls}) => Row(
+        mainAxisSize: scrolls ? MainAxisSize.min : MainAxisSize.max,
         children: [
           Icon(
             switch (k.protocol) {
@@ -84,7 +99,10 @@ class StatusBar extends ConsumerWidget {
             ),
           ),
           if (touchFirst) ...latency,
-          if (pq) ...[const SizedBox(width: 8), Pill(l.postQuantum)],
+          if (pq) ...[
+            const SizedBox(width: 8),
+            Tooltip(message: l.postQuantumTip, child: Pill(l.postQuantum)),
+          ],
           // Over Mosh: the session roams, and SSH only started it.
           if (k.mosh) ...[
             const SizedBox(width: 8),
@@ -122,13 +140,16 @@ class StatusBar extends ConsumerWidget {
             ),
         ],
       );
-      // A finger moves along what does not fit; the shield and how it is
+      // It moves along with what does not fit; the shield and how it is
       // doing come first.
-      line = touchFirst
-          ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: row)
-          : row;
+      line = ({required scrolls}) => scrolls
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: row(scrolls: true),
+            )
+          : row(scrolls: false);
     } else {
-      line = Row(
+      line = ({required scrolls}) => Row(
         children: [
           Icon(
             stalled
@@ -163,7 +184,8 @@ class StatusBar extends ConsumerWidget {
       // Narrow (a small window, a pane of a split), the actions as icons:
       // their names stay in the tooltips, nothing is cut without a word.
       builder: (context, box) {
-        final narrow = box.maxWidth < 640;
+        // Larger text takes the room of the words sooner.
+        final narrow = box.maxWidth < heightForText(context, 640);
         // And on a phone the chips too: with their words there would be no
         // room for the line itself.
         final phone = narrow && touchFirst;
@@ -194,13 +216,12 @@ class StatusBar extends ConsumerWidget {
               // Connected, the line opens the connection's details.
               Expanded(
                 child: k != null
-                    ? InkWell(
+                    ? _ConnectedLine(
+                        said: touchFirst || narrow ? said : null,
                         onTap: () => showConnectionInfo(context, s),
-                        child: touchFirst
-                            ? SizedBox(height: double.infinity, child: line)
-                            : line,
+                        child: line(scrolls: touchFirst || narrow),
                       )
-                    : line,
+                    : line(scrolls: false),
               ),
               if (failure?.kind == FailureKind.hostKeyChanged)
                 TextButton(
@@ -264,6 +285,42 @@ class StatusBar extends ConsumerWidget {
   }
 }
 
+/// How the connection is doing, which opens its details.
+class _ConnectedLine extends StatelessWidget {
+  const _ConnectedLine({
+    required this.said,
+    required this.onTap,
+    required this.child,
+  });
+
+  /// The name of the whole line where it scrolls: what scrolls is apart for
+  /// a screen reader, and would leave the control with none. Null where the
+  /// words in it are its name.
+  final String? said;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // As high as the bar, to be pressed.
+    final line = SizedBox(height: double.infinity, child: child);
+    final said = this.said;
+    if (said == null) return InkWell(onTap: onTap, child: line);
+    return Semantics(
+      container: true,
+      button: true,
+      label: said,
+      onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        excludeFromSemantics: true,
+        // The latency in it opens the same.
+        child: ExcludeFocus(child: ExcludeSemantics(child: line)),
+      ),
+    );
+  }
+}
+
 /// An action of the status bar: its icon and name, with its shortcut;
 /// only the icon when narrow, the rest in its tooltip.
 class _StatusAction extends StatelessWidget {
@@ -292,6 +349,8 @@ class _StatusAction extends StatelessWidget {
         tooltip: keys == null ? label : '$label  $keys',
         onPressed: onPressed,
         iconSize: 14,
+        // The compact density would take 8 off these.
+        visualDensity: VisualDensity.standard,
         constraints: BoxConstraints(
           minWidth: OwSize.control(28),
           minHeight: OwSize.control(28),

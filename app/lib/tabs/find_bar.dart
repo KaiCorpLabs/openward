@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart' show showPlainErrorNotice;
 import '../core/platform.dart';
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
@@ -242,38 +243,25 @@ class _BellFlashState extends ConsumerState<BellFlash> {
 }
 
 /// Says that something typed or pasted went nowhere: the program is not
-/// reading, and too much waits for it already. Once while it can be read,
+/// reading, and too much waits for it already. Once until it is closed,
 /// however many keys follow.
-class InputLostNotice extends StatefulWidget {
+class InputLostNotice extends StatelessWidget {
   const InputLostNotice({super.key, required this.controller});
 
   final TerminalController controller;
 
-  @override
-  State<InputLostNotice> createState() => _InputLostNoticeState();
-}
-
-class _InputLostNoticeState extends State<InputLostNotice> {
-  bool _showing = false;
-
-  void _tell() {
-    if (!mounted || !widget.controller.inputLost) return;
-    widget.controller.inputLost = false;
+  void _tell(BuildContext context) {
+    if (!context.mounted || !controller.inputLost) return;
+    controller.inputLost = false;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    if (_showing || messenger == null) return;
-    _showing = true;
-    unawaited(
-      messenger
-          .showSnackBar(SnackBar(content: Text(context.l10n.inputLost)))
-          .closed
-          .whenComplete(() => _showing = false),
-    );
+    if (messenger == null) return;
+    showPlainErrorNotice(messenger, context.l10n.inputLost);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.controller.inputLost) {
-      SchedulerBinding.instance.addPostFrameCallback((_) => _tell());
+    if (controller.inputLost) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _tell(context));
     }
     return const SizedBox.shrink();
   }

@@ -23,7 +23,21 @@ class _Core extends FakeVaelik {
   TunnelView saved;
 
   @override
-  List<TunnelView> tunnels() => [saved];
+  List<TunnelView> tunnels() => [if (!gone) saved];
+
+  bool gone = false;
+
+  @override
+  Future<void> delete({required String id}) async {
+    calls.add('delete $id');
+    gone = true;
+  }
+
+  @override
+  Future<void> undoDelete({required String id}) async {
+    calls.add('undo delete $id');
+    gone = false;
+  }
 
   @override
   Stream<bool> watchTunnels() => const Stream.empty();
@@ -203,6 +217,18 @@ void main() {
     expect(find.widgetWithText(FilledButton, es.save), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, es.saveAndOpen), findsOneWidget);
     expect(find.text(es.delete), findsOneWidget);
+  });
+
+  testWidgets('one deleted comes back the same', (tester) async {
+    final core = await _edit(tester, null, TunnelScope.loopback);
+    await tester.tap(find.text(es.delete));
+    await tester.pumpAndSettle();
+    expect(core.calls, ['delete t']);
+    expect(find.text(es.tunnelDeleted('Postgres')), findsOneWidget);
+    await tester.tap(find.text(es.undo));
+    await tester.pumpAndSettle();
+    expect(core.calls, ['delete t', 'undo delete t']);
+    expect(find.text(es.tunnelDeleted('Postgres')), findsNothing);
   });
 
   testWidgets('its host is chosen among those that go by SSH', (tester) async {

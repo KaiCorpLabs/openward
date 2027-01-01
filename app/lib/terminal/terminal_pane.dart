@@ -19,10 +19,12 @@ import '../history/history.dart';
 import '../history/line_tracker.dart';
 import '../history/suggest.dart';
 import '../l10n/l10n.dart';
+import '../security/state.dart' show securityProvider, vaultVisible;
 import '../snippets/palette.dart' show showSnippetPalette;
 import '../snippets/snippets.dart' show snippetsProvider;
 import '../src/rust/api/session.dart';
 import '../tabs/connection_motion.dart' show comebackWords, moshFallbackWords;
+import '../ui/announcer.dart' show announce;
 import '../ui/themes.dart' show hostTerminal;
 import '../ui/tokens.dart';
 import '../window/shortcut_table.dart';
@@ -33,6 +35,7 @@ import 'key_bar.dart';
 import 'key_route.dart';
 import 'keys.dart';
 import 'links.dart';
+import 'new_output.dart';
 import 'paste.dart';
 import 'pixel_snap.dart';
 import 'renderer.dart';
@@ -215,6 +218,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _c.visible = true;
     _c.focusTerminal = _focusSoon;
     _c.keyBar = widget.readOnly ? null : this;
+    _sentSeen = _c.sentFromOutside;
     _wake();
   }
 
@@ -320,6 +324,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (widget.autofocus && !oldWidget.autofocus) _focusSoon();
     if (oldWidget.controller != widget.controller) {
       _detachPane(oldWidget.controller);
+      _output.forget();
       _stopFling();
       _setGhost(null);
       _clearInput();
@@ -337,6 +342,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _ticker.dispose();
     _flingTicker?.dispose();
     _detachPane(_c);
+    _output.forget();
     _blink?.cancel();
     _autoScroll?.cancel();
     _input?.close();
@@ -381,6 +387,60 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     }
     if (_linkModifier && !_selecting) _updateLink();
     _suggest();
+    _hearOutput();
+  }
+
+  // ------------------------------------------------------------ new output
+
+  late final OutputReader _output = OutputReader(_sayOutput);
+
+  /// It has text of the session to compare with, or waits to say it.
+  @visibleForTesting
+  bool get followsOutput => _output.holds;
+
+  /// The controller's [TerminalController.sentFromOutside], as last looked at.
+  int _sentSeen = 0;
+
+  /// Somebody hears what comes out. On Linux the system does not tell whether
+  /// there is a screen reader: it is taken for granted. On Android each
+  /// announcement cuts short what TalkBack is saying: there, row by row.
+  bool get _outputHeard =>
+      !widget.readOnly &&
+      WidgetsBinding.instance.semanticsEnabled &&
+      WidgetsBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeatures
+          .supportsAnnounce &&
+      ref.read(settingsProvider).announceOutput &&
+      vaultVisible(ref.read(securityProvider));
+
+  /// Follows the live screen: not the history, which one reads at one's own
+  /// pace, nor a program that draws the whole of it.
+  void _hearOutput() {
+    final r = _renderer;
+    final sent = _c.sentFromOutside != _sentSeen;
+    _sentSeen = _c.sentFromOutside;
+    if (r == null || !_outputHeard || _c.altScreen || r.displayOffset != 0) {
+      _output.forget();
+    } else {
+      // A snippet or a command of the history is not news either.
+      if (sent) _output.typed();
+      _output.look(r);
+    }
+  }
+
+  /// Only for the terminal with the keyboard, and never from under what
+  /// covers it (whose tickers are off).
+  void _sayOutput(List<String> rows) {
+    if (!mounted ||
+        _c.isDisposed ||
+        !_outputHeard ||
+        !focusNode.hasFocus ||
+        _ticker.muted) {
+      return;
+    }
+    announce(context, outputWords(context.l10n, rows));
   }
 
   // ------------------------------------------------------------ suggestions
@@ -447,6 +507,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (_ghost != rest || !TerminalSendTarget(_c).current) return;
     _setGhost(null);
     _clearInput();
+    _output.typed();
     _c.line.text(rest, _screen);
     _session.text(text: rest);
   }
@@ -504,7 +565,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     required int unshifted,
     bool typed = false,
   }) {
-    if (kind != KeyKind.up) _stopFling();
+    if (kind != KeyKind.up) {
+      _stopFling();
+      _output.typed();
+    }
     if (!typed && kind != KeyKind.up) _clearInput();
     final here = _c;
     for (final c in _targets) {
@@ -645,10 +709,13 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       return KeyEventResult.handled;
     }
     if (widget.readOnly) return KeyEventResult.ignored;
-    // With the connection lost no program takes Tab: it moves to the
-    // actions over the terminal, which have no other way in.
+    // With no connection, not yet or no longer, no program takes Tab: it
+    // moves to the actions over the terminal, which have no other way in. A
+    // shell of this machine reads what is typed while it starts.
     if (hid == Hid.tab &&
-        _programGone &&
+        (_programGone ||
+            _c.phase == Phase.closed ||
+            (_c.phase == Phase.connecting && !_c.isLocal)) &&
         mods & (Mods.ctrl | Mods.alt | Mods.superKey) == 0 &&
         _targets.length == 1) {
       return KeyEventResult.ignored;
@@ -777,6 +844,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (also.isNotEmpty) return _pasteBroadcast(text, here, also);
     final hides = hasHidden(text);
     if (!hides && here.paste(text, allowUnsafe: false)) {
+      _output.typed();
       here.controller.line.text(text, _SessionScreen(here.session));
       return;
     }
@@ -788,6 +856,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       destination: here.destination,
     );
     if (ok && here.paste(text, allowUnsafe: true)) {
+      _output.typed();
       here.controller.line.text(text, _SessionScreen(here.session));
     }
     if (mounted) focusNode.requestFocus();
@@ -807,6 +876,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       fontFamily: _renderer?.metrics.fontFamily,
     );
     if (choice != null && mounted) {
+      _output.typed();
       final targets = choice ? [here, ...also] : [here];
       for (final target in targets) {
         final sent = target.paste(text, allowUnsafe: true);
@@ -943,6 +1013,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       typed = _withSticky(typed);
     }
     if (typed.isNotEmpty) {
+      _output.typed();
       for (final c in _targets) {
         c.line.text(typed, _SessionScreen(c.session));
         c.session.text(text: typed);
@@ -1109,6 +1180,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     final typed = stickyMods.value != 0 ? _withSticky(text) : text;
     if (typed.isEmpty) return;
     _stopFling();
+    _output.typed();
     for (final c in _targets) {
       c.line.text(typed, _SessionScreen(c.session));
       c.session.text(text: typed);
@@ -1568,7 +1640,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   Widget build(BuildContext context) {
     // Its shell ended with the vault locked, and what would take the pane
     // away is paused until it opens.
-    if (_c.isDisposed) return const SizedBox.shrink();
+    if (_c.isDisposed) {
+      _output.forget();
+      return const SizedBox.shrink();
+    }
     ref.listen(settingsProvider.select((s) => s.optionAsAlt), (_, which) {
       _optionAsAlt = which;
       _session.setOptionAsAlt(which: _optionAlt(which));

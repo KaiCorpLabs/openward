@@ -140,6 +140,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(app.calls, hasLength(1));
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
     expect(find.text(l.logAddressUnclear), findsOneWidget);
   });
 }

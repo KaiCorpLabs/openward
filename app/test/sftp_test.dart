@@ -865,10 +865,6 @@ void main() {
       formatDate(es, at(DateTime(2026, 10, 14, 18, 40)), now: now),
       'ayer 18:40',
     );
-    expect(
-      formatDate(en, at(DateTime(2026, 10, 14, 18, 40)), now: now),
-      'yesterday 18:40',
-    );
     expect(formatDate(es, at(DateTime(2026, 10, 2)), now: now), '2 oct');
     expect(
       formatDate(es, at(DateTime(2024, 9, 2)), now: now),

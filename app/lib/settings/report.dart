@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart' show showAnswerNotice;
 import '../core/providers.dart';
 import '../core/recent_errors.dart';
 import '../core/settings.dart';
@@ -102,8 +103,9 @@ Future<void> showReport(BuildContext context, WidgetRef ref) async {
             onPressed: () {
               unawaited(Clipboard.setData(ClipboardData(text: text)));
               Navigator.pop(context);
-              ScaffoldMessenger.maybeOf(context)
-                  ?.showSnackBar(SnackBar(content: Text(l.reportCopied)));
+              if (ScaffoldMessenger.maybeOf(context) case final messenger?) {
+                showAnswerNotice(messenger, l.reportCopied);
+              }
             },
             child: Text(l.copyAction),
           ),

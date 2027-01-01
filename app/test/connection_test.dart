@@ -306,17 +306,22 @@ void main() {
         'reviewed startup\n',
         'reviewed multi-host command\n',
       ]);
+      expect(c.sentFromOutside, 2);
     },
   );
 
   test('denied startup consent drops queued execution as well', () async {
     final decision = Completer<StartupCommand?>();
+    var lost = 0;
+    c.onQueuedLost = () => lost++;
     c.startup = () => decision.future;
     c.sendWhenUp = (text: 'queued command', enter: true);
     c.start();
     await send(event(SessionEventKind.connected, connected: _connected));
+    expect(lost, 0);
     decision.complete((text: null, cancelled: true));
     await pumpEventQueue();
+    expect(lost, 1);
     expect(app.sessions.single.sentTexts, isEmpty);
     expect(app.sessions.single.pastedTexts, isEmpty);
   });
@@ -326,6 +331,8 @@ void main() {
     () async {
       final old = Completer<StartupCommand?>();
       final next = Completer<StartupCommand?>();
+      var lost = 0;
+      c.onQueuedLost = () => lost++;
       c.startup = () => old.future;
       c.sendWhenUp = (text: 'old queued command', enter: true);
       c.start();
@@ -336,19 +343,46 @@ void main() {
       await send(event(SessionEventKind.connected, connected: _connected));
       old.complete((text: 'old approval', cancelled: false));
       await pumpEventQueue();
+      expect(lost, 1);
       expect(app.sessions.single.sentTexts, isEmpty);
       next.complete((text: 'new approval', cancelled: false));
       await pumpEventQueue();
       expect(app.sessions.single.sentTexts, ['new approval\n']);
+      expect(lost, 1, reason: 'nothing waited for this one');
     },
   );
 
+  test('what was approved for a connection that failed is not sent when it '
+      'is tried again', () async {
+    c.sendWhenUp = (text: 'uptime', enter: true);
+    c.start();
+    await send(
+      event(SessionEventKind.closed, closed: const ClosedView(failure: _lost)),
+    );
+    expect(c.sendWhenUp, isNotNull, reason: 'its card still tells of it');
+    c.start();
+    expect(c.sendWhenUp, isNull);
+    await send(event(SessionEventKind.connected, connected: _connected));
+    expect(app.sessions.single.sentTexts, isEmpty);
+  });
+
+  test('locked, what waited for the connection goes, from its card too', () {
+    c.sendWhenUp = (text: 'uptime', enter: true);
+    c.start();
+    var told = 0;
+    c.addListener(() => told++);
+    c.redact();
+    expect(c.sendWhenUp, isNull);
+    expect(told, 1);
+  });
+
   /// ROW-1, ROW-2: `mosh-client` runs, which is not that its server is there.
   group('over Mosh', () {
-    late int asked;
+    late int asked, lost;
 
     setUp(() async {
-      asked = 0;
+      asked = lost = 0;
+      c.onQueuedLost = () => lost++;
       c.startup = () {
         asked++;
         return (text: 'startup', cancelled: false);
@@ -357,6 +391,7 @@ void main() {
       c.start();
       await send(event(SessionEventKind.connected, connected: _overMosh));
       expect(asked, 0);
+      expect(c.shellReady, isFalse);
       expect(app.sessions.single.sentTexts, isEmpty);
     });
 
@@ -366,6 +401,7 @@ void main() {
         for (var i = 0; i < 2; i++) {
           await send(event(SessionEventKind.moshUp));
           expect(asked, 1);
+          expect(c.shellReady, isTrue);
           expect(app.sessions.single.sentTexts, ['startup\n', 'uptime\n']);
         }
       },
@@ -376,6 +412,7 @@ void main() {
       expect(app.sessions.single.sentTexts, isEmpty);
       await send(event(SessionEventKind.connected, connected: _connected));
       expect(asked, 1);
+      expect(lost, 0);
       expect(app.sessions.single.sentTexts, ['startup\n', 'uptime\n']);
     });
 
@@ -389,6 +426,7 @@ void main() {
 
     test('closed before that, it does not wait for another shell', () async {
       await send(event(SessionEventKind.closed, closed: const ClosedView()));
+      expect(lost, 1);
       c.start();
       await send(event(SessionEventKind.connected, connected: _connected));
       expect(app.sessions.single.sentTexts, ['startup\n']);

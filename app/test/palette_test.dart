@@ -203,6 +203,14 @@ void main() {
     expect(entry('host.the-server-main'), findsOneWidget);
   });
 
+  testWidgets('a new host is found by the name that its button has', (
+    tester,
+  ) async {
+    await _open(tester, fakeContainer(FakeVaelik()));
+    await type(tester, 'nuevo host');
+    expect(entry('action.Nuevo host'), findsOneWidget);
+  });
+
   testWidgets('among those that match as well, hosts go before actions', (
     tester,
   ) async {
@@ -418,6 +426,21 @@ void main() {
       ]) {
         expect(entry('action.$not'), findsNothing, reason: not);
       }
+    });
+
+    testWidgets('typing in several panes is found by its old name too, which '
+        'is not shown', (tester) async {
+      start();
+      await _open(tester, container);
+      await type(tester, 'broadcast');
+      expect(entry('action.${l.paletteBroadcast}'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: entry('action.${l.paletteBroadcast}'),
+          matching: find.textContaining('roadcast', findRichText: true),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('a page has only how to close it, and the others', (

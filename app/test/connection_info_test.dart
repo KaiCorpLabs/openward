@@ -5,14 +5,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/connection.dart';
+import 'package:vaelik/core/address.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/l10n/formats.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/vault.dart' show ProtocolKind;
 import 'package:vaelik/tabs/connection_motion.dart';
 import 'package:vaelik/tabs/connection_panels.dart';
+import 'package:vaelik/tabs/status_bar.dart';
+import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/ui/themes.dart';
+
+import 'phone.dart';
+import 'sftp_fakes.dart' show sftpConnected;
 
 /// Connected, and nothing else.
 class _Live extends Fake with ChangeNotifier implements ConnectionController {
@@ -82,6 +90,7 @@ Widget _app(WidgetBuilder builder) => MaterialApp(
 );
 
 void main() {
+  setUpAll(initPhone);
   final es = lookupAppLocalizations(const Locale('es'));
 
   /// ROW-4: only a server that says that it has none is told to get it.
@@ -100,6 +109,67 @@ void main() {
       );
       expect(find.text(text), findsOneWidget, reason: '$state');
       expect(find.byTooltip(tip), findsOneWidget, reason: '$state');
+    }
+  });
+
+  testWidgets('the post-quantum pill says what that is', (tester) async {
+    final core = PhoneCore();
+    final ref = phoneContainer(core);
+    final c = TerminalController(
+      app: core,
+      label: 'web-1',
+      target: const QuickTarget(address: '10.0.0.1'),
+    )..start();
+    Device.debugMobile = false;
+    await startPhone(
+      tester,
+      ref,
+      size: const Size(1200, 800),
+      home: Scaffold(
+        body: ListenableBuilder(
+          listenable: c,
+          builder: (context, _) => StatusBar(controller: c),
+        ),
+      ),
+    );
+    core.lastEvents.add(sftpConnected);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byTooltip(es.postQuantumTip),
+        matching: find.text(es.postQuantum),
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('the line of a comeback has the hour as the system writes it', (
+    tester,
+  ) async {
+    await GlobalMaterialLocalizations.delegate.load(const Locale('en'));
+    final platform = tester.platformDispatcher
+      ..localesTestValue = const [Locale('en', 'US')];
+    debugFormatsPlatform = platform;
+    addTearDown(() {
+      debugFormatsPlatform = null;
+      platform
+        ..clearLocalesTestValue()
+        ..clearAlwaysUse24HourTestValue();
+    });
+    final en = lookupAppLocalizations(const Locale('en'));
+    for (final (hours24, hour) in [(false, '6:40'), (true, '18:40')]) {
+      platform.alwaysUse24HourFormatTestValue = hours24;
+      final said = comebackWords(
+        en,
+        DateTime(2026, 5, 7, 18, 40),
+        const Duration(seconds: 5),
+      );
+      expect(said, contains(' $hour'));
+      expect(said.contains('PM'), !hours24);
     }
   });
 
@@ -170,6 +240,13 @@ void main() {
         expect(find.text(where), findsOneWidget, reason: where);
         await close(tester);
       }
+    });
+
+    // A phone has no pointer to rest on the pill.
+    testWidgets('say what post-quantum is', (tester) async {
+      await show(tester, _Live());
+      expect(find.text(es.postQuantumTip), findsOneWidget);
+      await close(tester);
     });
 
     testWidgets('how fast it answers, as it goes', (tester) async {

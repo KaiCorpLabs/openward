@@ -17,6 +17,8 @@ import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/save_file.dart';
 import '../core/settings.dart';
+import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
+import '../l10n/formats.dart' show timeFormat;
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart' show FailureKind;
 import '../src/rust/api/sftp.dart';
@@ -193,11 +195,27 @@ class _SftpViewState extends State<SftpView> {
     });
   }
 
-  FilePaneView _pane(Side side, {Key? key}) => FilePaneView(
+  FilePaneView _pane(Side side, {Key? key, double? width}) => FilePaneView(
     key: key,
     controller: widget.controller,
     side: side,
     focus: _panes[side]!,
+    width: width,
+  );
+
+  /// One beside the other, each told how wide it is.
+  Widget _sides() => LayoutBuilder(
+    builder: (context, box) {
+      final width = (box.maxWidth - OwSpace.s4) / 2;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _pane(Side.local, width: width)),
+          const SizedBox(width: 8),
+          Expanded(child: _pane(Side.remote, width: width)),
+        ],
+      );
+    },
   );
 
   @override
@@ -245,16 +263,7 @@ class _SftpViewState extends State<SftpView> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(OwSpace.s4),
-              child: compact
-                  ? _pane(_shown, key: ValueKey(_shown))
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: _pane(Side.local)),
-                        const SizedBox(width: 8),
-                        Expanded(child: _pane(Side.remote)),
-                      ],
-                    ),
+              child: compact ? _pane(_shown, key: ValueKey(_shown)) : _sides(),
             ),
           ),
           _Region(_edits, child: _EditsBar(edits: c.edits)),
@@ -283,11 +292,16 @@ class FilePaneView extends ConsumerStatefulWidget {
     required this.controller,
     required this.side,
     required this.focus,
+    this.width,
   });
 
   final SftpController controller;
   final Side side;
   final PaneFocus focus;
+
+  /// How wide it is beside the other; null on a phone, where it is alone and
+  /// shows what fits there.
+  final double? width;
 
   @override
   ConsumerState<FilePaneView> createState() => _FilePaneViewState();
@@ -378,8 +392,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return _c.isDisposed ? null : appMessenger.currentState;
   }
 
-  void _show(String text) =>
-      _notices?.showSnackBar(SnackBar(content: Text(text)));
+  void _show(String text) {
+    if (_notices case final notices?) showAnswerNotice(notices, text);
+  }
 
   /// Runs a file operation; its error goes to a snackbar, in the words of
   /// `say` if it has any for it. True if it went well. Of what was stopped
@@ -407,10 +422,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// A failure in words, with the system's own if they say more.
   void _sayFailed(String text, Object e) {
-    if (_notices case final notices? when hasDetails(e)) {
-      return showErrorNotice(notices, text, e);
-    }
-    _show(text);
+    final notices = _notices;
+    if (notices == null) return;
+    hasDetails(e)
+        ? showErrorNotice(notices, text, e)
+        : showPlainErrorNotice(notices, text);
   }
 
   void _ensureVisible() {
@@ -1004,6 +1020,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return null;
   }
 
+  /// The folder's menu, where its files begin.
+  void _folderMenu() {
+    final area = _area.currentContext?.findRenderObject();
+    if (area is! RenderBox) return;
+    unawaited(_menu(area.localToGlobal(const Offset(OwSpace.s8, 0)), null));
+  }
+
   /// The menu of the row with the cursor, under it; without one, that of
   /// the folder.
   void _menuByKey() {
@@ -1343,6 +1366,10 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final side = widget.side.name;
+    final width = widget.width;
+    // With no room for it all, the path goes before the name of the side,
+    // which the picture tells, and the buttons that the menu has too.
+    final tight = width != null && width < 300;
     return Container(
       height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s2),
@@ -1358,21 +1385,27 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               size: 16,
               color: c.textMuted,
             ),
-            const SizedBox(width: OwSpace.s4),
-            Text(
-              _remote ? _c.label : l.thisComputer,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
+            if (!tight) ...[
+              const SizedBox(width: OwSpace.s4),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (width ?? double.infinity) * 0.35,
+                ),
+                child: Text(
+                  _remote ? _c.label : l.thisComputer,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
           ],
           if (_remote) ...[
             const SizedBox(width: 6),
-            StatusDot(switch (_c.phase) {
-              Phase.connected when _c.stalledSince != null => Status.warning,
-              Phase.connected => Status.connected,
-              Phase.closed => Status.failed,
-              Phase.reconnecting => Status.warning,
-              _ => Status.connecting,
-            }, size: 7),
+            Tooltip(
+              message: hostStatusText(l, tabStatus(_c)),
+              child: StatusDot(tabStatus(_c), size: 7),
+            ),
           ],
           const SizedBox(width: 10),
           // A phone has no width for the field and the buttons.
@@ -1385,31 +1418,36 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               withKeys(l.upOneLevel, keysFor('⌘↑', 'Ctrl+↑')),
               pane.path.isEmpty ? null : pane.up,
             ),
-            _iconButton(
-              Icons.refresh,
-              withKeys(l.reload, keysFor('⌘R', 'F5')),
-              pane.path.isEmpty ? null : pane.refresh,
-            ),
+            if (!tight)
+              _iconButton(
+                Icons.refresh,
+                withKeys(l.reload, keysFor('⌘R', 'F5')),
+                pane.path.isEmpty ? null : pane.refresh,
+              ),
             _iconButton(
               Icons.create_new_folder_outlined,
               withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
               pane.path.isEmpty ? null : () => _newFolder(pane.folder),
               key: ValueKey('$side.newFolder'),
             ),
-            _iconButton(
-              pane.showHidden ? Icons.visibility : Icons.visibility_outlined,
-              withKeys(
-                pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
-                keysFor('⌘⇧.', 'Ctrl+H'),
+            if (!tight)
+              _iconButton(
+                pane.showHidden ? Icons.visibility : Icons.visibility_outlined,
+                withKeys(
+                  pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
+                  keysFor('⌘⇧.', 'Ctrl+H'),
+                ),
+                pane.toggleHidden,
+                on: pane.showHidden,
               ),
-              pane.toggleHidden,
-              on: pane.showHidden,
-            ),
           ],
         ],
       ),
     );
   }
+
+  /// The least that a part of the path, or a heading, takes to press it.
+  static const _crumb = 28.0;
 
   /// The path in parts, each a way there. What does not fit is at the left,
   /// after a `…`: the end of the path is what tells folders apart.
@@ -1429,11 +1467,24 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             onTap: () => pane.open(crumbs[i].$2),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: OwSpace.s1),
-              child: Text(
-                visibleName(crumbs[i].$1),
-                style: monoStyle(
-                  context,
-                  color: i == crumbs.length - 1 ? c.text : c.textMuted,
+              // As big as the other small controls: «/» alone is a few
+              // pixels. Against what follows it, to read as one path.
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: _crumb - 2 * OwSpace.s1,
+                  minHeight: _crumb,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    visibleName(crumbs[i].$1),
+                    style: monoStyle(
+                      context,
+                      color: i == crumbs.length - 1 ? c.text : c.textMuted,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1601,15 +1652,41 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   /// A phone has no width for every column: the name would have none.
   bool get _narrow => compactLayout(context);
 
+  /// The columns after the name: they grow with the text.
+  double get _sizeWidth => heightForText(context, 76);
+  double get _modifiedWidth {
+    // AM or PM at the end, which a cut would take, makes the hour longer.
+    final pattern = timeFormat(context.l10n).pattern ?? '';
+    return heightForText(context, pattern.contains('a') ? 132 : 100);
+  }
+
+  double get _modeWidth => heightForText(context, 86);
+
+  /// Whether the name still has room to tell files apart with columns of
+  /// those widths after it.
+  bool _leavesName(List<double> columns) {
+    if (_narrow) return false;
+    final width = widget.width;
+    if (width == null) return true;
+    // The pane's border and the margins of the list and of a row.
+    const around = 2 * (1.5 + OwSpace.s4 + OwSpace.s6);
+    final taken = columns.fold(around, (sum, w) => sum + OwSpace.s6 + w);
+    return width - taken >= heightForText(context, 96);
+  }
+
+  /// In a small window or with large text the permissions go first, and then
+  /// the date: the menu has both, to change the ones and to sort by the other.
+  bool get _showsModified => _leavesName([_sizeWidth, _modifiedWidth]);
+  bool get _showsMode =>
+      _remote && _leavesName([_sizeWidth, _modifiedWidth, _modeWidth]);
+
   List<(String, SortBy?, double?)> get _cols {
     final l = context.l10n;
     return [
       (l.colName, SortBy.name, null),
-      (l.colSize, SortBy.size, 76),
-      if (!_narrow) ...[
-        (l.colModified, SortBy.modified, 100),
-        if (_remote) (l.colPermissions, null, 86),
-      ],
+      (l.colSize, SortBy.size, _sizeWidth),
+      if (_showsModified) (l.colModified, SortBy.modified, _modifiedWidth),
+      if (_showsMode) (l.colPermissions, null, _modeWidth),
     ];
   }
 
@@ -1637,7 +1714,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               InkWell(
                 onTap: by == null ? null : () => pane.sort(by),
                 child: SizedBox(
-                  height: touchFirst ? OwSize.touch : null,
+                  height: heightForText(context, OwSize.control(_crumb)),
                   child: Row(
                     mainAxisAlignment: width != null && by == SortBy.size
                         ? MainAxisAlignment.end
@@ -1741,18 +1818,27 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             ),
           ),
         Expanded(
-          child: GestureDetector(
-            key: _area,
-            behavior: HitTestBehavior.translucent,
-            onSecondaryTapDown: (d) => _menu(d.globalPosition, null),
-            // A touch screen's right click.
-            onLongPressStart: touchFirst
-                ? ((d) => _menu(d.globalPosition, null))
-                : null,
-            // What is coming is as good as what will come.
-            child: Opacity(
-              opacity: pane.loading && !pane.coming ? 0.6 : 1,
-              child: list,
+          // To a screen reader, a place to press only where that does
+          // something: its keyboard has a key for the menu.
+          child: Semantics(
+            container: touchFirst,
+            explicitChildNodes: touchFirst,
+            label: touchFirst ? l.folderContents : null,
+            onLongPress: touchFirst ? _folderMenu : null,
+            child: GestureDetector(
+              key: _area,
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onSecondaryTapDown: (d) => _menu(d.globalPosition, null),
+              // A touch screen's right click.
+              onLongPressStart: touchFirst
+                  ? ((d) => _menu(d.globalPosition, null))
+                  : null,
+              // What is coming is as good as what will come.
+              child: Opacity(
+                opacity: pane.loading && !pane.coming ? 0.6 : 1,
+                child: list,
+              ),
             ),
           ),
         ),
@@ -1882,16 +1968,16 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             ),
           ),
           _cell(
-            76,
+            _sizeWidth,
             Text(
               e.isDir ? '' : formatSize(l, e.size),
               textAlign: TextAlign.right,
               style: monoStyle(context, color: c.textMuted),
             ),
           ),
-          if (!_narrow) ...[
+          if (_showsModified)
             _cell(
-              100,
+              _modifiedWidth,
               Text(
                 formatDate(l, e.modified),
                 maxLines: 1,
@@ -1899,15 +1985,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                 style: muted,
               ),
             ),
-            if (_remote)
-              _cell(
-                86,
-                Text(
-                  e.mode == null ? '' : formatMode(e.mode!),
-                  style: monoStyle(context, size: 12, color: c.textSubtle),
-                ),
+          if (_showsMode)
+            _cell(
+              _modeWidth,
+              Text(
+                e.mode == null ? '' : formatMode(e.mode!),
+                style: monoStyle(context, size: 12, color: c.textSubtle),
               ),
-          ],
+            ),
         ],
       ),
     );
@@ -1929,6 +2014,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         onPointerUp: (_) => pane.release(e.name),
         onPointerCancel: (_) => pane.keepSelection(),
         child: GestureDetector(
+          // With a mouse what it has for a screen reader is a press that
+          // does nothing, which takes the texts from the row's own.
+          excludeFromSemantics: !touchFirst,
           onSecondaryTapDown: (d) => _menu(d.globalPosition, e),
           // A touch screen's right click.
           onLongPressStart: touchFirst
@@ -2269,54 +2357,57 @@ class _SftpStatusBar extends ConsumerWidget {
             color: c.sunken,
             border: Border(top: BorderSide(color: c.border)),
           ),
-          child: Row(
-            children: [
-              Icon(
-                k != null
-                    ? (pq ? Icons.verified_user_outlined : Icons.lock_outline)
-                    : stalled
-                    ? Icons.wifi_tethering_error
-                    : failed
-                    ? Icons.error_outline
-                    : Icons.hourglass_empty,
-                size: 14,
-                color: k != null && pq
-                    ? c.accent
-                    : stalled
-                    ? c.warn
-                    : failed
-                    ? c.danger
-                    : c.textMuted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: stalled
-                    ? StalledText(controller: s)
-                    : Text(
-                        k != null
-                            ? [
-                                l.sftpConnected(s.label),
-                                ?viaText(l, s),
-                                k.cipher,
-                              ].join(' · ')
-                            : statusText(l, s),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: OwText.small,
-                          color: failed ? c.danger : c.textMuted,
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              children: [
+                Icon(
+                  k != null
+                      ? (pq ? Icons.verified_user_outlined : Icons.lock_outline)
+                      : stalled
+                      ? Icons.wifi_tethering_error
+                      : failed
+                      ? Icons.error_outline
+                      : Icons.hourglass_empty,
+                  size: 14,
+                  color: k != null && pq
+                      ? c.accent
+                      : stalled
+                      ? c.warn
+                      : failed
+                      ? c.danger
+                      : c.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: stalled
+                      ? StalledText(controller: s)
+                      : Text(
+                          k != null
+                              ? [
+                                  l.sftpConnected(s.label),
+                                  ?viaText(l, s),
+                                  k.cipher,
+                                ].join(' · ')
+                              : statusText(l, s),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: OwText.small,
+                            color: failed ? c.danger : c.textMuted,
+                          ),
                         ),
-                      ),
-              ),
-              if (review)
-                TextButton(
-                  onPressed: () => showHostKeyChanged(context, ref, s),
-                  child: Text(l.reviewKey),
-                )
-              // Keys a phone does not have.
-              else if (!compactLayout(context))
-                Text(keysFor(l.sftpKeysApple, l.sftpKeysOther), style: hint),
-            ],
+                ),
+                if (review)
+                  TextButton(
+                    onPressed: () => showHostKeyChanged(context, ref, s),
+                    child: Text(l.reviewKey),
+                  )
+                // Keys a phone does not have. The state goes first.
+                else if (!compactLayout(context) &&
+                    box.maxWidth >= heightForText(context, 760))
+                  Text(keysFor(l.sftpKeysApple, l.sftpKeysOther), style: hint),
+              ],
+            ),
           ),
         );
       },

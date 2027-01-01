@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/identities/identities.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
+import 'package:vaelik/l10n/formats.dart';
 import 'package:vaelik/src/rust/api/identities.dart';
 
 KeyView key(
@@ -43,6 +45,9 @@ IdentityView identity({
 
 void main() {
   final l = lookupAppLocalizations(const Locale('es'));
+
+  // The names of the months, which the app loads with its texts.
+  setUpAll(() => GlobalMaterialLocalizations.delegate.load(const Locale('es')));
 
   test('keys say what they are, or why that is not known', () {
     expect(
@@ -136,6 +141,31 @@ void main() {
     if (home != null) {
       expect(tildePath('$home${Platform.pathSeparator}.ssh'), '~/.ssh');
     }
+  });
+
+  testWidgets('the date a certificate ends on is as the region writes it', (
+    tester,
+  ) async {
+    final platform = tester.platformDispatcher
+      ..localesTestValue = const [Locale('en', 'US')];
+    debugFormatsPlatform = platform;
+    addTearDown(() {
+      debugFormatsPlatform = null;
+      platform.clearLocalesTestValue();
+    });
+    expect(
+      certDate(
+        lookupAppLocalizations(const Locale('en')),
+        CertView(
+          path: 'c',
+          implicit: true,
+          validBeforeMs: DateTime(2020, 11, 30).millisecondsSinceEpoch,
+          expired: true,
+          principals: const [],
+        ),
+      ),
+      'Nov 30, 2020',
+    );
   });
 
   test('certificates end on a date', () {

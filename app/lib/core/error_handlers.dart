@@ -4,7 +4,10 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/tokens.dart';
@@ -19,6 +22,27 @@ void installErrorHandlers() {
   PlatformDispatcher.instance.onError = reportUncaught;
   FlutterError.onError = reportFrameworkError;
   ErrorWidget.builder = BrokenPanel.new;
+  final router = GestureBinding.instance.pointerRouter;
+  if (_watched != router) {
+    _watched = router;
+    router.addGlobalRoute(_onPointer);
+  }
+  HardwareKeyboard.instance
+    ..removeHandler(_onKey)
+    ..addHandler(_onKey);
+}
+
+/// The router that [_onPointer] hears: it takes each route once.
+PointerRouter? _watched;
+
+void _onPointer(PointerEvent event) {
+  if (event is PointerDownEvent) recentErrors.acted();
+}
+
+/// Only counts: the key goes on to whoever it was for.
+bool _onKey(KeyEvent event) {
+  if (event is KeyDownEvent) recentErrors.acted();
+  return false;
 }
 
 /// An error the framework caught: its own report in the console and a
@@ -27,9 +51,14 @@ void installErrorHandlers() {
 void reportFrameworkError(FlutterErrorDetails details) {
   FlutterError.presentError(details);
   if (details.silent) return;
-  if (!recentErrors.add(details.exception, details.stack)) return;
+  final news = recentErrors.add(
+    details.exception,
+    details.stack,
+    inFrame: SchedulerBinding.instance.schedulerPhase != SchedulerPhase.idle,
+  );
+  if (news == null) return;
   WidgetsBinding.instance
-    ..addPostFrameCallback((_) => tellUncaught(details))
+    ..addPostFrameCallback((_) => tellUncaught(details, news))
     ..ensureVisualUpdate();
 }
 

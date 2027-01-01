@@ -88,14 +88,13 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
       replace: replace,
     );
     if (!await to.finish()) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          private
-              ? l.keyExported(k.name, to.shown)
-              : l.keyExportedExposed(k.name, to.shown),
-        ),
-      ),
+    showAnswerNotice(
+      messenger,
+      private
+          ? l.keyExported(k.name, to.shown)
+          : l.keyExportedExposed(k.name, to.shown),
+      // Time to read that others can read it.
+      duration: private ? null : const Duration(seconds: 12),
     );
   } catch (e) {
     await to.cancel();
@@ -139,7 +138,7 @@ Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
       failure,
     );
   }
-  messenger.showSnackBar(SnackBar(content: Text(l.keyDeleted(k.name))));
+  showAnswerNotice(messenger, l.keyDeleted(k.name));
 }
 
 /// A new name for the key; the hosts that use it follow.
@@ -285,9 +284,7 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
     final messenger = ScaffoldMessenger.of(context);
     ref.read(keysProvider.notifier).refresh();
     Navigator.pop(context);
-    messenger.showSnackBar(
-      SnackBar(content: Text(l.keyPassphraseChanged(widget.k.name))),
-    );
+    showAnswerNotice(messenger, l.keyPassphraseChanged(widget.k.name));
   }
 
   @override

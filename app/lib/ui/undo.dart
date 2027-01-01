@@ -39,9 +39,7 @@ void showUndoNotice(
   if (!messenger.mounted) return;
   final context = messenger.context;
   final l = context.l10n;
-  messenger.clearSnackBars();
-  // At once, without its way out: the new one is then the first.
-  messenger.removeCurrentSnackBar();
+  clearNotices(messenger);
   final notice = messenger.showSnackBar(
     SnackBar(
       content: Text(text),

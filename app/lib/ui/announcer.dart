@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../hosts/sidebar.dart' show tabConnections;
 import '../l10n/l10n.dart';
 import '../logs/logs.dart' show logStopTitle;
+import '../security/state.dart';
+import '../sftp/dialogs.dart' show fileErrorText;
+import '../sftp/queue_view.dart' show jobName;
+import '../sftp/transfers.dart';
 import '../src/rust/api/logs.dart' show LogStop;
 import '../src/rust/api/session.dart';
+import '../src/rust/api/sftp.dart';
 import '../src/rust/api/tunnels.dart';
 import '../tabs/messages.dart';
 import '../tabs/tabs.dart';
@@ -27,11 +33,13 @@ void announce(BuildContext context, String message) {
   );
 }
 
-/// Tells screen readers what changes away from the focus: a session that
-/// connects, drops, stops answering, asks something, waits for a key to be
-/// touched or is no longer recorded, what its server says before it lets
-/// anyone in, and a tunnel that opens or fails.
-/// The focus stays where it is.
+/// Tells screen readers what changes away from the focus: a session or a
+/// file browser that connects, drops, stops answering, asks something, waits
+/// for a key to be touched or is no longer recorded, what its server says
+/// before it lets anyone in, a tunnel that opens or fails, and how the copies
+/// ended.
+/// The focus stays where it is. With the vault locked it says nothing: it
+/// would name what the lock hides. That it locked, the lock itself says.
 class Announcer extends ConsumerStatefulWidget {
   const Announcer({super.key, required this.child});
 
@@ -43,10 +51,11 @@ class Announcer extends ConsumerStatefulWidget {
 
 class _AnnouncerState extends ConsumerState<Announcer> {
   /// How each one was: its phase, its questions, what it waits for, why its
-  /// log stopped, what its server had said and whether it did not answer.
+  /// log stopped, what its server had said, whether it did not answer and
+  /// whether it waited for the vault.
   final Map<
-    TerminalController,
-    (Phase, int, StageView?, LogStop?, BannerView?, bool)
+    ConnectionController,
+    (Phase, int, StageView?, LogStop?, BannerView?, bool, bool)
   >
   _sessions = {};
 
@@ -55,6 +64,15 @@ class _AnnouncerState extends ConsumerState<Announcer> {
   final Map<(Object, Object?), DateTime> _asked = {};
   final Map<String, TunnelStateKind> _tunnels = {};
   late final TunnelBoard _board = ref.read(tunnelBoardProvider);
+  late final TransferQueue _queue = ref.read(transferQueueProvider);
+
+  /// The copies known, and whether each was on its way.
+  Map<BigInt, bool> _copies = {};
+
+  /// Those on their way since the last time that none was, and those of them
+  /// told to have failed.
+  final Set<BigInt> _round = {};
+  final Set<BigInt> _toldFailed = {};
 
   @override
   void initState() {
@@ -63,11 +81,17 @@ class _AnnouncerState extends ConsumerState<Announcer> {
       _tunnels[t.id] = t.state;
     }
     _board.addListener(_onTunnels);
+    for (final j in _queue.jobs) {
+      _copies[j.id] = j.underway;
+      if (j.underway && !_queue.toldApart.contains(j.id)) _round.add(j.id);
+    }
+    _queue.addListener(_onCopies);
   }
 
   @override
   void dispose() {
     _board.removeListener(_onTunnels);
+    _queue.removeListener(_onCopies);
     for (final c in _sessions.keys) {
       c.removeListener(_onSessions);
     }
@@ -75,11 +99,16 @@ class _AnnouncerState extends ConsumerState<Announcer> {
   }
 
   void _say(String message) {
-    if (mounted) announce(context, message);
+    if (!mounted || !vaultVisible(ref.read(securityProvider))) return;
+    announce(context, message);
   }
 
-  /// Follows the sessions that are open now.
-  void _track(Iterable<TerminalController> open) {
+  /// Why its log stopped; a file browser has none.
+  static LogStop? _unrecorded(ConnectionController c) =>
+      c is TerminalController ? c.logStopped : null;
+
+  /// Follows the connections that are open now.
+  void _track(Iterable<ConnectionController> open) {
     final now = open.where((c) => !c.isDisposed).toSet();
     for (final gone in _sessions.keys.where((c) => !now.contains(c)).toList()) {
       gone.removeListener(_onSessions);
@@ -91,9 +120,10 @@ class _AnnouncerState extends ConsumerState<Announcer> {
         c.phase,
         c.prompts.length,
         c.stage,
-        c.logStopped,
+        _unrecorded(c),
         c.banner,
         c.stalledSince != null,
+        c.awaitingUnlock,
       );
       c.addListener(_onSessions);
     }
@@ -103,11 +133,13 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     final l = context.l10n;
     for (final MapEntry(
           key: c,
-          value: (was, asked, before, unrecorded, heard, silent),
+          value: (was, asked, before, unrecorded, heard, silent, locked),
         )
         in _sessions.entries.toList()) {
       if (c.isDisposed) continue;
-      final name = c.displayTitle;
+      final name = c is TerminalController
+          ? c.displayTitle
+          : l.sftpTabTitle(c.label);
       if (c.phase != was) {
         _say(switch (c.phase) {
           Phase.connected => l.announceConnected(name),
@@ -122,6 +154,9 @@ class _AnnouncerState extends ConsumerState<Announcer> {
           Phase.closed => l.announceClosed(name),
           _ => '',
         });
+      } else if (c.awaitingUnlock && !locked) {
+        // Cut before the vault locked, it finds out at its next try.
+        _say(l.announceAwaitingUnlock(name));
       }
       // Once, however long it lasts. Cut or back after that, it is told
       // above.
@@ -151,7 +186,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
           _isNews(c, stage)) {
         _say(stageText(l, stage));
       }
-      final stopped = c.logStopped;
+      final stopped = _unrecorded(c);
       if (stopped != null && stopped != unrecorded) {
         _say(l.announceLogStopped(name, logStopTitle(l, stopped)));
       }
@@ -162,6 +197,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
         stopped,
         banner,
         stalled,
+        c.awaitingUnlock,
       );
     }
   }
@@ -179,7 +215,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
   /// Whether what `c` asks for (an answer, or the touch of a key), or what its
   /// server says, has not been told of another session that waits for the same
   /// login. `which` tells them apart; none is an answer.
-  bool _isNews(TerminalController c, [Object? which]) {
+  bool _isNews(ConnectionController c, [Object? which]) {
     final what = (c.hostId ?? c.target?.label ?? c, which);
     final now = DateTime.now();
     final last = _asked[what];
@@ -215,9 +251,63 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     }
   }
 
+  /// Of several copies, one that fails is told at once, and the rest when
+  /// none is on its way any more: a folder is many, and each would cut the
+  /// one before.
+  void _onCopies() {
+    // A file opened from a server, or its save: whoever waits for it tells.
+    final jobs = _queue.jobs
+        .where((j) => !_queue.toldApart.contains(j.id))
+        .toList();
+    for (final j in jobs) {
+      // A small one may be done by the first time it is heard of.
+      if (j.underway || !_copies.containsKey(j.id) || _copies[j.id]!) {
+        _round.add(j.id);
+      }
+      if (j.underway) _toldFailed.remove(j.id);
+    }
+    _copies = {for (final j in _queue.jobs) j.id: j.underway};
+    if (_round.isEmpty) return;
+    final round = jobs.where((j) => _round.contains(j.id)).toList();
+    final failed = [
+      for (final j in round)
+        if (j.state == TransferState.failed && !j.reconnecting) j,
+    ];
+    final news = failed.where((j) => !_toldFailed.contains(j.id)).toList();
+    final l = context.l10n;
+    String? why;
+    if (news case [final j]) {
+      final e = j.error;
+      why = l.announceTransferFailed(
+        jobName(l, j),
+        e == null ? l.jobFailed : fileErrorText(l, e),
+      );
+    }
+    if (round.any((j) => j.underway)) {
+      // Cut off together, they fail together.
+      if (news.isNotEmpty) _say(why ?? l.queueFailed(news.length));
+      _toldFailed.addAll(news.map((j) => j.id));
+      return;
+    }
+    _round.clear();
+    _toldFailed.clear();
+    final done = round.where((j) => j.state == TransferState.done).toList();
+    if (done.isEmpty && failed.isEmpty) return;
+    // The only one: why it failed says it all.
+    if (why != null && round.length == 1) return _say(why);
+    final uncopied = done.fold(0, (n, j) => n + j.uncopied);
+    final paused = round.where((j) => j.state == TransferState.paused).length;
+    final ended = [
+      l.announceTransfersDone(failed.length),
+      if (uncopied > 0) l.queueUncopied(uncopied),
+      if (paused > 0) l.queuePaused(paused),
+    ].join(' · ');
+    _say([?why, ended].join('\n'));
+  }
+
   @override
   Widget build(BuildContext context) {
-    _track(ref.watch(tabsProvider).sessions);
+    _track(ref.watch(tabsProvider).tabs.expand(tabConnections));
     return widget.child;
   }
 }

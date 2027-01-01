@@ -12,6 +12,15 @@ class RecentError {
   int times = 0;
   DateTime last = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// How many times the person had done something when it was last told.
+  int _toldAt = 0;
+
+  /// The same, when it last came.
+  int _cameAt = 0;
+
+  /// It comes back with nobody doing anything, as what a timer runs does.
+  bool _byItself = false;
+
   @override
   String toString() =>
       '$kind${times > 1 ? ' ×$times' : ''}'
@@ -23,7 +32,8 @@ class RecentError {
 class RecentErrors {
   static const _most = 10;
 
-  /// An error that comes back sooner than this is still the same trouble.
+  /// An error that comes back by itself sooner than this is still the same
+  /// trouble.
   static const _same = Duration(seconds: 5);
 
   final _errors = <String, RecentError>{};
@@ -31,24 +41,36 @@ class RecentErrors {
   @visibleForTesting
   DateTime Function() now = DateTime.now;
 
+  /// Clicks, taps and keys so far.
+  int _actions = 0;
+
+  /// The person did something: what fails now is the answer to that.
+  void acted() => _actions++;
+
   List<RecentError> get all => [..._errors.values];
 
-  /// Notes the error, and whether it is news: the same one again within
-  /// seconds of its last time (a frame that fails to paint fails again on
-  /// the next) is not.
-  bool add(Object error, StackTrace? stack) {
+  /// Notes the error, and returns it if it is news: the same one again within
+  /// seconds of its last time is not, unless the person did something since
+  /// it was told. Of one that has come back by itself, not even then: closing
+  /// its notice would be enough to bring it back. Nor `inFrame`: a frame that
+  /// fails to paint fails again on the next, whoever asked for it.
+  RecentError? add(Object error, StackTrace? stack, {bool inFrame = false}) {
     final kind = '${error.runtimeType}';
     final places = _places(stack);
     final key = '$kind ${places.join()}';
     final e = _errors.remove(key) ?? RecentError(kind, places);
     final at = now();
-    final news = at.difference(e.last) > _same;
+    final later = at.difference(e.last) > _same;
+    e._byItself = !later && (e._byItself || _actions == e._cameAt);
+    final news = later || (!inFrame && !e._byItself && _actions != e._toldAt);
     e
       ..times += 1
+      .._cameAt = _actions
       ..last = at;
+    if (news) e._toldAt = _actions;
     _errors[key] = e;
     if (_errors.length > _most) _errors.remove(_errors.keys.first);
-    return news;
+    return news ? e : null;
   }
 
   @visibleForTesting

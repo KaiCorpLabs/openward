@@ -80,6 +80,11 @@ class _SidebarState extends ConsumerState<Sidebar> {
   bool? _favoritesShown;
   bool? _recentShown;
 
+  /// What scrolls is one place for Tab, in the order it is in. Its rows out of
+  /// view are laid out behind the search and the buttons, and would go in
+  /// among them.
+  final _rowsOrder = ReadingOrderTraversalPolicy();
+
   @override
   void dispose() {
     _search.dispose();
@@ -245,7 +250,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
               onSubmitted: _submit,
             ),
           ),
-          Expanded(child: RowsFocus(child: body(short))),
+          Expanded(
+            child: FocusTraversalGroup(
+              policy: _rowsOrder,
+              child: RowsFocus(child: body(short)),
+            ),
+          ),
           if (!short) ...[if (!empty) const _HostsEntry(), const _Library()],
           Container(
             padding: const EdgeInsets.all(OwSpace.s6),
@@ -930,8 +940,7 @@ class _OpenRow extends ConsumerWidget {
     final first = state.tabs[indices.first];
     final title = tabTitle(context, first);
     final controllers = [
-      for (final i in indices)
-        if (state.tabs[i] case SessionTab(:final panes)) ...panes.controllers,
+      for (final i in indices) ...tabConnections(state.tabs[i]),
     ];
     final env = tabHost(first, library)?.environment;
     final lead = tabBadge(first, library);
@@ -1251,7 +1260,7 @@ class HostStatusDot extends StatelessWidget {
 /// The best of a host's sessions. One that is open but gets no answer goes
 /// before one that is still connecting: it may go on, and says more of how
 /// the host is doing.
-Status hostStatus(Iterable<TerminalController> sessions) {
+Status hostStatus(Iterable<ConnectionController> sessions) {
   const best = [
     Status.connected,
     Status.warning,
@@ -1271,8 +1280,15 @@ String hostStatusText(AppLocalizations l, Status status) => switch (status) {
   Status.idle => l.statusIdle,
 };
 
-/// One session's mark.
-Status tabStatus(TerminalController c) => switch (c.phase) {
+/// What a tab has connected: its panes' sessions, or its browser's.
+Iterable<ConnectionController> tabConnections(OpenTab tab) => switch (tab) {
+  SessionTab(:final panes) => panes.controllers,
+  SftpTab(:final controller) => [controller],
+  PageTab() => const [],
+};
+
+/// One connection's mark.
+Status tabStatus(ConnectionController c) => switch (c.phase) {
   Phase.connecting || Phase.reconnecting => Status.connecting,
   Phase.connected ||
   Phase.running => c.stalledSince != null ? Status.warning : Status.connected,

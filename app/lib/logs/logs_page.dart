@@ -9,12 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../hosts/hosts_page.dart' show FilterPill;
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../security/state.dart';
 import '../settings/settings_page.dart' show SettingsSection, openSettings;
@@ -413,7 +413,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
         ? l.logsSearching
         : found.isEmpty
         ? l.logsSearchNone
-        : '${l.logsHits(total)} ${l.logsHitsIn(found.length)}';
+        : l.logsHitsInLogs(total, found.length);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -728,12 +728,17 @@ class _RowState extends State<_Row> {
           more:
               !compactLayout(context) &&
               box.maxWidth >= MediaQuery.textScalerOf(context).scale(420),
+          width: box.maxWidth,
         ),
       ),
     ),
   );
 
-  Widget _row(BuildContext context, {required bool more}) {
+  Widget _row(
+    BuildContext context, {
+    required bool more,
+    required double width,
+  }) {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
@@ -887,12 +892,18 @@ class _RowState extends State<_Row> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(
-                              timeRange(l, e),
-                              style: monoStyle(
-                                context,
-                                size: OwText.small,
-                                color: e.recorded ? c.text : c.textMuted,
+                            // With AM and PM and large text it goes on to
+                            // a second line, and the name keeps its room.
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: width / 2),
+                              child: Text(
+                                timeRange(l, e),
+                                textAlign: TextAlign.end,
+                                style: monoStyle(
+                                  context,
+                                  size: OwText.small,
+                                  color: e.recorded ? c.text : c.textMuted,
+                                ),
                               ),
                             ),
                             Text(
@@ -1070,7 +1081,7 @@ class _PreviewState extends ConsumerState<_Preview> {
     final e = widget.entry;
     final env = logEnv(e);
     final hit = widget.hit;
-    final hm = DateFormat.Hm(l.localeName);
+    final hm = timeFormat(l);
     final end = ended(e);
     return Container(
       key: const ValueKey('logs.preview'),

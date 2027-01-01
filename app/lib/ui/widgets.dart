@@ -21,7 +21,8 @@ TextStyle smallButtonText(BuildContext context) {
 enum Status { idle, connecting, connected, warning, failed }
 
 /// A small mark for a [Status]: a ring when idle, a filled dot when
-/// connected, half-filled while connecting, a filled square on trouble.
+/// connected, half-filled while connecting, a filled square when it does not
+/// answer, a cross when it failed.
 class StatusDot extends StatelessWidget {
   const StatusDot(this.status, {super.key, this.size = 8, this.onAccent});
 
@@ -79,7 +80,18 @@ class _DotPainter extends CustomPainter {
           true,
           fill,
         );
-      case Status.warning || Status.failed:
+      case Status.failed:
+        final cross = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round;
+        // Its ends are round: inside the box too.
+        final box = (Offset.zero & size).deflate(1);
+        canvas
+          ..drawLine(box.topLeft, box.bottomRight, cross)
+          ..drawLine(box.topRight, box.bottomLeft, cross);
+      case Status.warning:
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Offset.zero & size,

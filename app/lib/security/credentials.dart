@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/credentials.dart';
@@ -103,12 +104,13 @@ class StoredCredentials extends ConsumerWidget {
                         try {
                           await app.forgetCredential(id: entry.id);
                           container.invalidate(savedCredentialsProvider);
-                        } on Object {
-                          if (messenger.mounted) {
-                            messenger.showSnackBar(
-                              SnackBar(content: Text(l.errStorage)),
-                            );
-                          }
+                        } on Object catch (e) {
+                          if (!messenger.mounted) return;
+                          showErrorNotice(
+                            messenger,
+                            l.deleteFailed(errorReason(l, e)),
+                            e,
+                          );
                         }
                       },
                     ),

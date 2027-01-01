@@ -259,7 +259,7 @@ class HostActions {
       return showErrorNotice(messenger, saveErrorText(l, e), e);
     }
     refresh();
-    messenger.showSnackBar(SnackBar(content: Text(text)));
+    showAnswerNotice(messenger, text);
   }
 
   /// A menu at `at`, in global coordinates; runs what is picked.

@@ -531,7 +531,10 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
     final e = _effective ?? widget.entry;
     final dir = e.isDir;
     final before = (e.mode ?? 0) & 0xfff;
-    Widget bit(int mask) => Checkbox(
+    final rights = [l.permRead, l.permWrite, dir ? l.permEnter : l.permExecute];
+    // A box has no text of its own: whose it is, and to do what.
+    Widget bit(String who, String right, int mask) => Checkbox(
+      semanticLabel: '$who: $right',
       value: _mode & mask != 0,
       onChanged: _busy
           ? null
@@ -568,9 +571,8 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
             ),
           ),
         ),
-        Center(child: bit(4 << shift)),
-        Center(child: bit(2 << shift)),
-        Center(child: bit(1 << shift)),
+        for (final (i, right) in rights.indexed)
+          Center(child: bit(who, right, 4 >> i << shift)),
       ],
     );
     final head = TextStyle(
@@ -579,11 +581,17 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       letterSpacing: 0.5,
       color: c.textSubtle,
     );
+    // Wide enough for their headings, and never so much that whose they are
+    // has no room.
+    final column = MinColumnWidth(
+      FixedColumnWidth(heightForText(context, 76)),
+      const FractionColumnWidth(0.22),
+    );
     final dialog = AlertDialog(
       scrollable: true,
       title: Text(l.permissionsOf(e.shownName)),
       content: SizedBox(
-        width: 480,
+        width: heightForText(context, 480),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -601,11 +609,9 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                   borderRadius: BorderRadius.circular(ow.shape.radius),
                 ),
                 child: Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(),
-                    1: FixedColumnWidth(76),
-                    2: FixedColumnWidth(76),
-                    3: FixedColumnWidth(76),
+                  columnWidths: {
+                    0: const FlexColumnWidth(),
+                    for (final i in const [1, 2, 3]) i: column,
                   },
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   children: [
@@ -613,11 +619,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                       decoration: BoxDecoration(color: c.sunken),
                       children: [
                         const SizedBox(),
-                        for (final h in [
-                          l.permRead,
-                          l.permWrite,
-                          dir ? l.permEnter : l.permExecute,
-                        ])
+                        for (final h in rights)
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               vertical: OwSpace.s4,
@@ -637,12 +639,14 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
+              Wrap(
+                spacing: OwSpace.s5,
+                runSpacing: OwSpace.s3,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(l.permOctal, style: TextStyle(color: c.textMuted)),
-                  const SizedBox(width: 10),
                   SizedBox(
-                    width: 72,
+                    width: heightForText(context, 72),
                     child: TextField(
                       key: const ValueKey('perm.octal'),
                       controller: _octal,
@@ -667,9 +671,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                       },
                     ),
                   ),
-                  const SizedBox(width: 12),
                   Text(formatMode(_mode), style: monoStyle(context, size: 12)),
-                  const Spacer(),
                   if (e.mode != null)
                     Text(
                       l.permBefore(octal(before)),

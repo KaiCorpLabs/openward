@@ -107,7 +107,7 @@ class EnvPicker extends ConsumerWidget {
             borderRadius: BorderRadius.circular(ow.shape.radius),
             onTap: () => onChanged(env),
             child: Container(
-              height: OwSize.control(38),
+              constraints: BoxConstraints(minHeight: OwSize.control(38)),
               padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
               decoration: BoxDecoration(
                 color: on ? c.accentSoft : null,
@@ -160,7 +160,11 @@ class EnvPicker extends ConsumerWidget {
       children: [
         LayoutBuilder(
           builder: (context, box) {
-            final w = (box.maxWidth - 8) / 2;
+            // One under the other with large text, which would leave no room
+            // for their names.
+            final w = box.maxWidth < heightForText(context, 300)
+                ? box.maxWidth
+                : (box.maxWidth - 8) / 2;
             return Wrap(
               spacing: 8,
               runSpacing: 8,

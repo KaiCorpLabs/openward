@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
-import '../hosts/sidebar.dart' show tabStatus;
+import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
 import '../l10n/l10n.dart';
 import '../logs/log_chip.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView, HostView;
@@ -81,7 +81,10 @@ class PaneHeader extends ConsumerWidget {
             const SizedBox(width: 4),
           ],
           if (s != null) ...[
-            StatusDot(tabStatus(s), size: 7),
+            Tooltip(
+              message: hostStatusText(l, tabStatus(s)),
+              child: StatusDot(tabStatus(s), size: 7),
+            ),
             const SizedBox(width: 8),
           ],
           Flexible(

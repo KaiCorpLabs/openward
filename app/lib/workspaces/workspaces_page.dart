@@ -16,26 +16,57 @@ import '../ui/tokens.dart';
 import 'workspaces.dart';
 
 /// "Guardar como espacio de trabajo": names the open tabs and saves them.
+/// Under the name of a saved one it takes its place, once agreed to.
 /// Returns the name saved, or null.
 Future<String?> saveWorkspaceDialog(BuildContext context, WidgetRef ref) async {
-  final state = ref.read(tabsProvider);
-  final tabs = captureTabs(state);
-  if (tabs.isEmpty) return null;
-  final name = await showDialog<String>(
+  // What the dialog shows is what is saved.
+  final open = captureWorkspace(ref.read(tabsProvider), '');
+  if (open.tabs.isEmpty) return null;
+  final choice = await showDialog<_SaveAs>(
     context: context,
-    builder: (_) => _SaveWorkspace(tabs: tabs),
+    builder: (_) => _SaveWorkspace(tabs: open.tabs),
   );
-  if (name == null || name.trim().isEmpty || !context.mounted) return null;
+  if (choice == null || !context.mounted) return null;
+  final replaces = choice.replaces;
+  // The one that is replaced keeps its name, as the question wrote it.
+  final spec = WorkspaceSpec(
+    name: replaces?.spec.name ?? choice.name.trim(),
+    tabs: open.tabs,
+    active: open.active,
+  );
   final workspaces = ref.read(workspacesProvider.notifier);
+  final app = ref.read(vaelikProvider);
   final saved = await runAction(
     context,
-    () => ref
-        .read(vaelikProvider)
-        .createWorkspace(spec: captureWorkspace(state, name)),
+    () => replaces == null
+        ? app.createWorkspace(spec: spec)
+        : app.updateWorkspace(id: replaces.id, rev: replaces.rev, spec: spec),
   );
   workspaces.refresh();
-  return saved ? name.trim() : null;
+  return saved ? spec.name : null;
 }
+
+/// Asks before the open `tabs` take the place of what `w` keeps.
+Future<bool> confirmReplaceWorkspace(
+  BuildContext context,
+  WorkspaceView w,
+  List<WorkspaceTabSpec> tabs,
+) {
+  final l = context.l10n;
+  return confirmDestructive(
+    context,
+    title: l.replaceWorkspaceTitle(w.spec.name),
+    body: l.replaceWorkspaceBody(
+      workspaceSummary(l, w.spec.tabs.length, w.sessions),
+      tabsSummary(l, tabs),
+    ),
+    action: l.choiceReplace,
+    actionKey: const ValueKey('workspace.replace.confirm'),
+  );
+}
+
+/// The name written, and the saved one that has it already.
+typedef _SaveAs = ({String name, WorkspaceView? replaces});
 
 class _SaveWorkspace extends ConsumerStatefulWidget {
   const _SaveWorkspace({required this.tabs});
@@ -51,10 +82,10 @@ class _SaveWorkspaceState extends ConsumerState<_SaveWorkspace> {
 
   String _suggested() {
     final l = context.l10n;
-    final taken = ref.read(workspacesProvider).map((w) => w.spec.name).toSet();
+    final all = ref.read(workspacesProvider);
     for (var i = 1; ; i++) {
       final name = l.workspaceNumbered(i);
-      if (!taken.contains(name)) return name;
+      if (workspaceNamed(all, name) == null) return name;
     }
   }
 
@@ -64,15 +95,22 @@ class _SaveWorkspaceState extends ConsumerState<_SaveWorkspace> {
     super.dispose();
   }
 
-  void _save() {
-    if (_name.text.trim().isNotEmpty) Navigator.pop(context, _name.text);
+  Future<void> _save() async {
+    final name = _name.text;
+    if (name.trim().isEmpty) return;
+    final replaces = workspaceNamed(ref.read(workspacesProvider), name);
+    // Cancelled, the name is still here to change.
+    if (replaces != null &&
+        !await confirmReplaceWorkspace(context, replaces, widget.tabs)) {
+      return;
+    }
+    if (mounted) Navigator.pop(context, (name: name, replaces: replaces));
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final sessions = widget.tabs.fold(0, (n, t) => n + tabTargets(t).length);
     return AlertDialog(
       title: Text(l.saveWorkspaceTitle),
       content: SizedBox(
@@ -89,11 +127,13 @@ class _SaveWorkspaceState extends ConsumerState<_SaveWorkspace> {
               key: const ValueKey('workspace.name'),
               controller: _name,
               autofocus: true,
+              // The focus stays, to come back to after the question.
+              onEditingComplete: _name.clearComposing,
               onSubmitted: (_) => _save(),
             ),
             const SizedBox(height: 14),
             Text(
-              workspaceSummary(l, widget.tabs.length, sessions),
+              tabsSummary(l, widget.tabs),
               style: TextStyle(fontSize: OwText.small, color: c.textMuted),
             ),
             const SizedBox(height: 6),
@@ -196,16 +236,16 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
 
   Future<void> _update(WorkspaceView w) async {
     final l = context.l10n;
-    final state = ref.read(tabsProvider);
+    // What the question describes is what is saved.
+    final spec = captureWorkspace(ref.read(tabsProvider), w.spec.name);
+    if (spec.tabs.isEmpty) return;
+    final sure = await confirmReplaceWorkspace(context, w, spec.tabs);
+    if (!sure || !mounted) return;
     final workspaces = ref.read(workspacesProvider.notifier);
     try {
       await ref
           .read(vaelikProvider)
-          .updateWorkspace(
-            id: w.id,
-            rev: w.rev,
-            spec: captureWorkspace(state, w.spec.name),
-          );
+          .updateWorkspace(id: w.id, rev: w.rev, spec: spec);
       workspaces.refresh();
       if (mounted) _say(l.workspaceUpdated(w.spec.name));
     } catch (e) {
@@ -216,13 +256,24 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
 
   Future<void> _rename(WorkspaceView w) async {
     final l = context.l10n;
+    final taken = {
+      for (final other in ref.read(workspacesProvider))
+        if (other.id != w.id) workspaceNameKey(other.spec.name),
+    };
     final name = await askText(
       context,
       title: l.renameWorkspace,
       action: l.save,
       initial: w.spec.name,
       fieldKey: const ValueKey('workspace.rename'),
-      validate: (v) => v.trim().isEmpty ? '' : null,
+      validate: (v) => switch (v.trim()) {
+        '' => '',
+        // Its own name stands, even if another has it already.
+        final name when name == w.spec.name => null,
+        final name when taken.contains(workspaceNameKey(name)) =>
+          l.workspaceNameTaken,
+        _ => null,
+      },
     );
     if (name == null || name.trim() == w.spec.name) return;
     if (!mounted) return;
@@ -328,7 +379,8 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     final c = ow.colors;
     final l = context.l10n;
     return Container(
-      key: ValueKey('workspace.${w.spec.name}'),
+      // By id: a vault may hold two with the same name.
+      key: ValueKey('workspace.${w.id}'),
       margin: const EdgeInsets.only(bottom: OwSpace.s5),
       padding: const EdgeInsets.fromLTRB(
         OwSpace.s8,
@@ -363,13 +415,13 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
           ),
           const SizedBox(width: 12),
           FilledButton(
-            key: ValueKey('workspace.open.${w.spec.name}'),
+            key: ValueKey('workspace.open.${w.id}'),
             onPressed: () => openWorkspace(ref, w),
             child: Text(l.open),
           ),
           const SizedBox(width: 4),
           PopupMenuButton<String>(
-            key: ValueKey('workspace.menu.${w.spec.name}'),
+            key: ValueKey('workspace.menu.${w.id}'),
             tooltip: l.moreActions,
             icon: Icon(Icons.more_horiz, size: 18, color: c.textMuted),
             onSelected: (v) => switch (v) {

@@ -1901,6 +1901,15 @@ done
       await tester.tap(find.byKey(ValueKey('runOnHosts.host.$label')));
       await _settle(tester);
     }
+    // What each gets is read before it runs.
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.review')));
+    await _settle(tester);
+    for (final label in ['ninetwo', 'tenzero']) {
+      expect(
+        find.textContaining('echo multi-\$((6*7)) $label'),
+        findsOneWidget,
+      );
+    }
     await tester.tap(find.byKey(const ValueKey('runOnHosts.run')));
     await running;
     await tester.pump(const Duration(milliseconds: 300));
@@ -2834,7 +2843,7 @@ Host db
     expect(find.text('prod · Producción'), findsOneWidget);
     expect(find.text('Del grupo tienda'), findsWidgets);
     expect(
-      find.text('Se sabrá al conectar, por el banner del servidor.'),
+      find.text('Se sabrá al conectar, por el mensaje del servidor.'),
       findsOneWidget,
     );
     await _reveal(tester, key('system.arch'));
@@ -4269,7 +4278,7 @@ Host db
     await tester.tap(field('palette.Saludo'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(
-      find.text('Va a los 2 paneles que reciben el broadcast'),
+      find.text('Va a los 2 paneles que reciben la difusión'),
       findsOneWidget,
     );
     expect(find.text('Enviar a 2 paneles'), findsOneWidget);
@@ -4283,7 +4292,8 @@ Host db
       );
     }
 
-    // Deleted from its editor, it comes back from the notice.
+    // Deleted from its editor, the same one comes back from the notice.
+    final greeting = app.snippetsForExecution().single.id;
     container.read(tabsProvider.notifier).select(1);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(field('snippet.Saludo'));
@@ -4303,6 +4313,7 @@ Host db
       () => app.snippetsForExecution().any((s) => s.spec.label == 'Saludo'),
       'the snippet back',
     );
+    expect(app.snippetsForExecution().single.id, greeting);
 
     container.read(tabsProvider.notifier)
       ..close(1)
@@ -4602,15 +4613,16 @@ Host db
     await _shot(tester, '75-save-workspace');
     await tester.tap(field('workspace.save'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(container.read(workspacesProvider).single.spec.name, 'Dos locales');
+    final saved = container.read(workspacesProvider).single;
+    expect(saved.spec.name, 'Dos locales');
 
     tabs.close(0);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(field('library.workspaces'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(field('workspace.Dos locales'), findsOneWidget);
+    expect(field('workspace.${saved.id}'), findsOneWidget);
     await _shot(tester, '76-workspaces');
-    await tester.tap(field('workspace.open.Dos locales'));
+    await tester.tap(field('workspace.open.${saved.id}'));
     await tester.pump(const Duration(milliseconds: 300));
     final state = container.read(tabsProvider);
     final again = state.current! as SessionTab;
@@ -4625,15 +4637,21 @@ Host db
     // Renamed and deleted from its page.
     tabs.select(state.tabs.indexWhere((t) => t is PageTab));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(field('workspace.menu.Dos locales'));
+    await tester.tap(field('workspace.menu.${saved.id}'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Renombrar'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(field('workspace.rename'), 'Locales');
     await tester.tap(find.text('Guardar'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(field('workspace.Locales'), findsOneWidget);
-    await tester.tap(field('workspace.menu.Locales'));
+    expect(
+      find.descendant(
+        of: field('workspace.${saved.id}'),
+        matching: find.text('Locales'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(field('workspace.menu.${saved.id}'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Eliminar'));
     await tester.pump(const Duration(milliseconds: 300));

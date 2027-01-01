@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../hosts/editors.dart';
+import '../hosts/sidebar.dart' show hostStatus, hostStatusText, tabConnections;
 import '../l10n/l10n.dart';
 import '../snippets/palette.dart';
 import '../tabs/close_guard.dart' as guard;
@@ -228,25 +229,37 @@ class _TabSwitcher extends ConsumerWidget {
           ),
           const Divider(height: 1),
           for (final (i, tab) in s.tabs.indexed)
-            ListTile(
-              key: ValueKey('mobile.switcher.$i'),
-              leading: Icon(switch (tab) {
-                SessionTab() => Icons.terminal,
-                SftpTab() => Icons.folder_outlined,
-                PageTab(:final page) => pageIcon(page),
-              }),
-              title: Text(
-                tabTitle(context, tab),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              selected: i == s.active,
-              onTap: () => go(() => tabs.select(i)),
-              trailing: IconButton(
-                tooltip: l.closeTab,
-                icon: const Icon(Icons.close),
-                onPressed: () => guard.closeTab(context, i),
-              ),
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                if (tab case SessionTab(:final panes)) panes,
+                ...tabConnections(tab),
+              ]),
+              builder: (context, _) {
+                final connections = tabConnections(tab);
+                return ListTile(
+                  key: ValueKey('mobile.switcher.$i'),
+                  leading: Icon(switch (tab) {
+                    SessionTab() => Icons.terminal,
+                    SftpTab() => Icons.folder_outlined,
+                    PageTab(:final page) => pageIcon(page),
+                  }),
+                  title: Text(
+                    tabTitle(context, tab),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: connections.isEmpty
+                      ? null
+                      : Text(hostStatusText(l, hostStatus(connections))),
+                  selected: i == s.active,
+                  onTap: () => go(() => tabs.select(i)),
+                  trailing: IconButton(
+                    tooltip: l.closeTab,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => guard.closeTab(context, i),
+                  ),
+                );
+              },
             ),
         ],
       ),
