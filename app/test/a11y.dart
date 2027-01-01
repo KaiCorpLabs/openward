@@ -325,6 +325,30 @@ class TextSize extends AccessibilityGuideline {
   }
 }
 
+/// What can be pressed in [inside], as a screen reader has it.
+Set<SemanticsNode> pressable(WidgetTester tester, Finder inside) {
+  final targets = <SemanticsNode>{};
+  void gather(RenderObject object) {
+    final node = object.debugSemantics;
+    if (node != null && node.attached) {
+      targets.addAll(_nodes(node));
+    } else {
+      object.visitChildren(gather);
+    }
+  }
+
+  gather(tester.renderObject(inside));
+  return targets..removeWhere((n) {
+    final d = n.getSemanticsData();
+    return n.isMergedIntoParent ||
+        n.isInvisible ||
+        !d.hasAction(SemanticsAction.tap) ||
+        d.flagsCollection.isEnabled == ui.Tristate.isFalse ||
+        // Text to select, which does nothing.
+        (d.flagsCollection.isTextField && d.flagsCollection.isReadOnly);
+  });
+}
+
 /// Goes through [inside] with Tab, and back with Shift+Tab, and says what
 /// can be pressed there and never had the keyboard, and where the keyboard
 /// went that is not of the same route: a dialog keeps it.
@@ -334,13 +358,15 @@ class TextSize extends AccessibilityGuideline {
 /// Shift+Tab does not leave is told: whoever has no mouse stays there. A list
 /// may keep the keyboard for all its rows, which are then reached with it; a
 /// button, never. With [leap], a key that takes the keyboard to another part
-/// of the screen, it is pressed from each stop too.
+/// of the screen, it is pressed from each stop too. [path] gets all it went
+/// through, in order.
 Future<List<String>> tabWalk(
   WidgetTester tester, {
   required String look,
   required String screen,
   required Finder inside,
   LogicalKeyboardKey? leap,
+  List<String>? path,
 }) async {
   final problems = <String>{};
   void add(String what) => problems.add('$look · $screen · With Tab: $what');
@@ -363,6 +389,7 @@ Future<List<String>> tabWalk(
         whole = whole.parent!;
       }
       focused.add(whole.id);
+      path?.add(describeNode(whole));
     }
     final now = FocusManager.instance.primaryFocus;
     return now == null || now is FocusScopeNode ? null : now;
@@ -443,26 +470,7 @@ Future<List<String>> tabWalk(
     }
   }
 
-  final targets = <SemanticsNode>{};
-  void gather(RenderObject object) {
-    final node = object.debugSemantics;
-    if (node != null && node.attached) {
-      targets.addAll(_nodes(node));
-    } else {
-      object.visitChildren(gather);
-    }
-  }
-
-  gather(tester.renderObject(inside));
-  targets.removeWhere((n) {
-    final d = n.getSemanticsData();
-    return n.isMergedIntoParent ||
-        n.isInvisible ||
-        !d.hasAction(SemanticsAction.tap) ||
-        d.flagsCollection.isEnabled == ui.Tristate.isFalse ||
-        // Text to select, which does nothing.
-        (d.flagsCollection.isTextField && d.flagsCollection.isReadOnly);
-  });
+  final targets = pressable(tester, inside);
   // Else there would be nothing to miss, and the walk would always pass.
   if (targets.isEmpty) add('there is nothing to press');
   for (final n in targets) {

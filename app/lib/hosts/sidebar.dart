@@ -80,6 +80,11 @@ class _SidebarState extends ConsumerState<Sidebar> {
   bool? _favoritesShown;
   bool? _recentShown;
 
+  /// What scrolls is one place for Tab, in the order it is in. Its rows out of
+  /// view are laid out behind the search and the buttons, and would go in
+  /// among them.
+  final _rowsOrder = ReadingOrderTraversalPolicy();
+
   @override
   void dispose() {
     _search.dispose();
@@ -245,7 +250,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
               onSubmitted: _submit,
             ),
           ),
-          Expanded(child: RowsFocus(child: body(short))),
+          Expanded(
+            child: FocusTraversalGroup(
+              policy: _rowsOrder,
+              child: RowsFocus(child: body(short)),
+            ),
+          ),
           if (!short) ...[if (!empty) const _HostsEntry(), const _Library()],
           Container(
             padding: const EdgeInsets.all(OwSpace.s6),

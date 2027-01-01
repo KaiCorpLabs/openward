@@ -81,21 +81,25 @@ class SidebarRail extends ConsumerWidget {
               children: [
                 if (favorites.isNotEmpty) divider(),
                 Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    children: [
-                      for (final h in favorites)
-                        Center(
-                          child: _FavoriteButton(
-                            host: h,
-                            sessions: [
-                              for (final s in sessions)
-                                if (s.hostId == h.id) s,
-                            ],
+                  // In the order they are in, for Tab: those out of view are
+                  // laid out behind the buttons, and would go in among them.
+                  child: FocusTraversalGroup(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        for (final h in favorites)
+                          Center(
+                            child: _FavoriteButton(
+                              host: h,
+                              sessions: [
+                                for (final s in sessions)
+                                  if (s.hostId == h.id) s,
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 if (open.isNotEmpty) ...[

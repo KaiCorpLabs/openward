@@ -553,6 +553,9 @@ Future<void> _audit(WidgetTester tester, _Screen screen, _Look look) async {
   addTearDown(() => dir.deleteSync(recursive: true));
   final core = _Core();
   screen.before?.call(core);
+  // A dialog that went with the window of the screen before left it on, and
+  // the card would be there and not be seen.
+  reviewingHostKey.value = false;
   final ref = ProviderContainer(
     overrides: [
       vaelikProvider.overrideWithValue(core),
@@ -577,6 +580,7 @@ Future<void> _audit(WidgetTester tester, _Screen screen, _Look look) async {
   addTearDown(ref.dispose);
 
   final problems = <String>{};
+  final path = <String>[];
   final semantics = tester.ensureSemantics();
   // What does not fit is a problem like the rest, and not the end.
   final reported = FlutterError.onError;
@@ -622,8 +626,11 @@ Future<void> _audit(WidgetTester tester, _Screen screen, _Look look) async {
           screen: screen.name,
           inside: inside,
           leap: screen.leap,
+          path: path,
         ),
       );
+    } else if (pressable(tester, inside).isEmpty) {
+      problems.add('${look.name} · ${screen.name}: there is nothing to press');
     }
     // Away with it, and with what its timers wait for.
     await tester.pumpWidget(const SizedBox());
@@ -636,7 +643,15 @@ Future<void> _audit(WidgetTester tester, _Screen screen, _Look look) async {
     WidgetController.hitTestWarningShouldBeFatal = false;
     semantics.dispose();
   }
-  expect(problems, isEmpty, reason: problems.join('\n'));
+  expect(
+    problems,
+    isEmpty,
+    reason: [
+      ...problems,
+      if (path.isNotEmpty) 'Tab went through:',
+      ...path,
+    ].join('\n'),
+  );
 }
 
 void main() {

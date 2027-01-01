@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
@@ -201,24 +202,68 @@ void main() {
 
     // The smallest window, with the text twice as large (the test font is
     // twice as wide as a real one).
-    testWidgets('in a low window it scrolls with the rest', (tester) async {
-      await startPhone(
-        tester,
-        ref,
-        size: const Size(760, 480),
-        home: Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(2)),
-            child: Scaffold(
-              body: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(width: 420, child: Sidebar(searchFocus: focus)),
-              ),
+    Future<void> showLow(WidgetTester tester) => startPhone(
+      tester,
+      ref,
+      size: const Size(760, 480),
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(width: 420, child: Sidebar(searchFocus: focus)),
             ),
           ),
         ),
-      );
+      ),
+    );
+
+    testWidgets('in a low window Tab goes through all that scrolls, and then '
+        'to the buttons', (tester) async {
+      await showLow(tester);
+      focus.requestFocus();
+      await tester.pump();
+      final keys = <String>{};
+
+      /// From the search and back to it: whether each stop scrolls.
+      Future<List<bool>> round({bool back = false}) async {
+        final went = <bool>[];
+        for (var i = 0; i < 60; i++) {
+          if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+          if (focus.hasPrimaryFocus) return went;
+          final at = primaryFocus!.context!;
+          went.add(at.findAncestorWidgetOfExactType<ListView>() != null);
+          at.visitAncestorElements((e) {
+            if (e.widget.key case ValueKey<String>(:final value)) {
+              keys.add(value);
+            }
+            return true;
+          });
+        }
+        fail('it never comes round: $went');
+      }
+
+      // «Nuevo host», the menu, the settings and the one that folds it.
+      const buttons = [false, false, false, false];
+      final down = await round();
+      expect(keys, containsAll(['sidebar.hosts', 'library.logs']));
+      expect(down, [...List.filled(down.length - 4, true), ...buttons]);
+      // Now what is over the view is behind the search.
+      final again = await round();
+      expect(again, [...List.filled(again.length - 4, true), ...buttons]);
+      final up = await round(back: true);
+      expect(up, [...buttons, ...List.filled(up.length - 4, true)]);
+      await endPhone(tester);
+    });
+
+    testWidgets('in a low window it scrolls with the rest', (tester) async {
+      await showLow(tester);
       await tester.dragUntilVisible(
         key('library.logs'),
         find.byType(ListView),
