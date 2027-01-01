@@ -316,6 +316,36 @@ void main() {
     await endPhone(tester);
   });
 
+  testWidgets('one cut that then finds the vault locked, once', (tester) async {
+    ref.read(tabsProvider.notifier).openHost(core.hostList.first);
+    await show(tester);
+    final name = ref.read(tabsProvider).sessions.single.displayTitle;
+    Future<void> send(SessionEvent e) async {
+      core.lastEvents.add(e);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await send(sftpConnected);
+    await send(sftpCut);
+    said(tester);
+    final waits = event(
+      SessionEventKind.reconnecting,
+      reconnecting: ReconnectingView(
+        attempt: 0,
+        delayMs: BigInt.zero,
+        reason: sftpCut.reconnecting!.reason,
+        awaitingUnlock: true,
+      ),
+    );
+    await send(waits);
+    expect(said(tester), [es.announceAwaitingUnlock(name)]);
+    await send(waits);
+    expect(said(tester), isEmpty);
+    ref.read(tabsProvider.notifier).close(0);
+    await endPhone(tester);
+  });
+
   group('the copies', () {
     Future<void> are(WidgetTester tester, List<TransferView> jobs) async {
       core.transferList = jobs;
@@ -379,6 +409,28 @@ void main() {
         _copy(1, TransferState.failed),
         _copy(2, TransferState.done),
       ]);
+      expect(said(tester), [failed(1)]);
+      await endPhone(tester);
+    });
+
+    testWidgets('nothing of one that whoever waits for it tells', (
+      tester,
+    ) async {
+      final queue = ref.read(transferQueueProvider);
+      await show(tester);
+      said(tester);
+      for (final end in [TransferState.done, TransferState.failed]) {
+        queue.toldApart.add(BigInt.one);
+        await are(tester, [_copy(1, TransferState.running)]);
+        await are(tester, [_copy(1, end)]);
+        queue.toldApart.remove(BigInt.one);
+        // The next time that the queue is heard of.
+        await are(tester, [_copy(1, end), _copy(2, TransferState.paused)]);
+        expect(said(tester), isEmpty, reason: '$end');
+      }
+      // Tried again from the queue, nobody else waits for it.
+      await are(tester, [_copy(1, TransferState.running)]);
+      await are(tester, [_copy(1, TransferState.failed)]);
       expect(said(tester), [failed(1)]);
       await endPhone(tester);
     });

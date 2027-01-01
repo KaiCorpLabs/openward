@@ -64,8 +64,15 @@ void main() {
       ([mexico], es, 'es_MX'),
       // No data of its own: the language's.
       ([spain], es, 'es'),
-      ([const Locale('en', 'ES')], en, 'en'),
       ([us], es, 'es'),
+      // English where it is not spoken: the day first, as they have it.
+      ([const Locale('en', 'ES')], en, 'en_GB'),
+      ([spain], en, 'en_GB'),
+      ([const Locale('de', 'DE')], en, 'en_GB'),
+      ([const Locale('en'), spain], en, 'en_GB'),
+      ([const Locale('es', 'US')], en, 'en_US'),
+      // The month first there too.
+      ([const Locale('en', 'PH')], en, 'en'),
       ([const Locale('en')], en, 'en'),
       (<Locale>[], en, 'en'),
     ]) {
@@ -89,6 +96,9 @@ void main() {
     system(tester, [us], hours24: true);
     expect(date(en, yesterday), 'yesterday 18:40');
     system(tester, [gb]);
+    expect(date(en, yesterday), 'yesterday 18:40');
+    expect(date(en, month), '2 Oct');
+    system(tester, [const Locale('en', 'ES')]);
     expect(date(en, yesterday), 'yesterday 18:40');
     expect(date(en, month), '2 Oct');
     system(tester, [spain]);

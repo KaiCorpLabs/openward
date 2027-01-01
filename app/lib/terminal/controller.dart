@@ -75,6 +75,29 @@ class TerminalController extends ConnectionController {
   /// no shell, and the one over SSH if it does not would get it again.
   bool _moshPending = false;
 
+  /// What is typed reaches the shell there is, and not a Mosh that may still
+  /// fall back to SSH.
+  bool get shellReady => !_moshPending;
+
+  /// Set by who opened it: what waited in [sendWhenUp] did not reach the
+  /// shell that came up, and no card of the connection tells of it.
+  VoidCallback? onQueuedLost;
+
+  /// How many times something other than the pane's keyboard sent text (a
+  /// snippet, a command of the history, the one at the start).
+  int sentFromOutside = 0;
+
+  /// Sends `text` for something that is not the pane's keyboard; with Enter,
+  /// or left on the line.
+  void sendFromOutside(String text, {required bool enter}) {
+    sentFromOutside++;
+    if (enter) {
+      session.text(text: '$text\n');
+    } else {
+      session.paste(text: text, allowUnsafe: true);
+    }
+  }
+
   /// The Mosh shell never came up: what waited for it goes with it, not to
   /// the shell of a later connection.
   void _dropMosh() {
@@ -349,7 +372,9 @@ class TerminalController extends ConnectionController {
         e.kind == SessionEventKind.reconnecting ||
         e.kind == SessionEventKind.started) {
       _shellGeneration++;
+      final lost = _moshPending && sendWhenUp != null;
       _dropMosh();
+      if (lost) onQueuedLost?.call();
       this.line.shellChanged();
     }
     if (e.kind == SessionEventKind.connected) _cutFolded = false;
@@ -420,6 +445,10 @@ class TerminalController extends ConnectionController {
     bool resumed,
     ({String text, bool enter})? queued,
   ) async {
+    void lost() {
+      if (queued != null && !isDisposed) onQueuedLost?.call();
+    }
+
     StartupCommand? first;
     try {
       first = resumed ? null : await startup?.call();
@@ -427,19 +456,18 @@ class TerminalController extends ConnectionController {
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
-      return;
+      return lost();
     }
-    if (isDisposed || generation != _shellGeneration || phase == Phase.closed) {
-      return;
+    // Neither goes without the other, nor to another shell.
+    if (isDisposed ||
+        generation != _shellGeneration ||
+        phase == Phase.closed ||
+        (first?.cancelled ?? false)) {
+      return lost();
     }
-    if (first?.cancelled ?? false) return;
-    if (first?.text case final text?) session.text(text: '$text\n');
+    if (first?.text case final text?) sendFromOutside(text, enter: true);
     if (queued case final send?) {
-      if (send.enter) {
-        session.text(text: '${send.text}\n');
-      } else {
-        session.paste(text: send.text, allowUnsafe: true);
-      }
+      sendFromOutside(send.text, enter: send.enter);
     }
   }
 

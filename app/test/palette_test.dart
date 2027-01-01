@@ -428,6 +428,21 @@ void main() {
       }
     });
 
+    testWidgets('typing in several panes is found by its old name too, which '
+        'is not shown', (tester) async {
+      start();
+      await _open(tester, container);
+      await type(tester, 'broadcast');
+      expect(entry('action.${l.paletteBroadcast}'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: entry('action.${l.paletteBroadcast}'),
+          matching: find.textContaining('roadcast', findRichText: true),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('a page has only how to close it, and the others', (
       tester,
     ) async {

@@ -88,19 +88,83 @@ void main() {
       }
     });
 
-    testWidgets('the same again adds none, and another waits its turn', (
+    testWidgets('the same again adds none, and another takes its place', (
       tester,
     ) async {
       final messenger = await start(tester);
       for (var i = 0; i < 3; i++) {
-        showErrorNotice(messenger, 'no va', 'why');
+        showErrorNotice(messenger, 'ya existe', 'why');
+        await tester.pumpAndSettle();
       }
-      showErrorNotice(messenger, 'no va', 'something else');
+      showErrorNotice(messenger, 'permiso denegado', 'why');
       await tester.pumpAndSettle();
+      expect(find.text('ya existe'), findsNothing);
+      expect(find.text('permiso denegado'), findsOneWidget);
+      // Gone, the first can be said again.
+      showPlainErrorNotice(messenger, 'ya existe');
+      await tester.pumpAndSettle();
+      expect(find.text('ya existe'), findsOneWidget);
       await close(tester);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('its key says which are the same, and it may have a way out', (
+      tester,
+    ) async {
+      final messenger = await start(tester);
+      var out = 0;
+      for (final text in ['faltan 2', 'faltan 3']) {
+        showPlainErrorNotice(
+          messenger,
+          text,
+          key: 'faltan',
+          action: SnackBarAction(label: 'Salir', onPressed: () => out++),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('faltan 2'), findsOneWidget);
+      }
+      await tester.tap(find.text('Salir'));
+      await tester.pumpAndSettle();
+      expect(out, 1);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('does not hold back the answer to what came after', (
+      tester,
+    ) async {
+      final messenger = await start(tester);
+      showErrorNotice(messenger, 'no va', 'why');
+      await tester.pumpAndSettle();
+      showAnswerNotice(messenger, 'copiado');
+      await tester.pumpAndSettle();
+      expect(find.text('no va'), findsNothing);
+      expect(find.text('copiado'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('nothing takes away what can still be undone', (tester) async {
+      final messenger = await start(tester);
+      showUndoNotice(messenger, 'hecho', () async {});
+      await tester.pumpAndSettle();
+      // The error waits, and what comes next finds it waiting.
+      for (final show in [
+        () => showErrorNotice(messenger, 'no va', 'why'),
+        () => showAnswerNotice(messenger, 'copiado'),
+      ]) {
+        show();
+        await tester.pumpAndSettle();
+        expect(find.text('hecho'), findsOneWidget);
+      }
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
       expect(find.text('no va'), findsOneWidget);
       await close(tester);
-      expect(find.text('no va'), findsNothing);
+      expect(find.text('copiado'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('one that an undo took away can be said again', (tester) async {

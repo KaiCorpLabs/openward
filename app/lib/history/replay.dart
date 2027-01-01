@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
-import '../snippets/snippets.dart' show snippetTargetNames, snippetTargets;
+import '../snippets/snippets.dart'
+    show snippetTargets, tellNotSent, terminalNames;
+import '../tabs/tabs.dart' show tabsProvider;
 import '../terminal/controller.dart' show TerminalController;
 import '../terminal/send_target.dart';
 import '../terminal/visible_text.dart';
@@ -21,6 +23,8 @@ Future<int> replayHistory(
 }) async {
   final targets = [for (final c in snippetTargets(ref)) TerminalSendTarget(c)];
   if (targets.isEmpty || !targets.first.current) return 0;
+  // As they are now: one that closes meanwhile would number the others anew.
+  final names = terminalNames(context, ref.read(tabsProvider));
   final text = entry.command;
   final here = targets.first.controller;
   final review =
@@ -33,19 +37,27 @@ Future<int> replayHistory(
         entry,
         targets,
         typeOnly: typeOnly,
-        names: snippetTargetNames(context, ref),
+        names: names,
       )) {
     return 0;
   }
   if (!context.mounted) return 0;
   var sent = 0;
+  final missed = <TerminalController>[];
   for (final target in targets) {
-    if (!target.current) continue;
+    // While Mosh starts, what is typed may reach no shell.
+    if (!target.current || !target.controller.shellReady) {
+      missed.add(target.controller);
+      continue;
+    }
     final private = target.controller.line.privateLine;
     final delivered = typeOnly
         ? target.paste(text, allowUnsafe: true)
         : target.execute(text);
-    if (!delivered) continue;
+    if (!delivered) {
+      missed.add(target.controller);
+      continue;
+    }
     sent++;
     if (typeOnly) {
       target.controller.line.untrackedInput();
@@ -60,6 +72,14 @@ Future<int> replayHistory(
             .add(text, target.controller, origin: entry.origin);
       }
     }
+  }
+  if (missed.isNotEmpty) {
+    tellNotSent(
+      (l) => l.snippetNotSentTo(
+        [for (final c in missed) visibleName(names[c] ?? c.displayTitle)]
+            .join(', '),
+      ),
+    );
   }
   if (targets.first.current) targets.first.controller.focusTerminal?.call();
   return sent;

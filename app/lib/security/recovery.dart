@@ -138,8 +138,7 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
           );
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l.vaultPasswordChanged)));
+        showAnswerNotice(ScaffoldMessenger.of(context), l.vaultPasswordChanged);
       }
     } on Object catch (e) {
       if (mounted) {

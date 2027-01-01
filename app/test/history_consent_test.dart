@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/errors.dart';
 import 'package:vaelik/history/history.dart';
 import 'package:vaelik/history/line_tracker.dart';
 import 'package:vaelik/history/replay.dart';
@@ -20,12 +21,17 @@ String shown(WidgetTester t) => t
     .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
     .join('\n');
 
-Future<BuildContext> window(WidgetTester tester, ProviderContainer ref) async {
+Future<BuildContext> window(
+  WidgetTester tester,
+  ProviderContainer ref, {
+  GlobalKey<ScaffoldMessengerState>? messenger,
+}) async {
   late BuildContext context;
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: ref,
       child: MaterialApp(
+        scaffoldMessengerKey: messenger,
         theme: materialTheme(OwThemes.grafito),
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -294,12 +300,57 @@ void main() {
     expect(app.sessions[2].sentTexts, isEmpty);
   });
 
+  testWidgets('a command does not go to a Mosh that is starting, and is '
+      'told so', (tester) async {
+    final app = FakeVaelik();
+    final ref = fakeContainer(app);
+    final a = open(ref)..customTitle = 'first';
+    final tab = ref.read(tabsProvider).current as SessionTab;
+    final b = TerminalController(app: app, label: 'over-mosh');
+    tab.panes.insertBeside(tab.panes.active, Pane(b), DropSide.right);
+    tab.panes.active = tab.panes.leaves.first;
+    tab.panes.setBroadcast(true);
+    b.onEvent(
+      event(
+        SessionEventKind.connected,
+        connected: ConnectedView(
+          protocol: ProtocolKind.ssh,
+          mosh: true,
+          host: '10.0.0.5',
+          port: 22,
+          kex: 'mlkem768x25519-sha256',
+          postQuantum: true,
+          cipher: 'chacha20-poly1305',
+          hostKeyAlgorithm: 'ssh-ed25519',
+          fingerprint: 'SHA256:abc',
+          trust: TrustKind.known,
+          ca: '',
+          hops: 1,
+          connectMs: 42,
+        ),
+      ),
+    );
+    expect((b.phase, b.shellReady), (Phase.connected, false));
+    final context = await window(tester, ref, messenger: appMessenger);
+    final entry = saved(ref, a, 'echo broadcast', origin: CommandOrigin.own);
+    final pending = replayHistory(context, ref, entry);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('history.review.send')));
+    await tester.pumpAndSettle();
+    expect(await pending, 1);
+    ref.read(historyProvider.notifier).flush();
+    expect(app.sessions.first.sentTexts, ['echo broadcast\n']);
+    expect(app.sessions.last.sentTexts, isEmpty);
+    expect(find.textContaining('Not sent to over-mosh'), findsOneWidget);
+  });
+
   test('captured delivery refuses closed, replaced and disposed shells', () {
     final app = FakeVaelik();
     final c = TerminalController(app: app, label: 'here')
       ..phase = Phase.running;
     final first = TerminalSendTarget(c);
     expect(first.paste('text', allowUnsafe: true), isTrue);
+    expect(c.sentFromOutside, 1);
     c.onEvent(event(SessionEventKind.closed));
     c.phase = Phase.running;
     expect(first.execute('stale'), isFalse);
@@ -307,6 +358,7 @@ void main() {
     final next = TerminalSendTarget(c);
     c.dispose();
     expect(next.execute('closed'), isFalse);
+    expect(c.sentFromOutside, 1, reason: 'the rest went nowhere');
     expect(app.sessions.single.sentTexts, isEmpty);
     expect(app.sessions.single.pastedTexts, ['text']);
   });

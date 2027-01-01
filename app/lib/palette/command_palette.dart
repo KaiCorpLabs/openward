@@ -56,6 +56,7 @@ class _Entry {
     required this.icon,
     required this.run,
     this.subtitle,
+    this.words,
     this.keys,
     this.pill,
     this.history,
@@ -83,6 +84,9 @@ class _Entry {
   final int rank;
   final String title;
   final String? subtitle;
+
+  /// Other names it is looked for by; the row does not show them.
+  final String? words;
   final IconData icon;
 
   /// A shortcut that does the same.
@@ -200,10 +204,12 @@ class _PaletteState extends ConsumerState<_Palette> {
       IconData icon,
       VoidCallback f, {
       AppShortcut? shortcut,
+      String? words,
     }) => _Entry(
       kind: _Kind.action,
       id: id,
       title: title,
+      words: words,
       icon: icon,
       keys: shortcut?.label(l),
       run: (_) async => f(),
@@ -371,6 +377,8 @@ class _PaletteState extends ConsumerState<_Palette> {
           Icons.cell_tower,
           tabs.toggleBroadcast,
           shortcut: AppShortcut.broadcast,
+          // Its name in every language until it had one of its own.
+          words: 'broadcast',
         ),
         action(
           'find',
@@ -768,7 +776,7 @@ class _PaletteState extends ConsumerState<_Palette> {
       }
       // The title counts for more than what goes with it.
       final found = [
-        for (final (i, text) in [e.title, e.subtitle, e.pill].indexed)
+        for (final (i, text) in [e.title, e.subtitle, e.pill, e.words].indexed)
           if (text != null)
             if (matchScore(text, q) case final s?)
               (tier: matchTier(s), score: s + i),

@@ -38,6 +38,10 @@ class TransferQueue extends ChangeNotifier {
   final Vaelik app;
   List<TransferView> jobs = const [];
 
+  /// Those that someone waits for and tells how they went in its own words,
+  /// while it waits.
+  final Set<BigInt> toldApart = {};
+
   /// Up to where the core has told of it.
   BigInt _revision = BigInt.zero;
   Timer? _timer;

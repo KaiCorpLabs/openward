@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
 import '../keys/keys.dart' show isStoredKey;
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
@@ -146,10 +147,7 @@ String certDate(AppLocalizations l, CertView c) {
   final ms = c.validBeforeMs;
   if (ms == null) return l.certForever;
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
-  final months = l.monthsShort.split(',');
-  final month = months.length == 12 ? months[d.month - 1] : '${d.month}';
-  final year = d.year == DateTime.now().year ? '' : ' ${d.year}';
-  return '${d.day} $month$year';
+  return shortDate(l, d, year: d.year != DateTime.now().year);
 }
 
 String agentText(AppLocalizations l, IdentitySpec s) => switch (s.agent) {

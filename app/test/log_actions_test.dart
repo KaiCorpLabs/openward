@@ -352,6 +352,8 @@ void main() {
     await tap(tester, 'logs.more.a');
     await tap(tester, 'logs.menu.export.text');
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
     expect(find.text(l.logExportNoText), findsOneWidget);
   });
 

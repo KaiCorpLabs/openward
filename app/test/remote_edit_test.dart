@@ -330,6 +330,27 @@ void main() {
       expect(edits.unsaved, [e], reason: 'it is still here');
     });
 
+    test('tells how its copies went, both ways: the queue knows it before '
+        'anyone hears of them', () async {
+      final heard = <(TransferDirection, TransferState, bool)>[];
+      queue.addListener(() {
+        final j = queue.jobs.last;
+        heard.add((j.direction, j.state, queue.toldApart.contains(j.id)));
+      });
+      final e = await open();
+      expect(queue.toldApart, isEmpty);
+      File(e.local).writeAsStringSync('mine, longer');
+      await edits.check();
+      app.ends = TransferState.failed;
+      await edits.upload(e);
+      expect(heard, [
+        (TransferDirection.download, TransferState.done, true),
+        (TransferDirection.upload, TransferState.done, true),
+        (TransferDirection.upload, TransferState.failed, true),
+      ]);
+      expect(queue.toldApart, isEmpty);
+    });
+
     test('that fails is told once it is over', () async {
       final told = <String>[];
       edits.onUploadFailed = (e) => told.add(editStatus(es, e));

@@ -11,6 +11,7 @@ import '../core/errors.dart';
 import '../core/platform.dart' show touchFirst;
 import '../core/providers.dart';
 import '../identities/identities.dart';
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/known_hosts.dart';
 import '../tabs/tabs.dart' show tabsProvider;
@@ -79,13 +80,10 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
 
   String get _file => tildePath(ref.read(vaelikProvider).knownHostsFile());
 
-  /// `confiada el 14 oct`, from a date in ms.
+  /// The `14 oct` of when it was trusted, from a date in ms.
   String _date(AppLocalizations l, int ms) {
     final d = DateTime.fromMillisecondsSinceEpoch(ms);
-    final months = l.monthsShort.split(',');
-    final month = months.length == 12 ? months[d.month - 1] : '${d.month}';
-    final year = d.year == DateTime.now().year ? '' : ' ${d.year}';
-    return '${d.day} $month$year';
+    return shortDate(l, d, year: d.year != DateTime.now().year);
   }
 
   Future<void> _forget(KnownHostRow r) async {

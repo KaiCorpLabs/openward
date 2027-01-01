@@ -1758,6 +1758,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get folderContents => 'Contenido de la carpeta';
+
+  @override
   String get forgetCredentialBody =>
       'Se borra del vault y no se puede deshacer. La próxima vez que haga falta, tendrás que escribirla.';
 
@@ -3892,9 +3895,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get missingSocket => 'Falta la ruta del socket del agente.';
 
   @override
-  String get monthsShort => 'ene,feb,mar,abr,may,jun,jul,ago,sept,oct,nov,dic';
-
-  @override
   String get moreActions => 'Más acciones';
 
   @override
@@ -5791,6 +5791,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String snippetQueuedNotSent(String name) {
+    return 'No se ha enviado a $name el comando que esperaba a la conexión.';
+  }
+
+  @override
   String get snippetReviewHelp =>
       'Se enviará exactamente este texto. Revisa todas las líneas y el destino antes de continuar.';
 
@@ -7435,7 +7440,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get whatsNewIntro =>
-      'Todo lo que hacías con tu cliente anterior, ya aquí. Lo verás una vez; está también en Ajustes › General.';
+      'Lo nuevo de Vaelik. Está también en Ajustes › General.';
 
   @override
   String get whatsNewReport =>

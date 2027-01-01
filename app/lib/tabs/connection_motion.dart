@@ -784,6 +784,8 @@ class _ReconnectPillState extends State<ReconnectPill>
                   tooltip: l.unfoldReconnect,
                   onPressed: widget.onUnfold,
                   iconSize: 18,
+                  // The compact density would take 8 off these.
+                  visualDensity: VisualDensity.standard,
                   constraints: BoxConstraints(
                     minWidth: OwSize.control(28),
                     minHeight: OwSize.control(28),

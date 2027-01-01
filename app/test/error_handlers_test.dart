@@ -218,12 +218,45 @@ void main() {
       }
 
       await fail();
-      appMessenger.currentState!.hideCurrentSnackBar();
+      for (final again in [true, false]) {
+        appMessenger.currentState!.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        if (again) await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+        await fail();
+        expect(
+          find.text(l.errInternal),
+          again ? findsOneWidget : findsNothing,
+          reason: 'a key: $again',
+        );
+      }
+    });
+  });
+
+  testWidgets('one that comes back by itself stays closed, whatever is done '
+      'meanwhile', (tester) async {
+    await handled(() async {
+      var now = DateTime(2026);
+      recentErrors.now = () => now;
+      await tester.pumpWidget(app(const SizedBox()));
+      Future<void> tick([Duration after = const Duration(seconds: 1)]) async {
+        now = now.add(after);
+        reportUncaught(StateError('timer'), StackTrace.empty);
+        await tester.pumpAndSettle();
+      }
+
+      await tick();
+      await tick();
+      expect(find.text(l.errInternal), findsOneWidget);
+      // With its own button, which is a press too.
+      await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
-      await fail();
-      expect(find.text(l.errInternal), findsNothing);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-      await fail();
+      for (var i = 0; i < 3; i++) {
+        await tick();
+        expect(find.text(l.errInternal), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      }
+      // It had stopped.
+      await tick(const Duration(minutes: 1));
       expect(find.text(l.errInternal), findsOneWidget);
     });
   });

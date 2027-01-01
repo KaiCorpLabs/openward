@@ -11,10 +11,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/send_target.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
 import 'package:vaelik/window/shortcut_table.dart';
 
@@ -206,10 +208,12 @@ void main() {
     List<TerminalController> Function(_Core)? mirrors,
     bool Function()? inSplit,
     Map<ShortcutActivator, VoidCallback> around = const {},
+    String? hostId,
+    Widget? over,
   }) async {
     final core = _Core(above);
     TerminalController terminal() {
-      final c = TerminalController(app: core, label: 'web-1');
+      final c = TerminalController(app: core, label: 'web-1', hostId: hostId);
       (c.session as _Session).pane = c;
       return c;
     }
@@ -222,6 +226,7 @@ void main() {
       home: CallbackShortcuts(
         bindings: around,
         child: Scaffold(
+          floatingActionButton: over,
           body: TerminalPane(
             controller: c,
             readOnly: readOnly,
@@ -452,6 +457,29 @@ void main() {
       await endPhone(tester);
     });
 
+    testWidgets('nor the one that a snippet or the history sends', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      c.phase = Phase.running;
+      await show(tester, c, [r'$ ']);
+      c.sendFromOutside('mysql -psecret', enter: true);
+      await show(tester, c, [r'$ mysql -psecret', 'Welcome', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), ['Welcome']);
+
+      expect(TerminalSendTarget(c).execute('login secret'), isTrue);
+      await show(tester, c, ['Welcome', r'$ login secret', 'Hello', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), ['Hello']);
+
+      // Only that one: what comes by itself is news.
+      await show(tester, c, ['Hello', r'$ [1] done', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), [r'$ [1] done']);
+      await endPhone(tester);
+    });
+
     testWidgets('now and then if it never stops', (tester) async {
       final (c, _) = await open(tester);
       await show(tester, c, [r'$ ']);
@@ -559,6 +587,37 @@ void main() {
       expect(said(tester), isEmpty);
       await endPhone(tester);
     }, semanticsEnabled: false);
+
+    // As on Android: each one would cut short what TalkBack is saying.
+    testWidgets('nothing where the system wants no announcements, and it is '
+        'not offered', (tester) async {
+      final system = tester.platformDispatcher;
+      addTearDown(system.clearAccessibilityFeaturesTestValue);
+      final (c, _) = await open(tester);
+      system.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+      await show(tester, c, [r'$ ']);
+      await show(tester, c, [r'$ ', 'job done', r'$ ']);
+      expect(paneOf(tester).followsOutput, isFalse);
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty);
+      await endPhone(tester);
+
+      final ref = phoneContainer(PhoneCore());
+      ref.read(settingsSectionProvider.notifier).show(SettingsSection.terminal);
+      system.clearAccessibilityFeaturesTestValue();
+      await startPhone(
+        tester,
+        ref,
+        size: tablet,
+        home: const Scaffold(body: SettingsPage()),
+      );
+      final setting = find.byKey(const ValueKey('settings.announceOutput'));
+      expect(setting, findsOneWidget);
+      system.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+      await tester.pump();
+      expect(setting, findsNothing);
+      await endPhone(tester);
+    });
   });
 
   group('keys', () {
@@ -591,6 +650,42 @@ void main() {
     void likePc() {
       macShortcuts = false;
       addTearDown(() => macShortcuts = isApple);
+    }
+
+    for (final local in [false, true]) {
+      testWidgets('Tab goes to what is over it while no program is there, '
+          'local=$local', (tester) async {
+        final (c, session) = await open(
+          tester,
+          hostId: local ? null : 'h1',
+          over: TextButton(onPressed: () {}, child: const Text('retry')),
+        );
+        final focus = tester
+            .state<TerminalPaneState>(find.byType(TerminalPane))
+            .focusNode;
+        final left = <Phase>{};
+        for (final phase in Phase.values) {
+          c.phase = phase;
+          focus.requestFocus();
+          await tester.pump();
+          session.keys.clear();
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          if (!focus.hasFocus) left.add(phase);
+          expect(
+            session.keys.isEmpty,
+            !focus.hasFocus,
+            reason: 'to one or the other: $phase',
+          );
+        }
+        expect(left, {
+          // A shell of this machine reads it once it starts.
+          if (!local) Phase.connecting,
+          Phase.reconnecting,
+          Phase.closed,
+        });
+        await endPhone(tester);
+      });
     }
 
     testWidgets('a shortcut with Ctrl, Shift and Alt is for the window', (

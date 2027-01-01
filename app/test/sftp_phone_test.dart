@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -169,6 +170,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(field, findsNothing);
     expect(tester.takeException(), isNull);
+    await endPhone(tester);
+  });
+
+  testWidgets('a screen reader opens the menu of the folder', (tester) async {
+    final semantics = tester.ensureSemantics();
+    Device.debugMobile = true;
+    final app = SftpVaelik();
+    final ref = phoneContainer(app);
+    final c = openSftpTab(ref);
+    await startPhone(
+      tester,
+      ref,
+      home: Scaffold(body: SftpView(controller: c)),
+    );
+    app.sftpEvents.add(sftpConnected);
+    await tester.pumpAndSettle();
+    final area = tester.getSemantics(
+      find.bySemanticsLabel('Contenido de la carpeta'),
+    );
+    area.owner!.performAction(area.id, SemanticsAction.longPress);
+    await tester.pumpAndSettle();
+    expect(find.text('Ir a una ruta…'), findsOneWidget);
+    semantics.dispose();
     await endPhone(tester);
   });
 

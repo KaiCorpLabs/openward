@@ -64,8 +64,7 @@ bool reportNeedsLook(ImportReport r) =>
 Future<void> showImportReport(BuildContext context, ImportReport report) {
   final l = context.l10n;
   if (!reportNeedsLook(report)) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(reportSummary(l, report))));
+    showAnswerNotice(ScaffoldMessenger.of(context), reportSummary(l, report));
     return Future.value();
   }
   return showDialog<void>(

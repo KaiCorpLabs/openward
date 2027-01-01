@@ -639,6 +639,37 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('the banner of a cut leaves it to the Announcer to say it', (
+    tester,
+  ) async {
+    final es = lookupAppLocalizations(const Locale('es'));
+    final c = TerminalController(app: FakeVaelik(), label: 'web-1')
+      ..phase = Phase.reconnecting
+      ..reconnecting = _cut(1).reconnecting
+      ..reconnectAt = DateTime.now().add(const Duration(seconds: 30));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: materialTheme(OwThemes.grafito),
+        locale: const Locale('es'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: ReconnectBanner(controller: c)),
+      ),
+    );
+    expect(find.textContaining(es.inputNotSent), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ReconnectBanner),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && (w.properties.liveRegion ?? false),
+        ),
+      ),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+
   test('how long it was away, in a few words', () {
     final l = lookupAppLocalizations(const Locale('es'));
     expect(awayText(l, const Duration(seconds: 40)), '40 s');
@@ -703,6 +734,33 @@ void main() {
     await tester.pump();
     expect(text, findsOneWidget);
     expect(find.textContaining('360'), findsNothing);
+    await end(tester);
+  });
+
+  testWidgets('with a mouse, what opens the pill is big enough to press', (
+    tester,
+  ) async {
+    Device.debugMobile = false;
+    c.start();
+    await startPhone(
+      tester,
+      ref,
+      size: tablet,
+      home: Scaffold(
+        body: ListenableBuilder(
+          listenable: c,
+          builder: (_, _) => ReconnectPill(controller: c, onUnfold: () {}),
+        ),
+      ),
+    );
+    await send(tester, sftpConnected);
+    await send(tester, _cut(1));
+    // The button itself: a test's platform makes room for a finger around it.
+    final button = find.descendant(
+      of: key('reconnect.unfold'),
+      matching: find.byType(InkWell),
+    );
+    expect(tester.getSize(button), const Size.square(28));
     await end(tester);
   });
 

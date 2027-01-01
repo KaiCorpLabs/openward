@@ -118,7 +118,7 @@ const _looks = [
     'Alto contraste, es, 760×480',
     language: 'es',
     brightness: Brightness.dark,
-    darkTheme: 'contraste-oscuro',
+    darkTheme: 'contraste',
     size: Size(760, 480),
   ),
   // As large as the app lets the text be.

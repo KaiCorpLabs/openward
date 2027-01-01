@@ -10,6 +10,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -125,7 +127,7 @@ const _looks = [
   _Look(
     'Alto contraste, es, 760×480',
     language: 'es',
-    theme: 'contraste-oscuro',
+    theme: 'contraste',
     size: Size(760, 480),
     walk: true,
   ),
@@ -143,7 +145,8 @@ class _Stage {
   Future<void> settle() async {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump(const Duration(milliseconds: 100));
+    // What was read meanwhile changes a button's color little by little.
+    await tester.pump(const Duration(milliseconds: 500));
   }
 
   Future<void> press(Finder what) async {
@@ -359,7 +362,8 @@ final _screens = <_Screen>[
       expect(find.text(s.l.vaultWrongKit), findsOneWidget);
     },
   ),
-  // Among the files Tab changes sides; F6 goes to what is around them.
+  // From the files Tab changes sides; Shift+Tab and F6 go to what is around
+  // them, and there Tab goes on.
   _Screen(
     'SFTP',
     inside: SftpView,
@@ -538,6 +542,9 @@ Future<void> _loadFonts() async {
 Future<void> _audit(WidgetTester tester, _Screen screen, _Look look) async {
   Device.debugMobile = false;
   addTearDown(() => Device.debugMobile = null);
+  // A test is Android's unless told, where Material makes room for a finger
+  // around what is smaller. The three desktops are alike in this.
+  debugDefaultTargetPlatformOverride = TargetPlatform.linux;
   tester.view
     ..devicePixelRatio = 1
     ..physicalSize = look.size;
@@ -558,6 +565,10 @@ Future<void> _audit(WidgetTester tester, _Screen screen, _Look look) async {
             'theme': look.light ? 'light' : 'dark',
             look.light ? 'light_theme' : 'dark_theme': look.theme,
             'text_scale': look.textScale,
+            // This theme has the system's font, which a test does not.
+            'overrides': {
+              'contraste-oscuro': {'ui_font': 'IBM Plex Sans'},
+            },
           }),
         ),
       ),
@@ -621,6 +632,7 @@ Future<void> _audit(WidgetTester tester, _Screen screen, _Look look) async {
   } finally {
     // Before the test ends: the binding looks at both then.
     FlutterError.onError = reported;
+    debugDefaultTargetPlatformOverride = null;
     WidgetController.hitTestWarningShouldBeFatal = false;
     semantics.dispose();
   }
@@ -716,6 +728,127 @@ void main() {
       expect(
         problems.single,
         startsWith('a · b · With Tab: never reached «left out»'),
+      );
+      semantics.dispose();
+    });
+
+    /// A place that has Tab for itself, and takes the keyboard to [onward],
+    /// or [back] with Shift, if anywhere.
+    Widget keeper(
+      String label, {
+      FocusNode? node,
+      FocusNode? onward,
+      FocusNode? back,
+    }) => Focus(
+      focusNode: node,
+      debugLabel: label,
+      onKeyEvent: (_, event) {
+        if (event.logicalKey != LogicalKeyboardKey.tab) {
+          return KeyEventResult.ignored;
+        }
+        if (event is KeyDownEvent) {
+          final shift = HardwareKeyboard.instance.isShiftPressed;
+          (shift ? back : onward)?.requestFocus();
+        }
+        return KeyEventResult.handled;
+      },
+      child: const SizedBox(width: 40, height: 40),
+    );
+
+    testWidgets('a place that Tab does not leave is told', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                TextButton(onPressed: () {}, child: const Text('first')),
+                keeper('the trap'),
+                TextButton(onPressed: () {}, child: const Text('last')),
+              ],
+            ),
+          ),
+        ),
+      );
+      final problems = await tabWalk(
+        tester,
+        look: 'a',
+        screen: 'b',
+        inside: find.byType(Column),
+      );
+      // The buttons around it are reached from the two ends.
+      expect(problems, [
+        'a · b · With Tab: Tab does not take the keyboard out of the trap',
+        'a · b · With Tab: Shift+Tab does not take the keyboard out of the '
+            'trap',
+      ]);
+      semantics.dispose();
+    });
+
+    testWidgets('the only control of a screen is not', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                TextButton(onPressed: () {}, child: const Text('only')),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(
+        await tabWalk(
+          tester,
+          look: 'a',
+          screen: 'b',
+          inside: find.byType(Column),
+        ),
+        isEmpty,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('what only Shift+Tab gets to is gone through from there', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final one = FocusNode(debugLabel: 'one');
+      final two = FocusNode(debugLabel: 'two');
+      final a = FocusNode(debugLabel: 'a');
+      addTearDown(a.dispose);
+      addTearDown(one.dispose);
+      addTearDown(two.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                keeper('one', node: one, onward: two, back: two),
+                TextButton(
+                  focusNode: a,
+                  onPressed: () {},
+                  child: const Text('a'),
+                ),
+                TextButton(onPressed: () {}, child: const Text('b')),
+                TextButton(onPressed: () {}, child: const Text('c')),
+                keeper('two', node: two, onward: one, back: a),
+              ],
+            ),
+          ),
+        ),
+      );
+      two.requestFocus();
+      await tester.pump();
+      expect(
+        await tabWalk(
+          tester,
+          look: 'a',
+          screen: 'b',
+          inside: find.byType(Column),
+        ),
+        isEmpty,
       );
       semantics.dispose();
     });

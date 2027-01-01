@@ -18,6 +18,7 @@ import '../core/platform.dart';
 import '../core/save_file.dart';
 import '../core/settings.dart';
 import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
+import '../l10n/formats.dart' show timeFormat;
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart' show FailureKind;
 import '../src/rust/api/sftp.dart';
@@ -391,8 +392,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return _c.isDisposed ? null : appMessenger.currentState;
   }
 
-  void _show(String text) =>
-      _notices?.showSnackBar(SnackBar(content: Text(text)));
+  void _show(String text) {
+    if (_notices case final notices?) showAnswerNotice(notices, text);
+  }
 
   /// Runs a file operation; its error goes to a snackbar, in the words of
   /// `say` if it has any for it. True if it went well. Of what was stopped
@@ -1016,6 +1018,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       return _pane.toggleHidden;
     }
     return null;
+  }
+
+  /// The folder's menu, where its files begin.
+  void _folderMenu() {
+    final area = _area.currentContext?.findRenderObject();
+    if (area is! RenderBox) return;
+    unawaited(_menu(area.localToGlobal(const Offset(OwSpace.s8, 0)), null));
   }
 
   /// The menu of the row with the cursor, under it; without one, that of
@@ -1645,7 +1654,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// The columns after the name: they grow with the text.
   double get _sizeWidth => heightForText(context, 76);
-  double get _modifiedWidth => heightForText(context, 100);
+  double get _modifiedWidth {
+    // AM or PM at the end, which a cut would take, makes the hour longer.
+    final pattern = timeFormat(context.l10n).pattern ?? '';
+    return heightForText(context, pattern.contains('a') ? 132 : 100);
+  }
+
   double get _modeWidth => heightForText(context, 86);
 
   /// Whether the name still has room to tell files apart with columns of
@@ -1804,18 +1818,27 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             ),
           ),
         Expanded(
-          child: GestureDetector(
-            key: _area,
-            behavior: HitTestBehavior.translucent,
-            onSecondaryTapDown: (d) => _menu(d.globalPosition, null),
-            // A touch screen's right click.
-            onLongPressStart: touchFirst
-                ? ((d) => _menu(d.globalPosition, null))
-                : null,
-            // What is coming is as good as what will come.
-            child: Opacity(
-              opacity: pane.loading && !pane.coming ? 0.6 : 1,
-              child: list,
+          // To a screen reader, a place to press only where that does
+          // something: its keyboard has a key for the menu.
+          child: Semantics(
+            container: touchFirst,
+            explicitChildNodes: touchFirst,
+            label: touchFirst ? l.folderContents : null,
+            onLongPress: touchFirst ? _folderMenu : null,
+            child: GestureDetector(
+              key: _area,
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onSecondaryTapDown: (d) => _menu(d.globalPosition, null),
+              // A touch screen's right click.
+              onLongPressStart: touchFirst
+                  ? ((d) => _menu(d.globalPosition, null))
+                  : null,
+              // What is coming is as good as what will come.
+              child: Opacity(
+                opacity: pane.loading && !pane.coming ? 0.6 : 1,
+                child: list,
+              ),
             ),
           ),
         ),
@@ -1991,6 +2014,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         onPointerUp: (_) => pane.release(e.name),
         onPointerCancel: (_) => pane.keepSelection(),
         child: GestureDetector(
+          // With a mouse what it has for a screen reader is a press that
+          // does nothing, which takes the texts from the row's own.
+          excludeFromSemantics: !touchFirst,
           onSecondaryTapDown: (d) => _menu(d.globalPosition, e),
           // A touch screen's right click.
           onLongPressStart: touchFirst

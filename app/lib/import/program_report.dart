@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/errors.dart' show showAnswerNotice;
 import '../identities/identities.dart' show namesText;
 import '../l10n/l10n.dart';
 import '../src/rust/api/programs.dart';
@@ -181,8 +182,9 @@ class _Report extends StatelessWidget {
         TextButton(
           onPressed: () {
             unawaited(Clipboard.setData(ClipboardData(text: _text(l))));
-            ScaffoldMessenger.maybeOf(context)
-                ?.showSnackBar(SnackBar(content: Text(l.importReportCopied)));
+            if (ScaffoldMessenger.maybeOf(context) case final messenger?) {
+              showAnswerNotice(messenger, l.importReportCopied);
+            }
           },
           child: Text(l.copyReport),
         ),

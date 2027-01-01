@@ -1526,6 +1526,7 @@
       }
     }
   },
+  "folderContents": "Contenido de la carpeta",
   "forgetCredentialBody": "Se borra del vault y no se puede deshacer. La próxima vez que haga falta, tendrás que escribirla.",
   "forgetCredentialTitle": "¿Eliminar «{label}»?",
   "@forgetCredentialTitle": {
@@ -3114,7 +3115,6 @@
   "missingProxy": "Falta el servidor o el puerto del proxy.",
   "missingProxyCommand": "Falta el ProxyCommand.",
   "missingSocket": "Falta la ruta del socket del agente.",
-  "monthsShort": "ene,feb,mar,abr,may,jun,jul,ago,sept,oct,nov,dic",
   "moreActions": "Más acciones",
   "moshFallbackNoClient": "sin Mosh: falta mosh-client en este equipo (brew install mosh, o apt install mosh) · sigue por SSH",
   "moshFallbackNoServer": "sin Mosh: el servidor no tiene mosh-server · sigue por SSH",
@@ -4437,6 +4437,14 @@
       }
     }
   },
+  "snippetQueuedNotSent": "No se ha enviado a {name} el comando que esperaba a la conexión.",
+  "@snippetQueuedNotSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "snippetReviewHelp": "Se enviará exactamente este texto. Revisa todas las líneas y el destino antes de continuar.",
   "snippetStartupReview": "Snippet al conectar",
   "@runSnippetTitle": {
@@ -5685,7 +5693,7 @@
   "welcomeTitle": "Te damos la bienvenida a Vaelik",
   "whatsNew": "Qué hay de nuevo",
   "whatsNewAll": "Ver también lo anterior",
-  "whatsNewIntro": "Todo lo que hacías con tu cliente anterior, ya aquí. Lo verás una vez; está también en Ajustes › General.",
+  "whatsNewIntro": "Lo nuevo de Vaelik. Está también en Ajustes › General.",
   "whatsNewReport": "¿Algo no va? Ajustes › General › Informar de un problema copia lo que hace falta para contarlo.",
   "whereItIs": "Dónde está",
   "whoCanUse": "Quién puede usarlo",

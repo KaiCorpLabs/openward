@@ -305,12 +305,11 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
               ? context.l10n.backupExportedKitOnly
               : context.l10n.backupExported;
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(message),
-              // Time to read that it is not whole.
-              duration: Duration(seconds: leftOut > 0 ? 12 : 4),
-            ),
+          showAnswerNotice(
+            ScaffoldMessenger.of(context),
+            message,
+            // Time to read that it is not whole.
+            duration: Duration(seconds: leftOut > 0 ? 12 : 4),
           );
         }
       }

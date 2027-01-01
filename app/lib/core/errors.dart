@@ -197,51 +197,123 @@ void showErrorNotice(
   ),
 );
 
-/// The same for what has no more to tell than `text`.
-void showPlainErrorNotice(ScaffoldMessengerState messenger, String text) =>
-    _showUntilClosed(messenger, text, text);
+/// The same for what has no more to tell than `text`, or whose way out is
+/// `action` rather than «Detalles». `key` is what makes two of them the same
+/// trouble; the words, unless told.
+void showPlainErrorNotice(
+  ScaffoldMessengerState messenger,
+  String text, {
+  Object? key,
+  SnackBarAction? action,
+}) => _showUntilClosed(messenger, key ?? text, text, action: action);
 
-/// The notices of errors that are up or waiting, by what tells them apart.
-final _standing =
-    <
-      Object,
-      (
-        ScaffoldMessengerState,
-        ScaffoldFeatureController<SnackBar, SnackBarClosedReason>,
-      )
-    >{};
+/// Says how what the person just did went («Informe copiado»), and goes away
+/// by itself. An error still up does not keep it waiting: it was there
+/// before, and would be read as the answer.
+void showAnswerNotice(
+  ScaffoldMessengerState messenger,
+  String text, {
+  Duration? duration,
+}) {
+  if (!messenger.mounted) return;
+  _takeAwayError(messenger);
+  final content = Text(text);
+  messenger.showSnackBar(
+    duration == null
+        ? SnackBar(content: content)
+        : SnackBar(content: content, duration: duration),
+  );
+}
+
+/// The notice of an error that is up or waiting.
+class _Standing {
+  _Standing(this.messenger, this.same);
+
+  final ScaffoldMessengerState messenger;
+
+  /// What tells it apart.
+  final Object same;
+
+  /// In how many places it is on screen; waiting, in none.
+  int views = 0;
+}
+
+final _standing = <_Standing>[];
+
+/// Knows when its notice is on screen: the messenger does not tell which of
+/// its notices is up.
+class _OnView extends StatefulWidget {
+  const _OnView(this.notice, {required this.child});
+
+  final _Standing notice;
+  final Widget child;
+
+  @override
+  State<_OnView> createState() => _OnViewState();
+}
+
+class _OnViewState extends State<_OnView> {
+  late final _Standing _notice = widget.notice;
+
+  @override
+  void initState() {
+    super.initState();
+    _notice.views++;
+  }
+
+  @override
+  void dispose() {
+    _notice.views--;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Takes away the notice on screen if it is that of an error, which nothing
+/// else would do: what comes now would wait for someone to close it.
+void _takeAwayError(ScaffoldMessengerState messenger) {
+  for (final up in _standing) {
+    if (up.messenger != messenger || up.views == 0) continue;
+    _standing.remove(up);
+    return messenger.removeCurrentSnackBar();
+  }
+}
 
 /// As these stay, what fails again and again would pile them up: while one
-/// has not been closed, no other like it is queued.
+/// has not been closed, no other like it is queued, and a different one
+/// takes its place.
 void _showUntilClosed(
   ScaffoldMessengerState messenger,
   Object same,
   String text, {
   SnackBarAction? action,
 }) {
-  final up = _standing[same]?.$1;
-  if (up == messenger && messenger.mounted) return;
-  final notice = messenger.showSnackBar(
+  if (!messenger.mounted) return;
+  _standing.removeWhere((up) => !up.messenger.mounted);
+  if (_standing.any((up) => up.messenger == messenger && up.same == same)) {
+    return;
+  }
+  _takeAwayError(messenger);
+  final notice = _Standing(messenger, same);
+  final shown = messenger.showSnackBar(
     SnackBar(
-      content: Text(text),
+      content: _OnView(notice, child: Text(text)),
       persist: true,
       showCloseIcon: true,
       action: action,
     ),
   );
-  _standing[same] = (messenger, notice);
-  unawaited(
-    notice.closed.then((_) {
-      if (_standing[same]?.$2 == notice) _standing.remove(same);
-    }),
-  );
+  _standing.add(notice);
+  unawaited(shown.closed.then((_) => _standing.remove(notice)));
 }
 
 /// Takes away the notice that is up, at once, and those waiting. Use it in
 /// place of `clearSnackBars`, after which the ones that waited never say
 /// that they are gone.
 void clearNotices(ScaffoldMessengerState messenger) {
-  _standing.removeWhere((_, up) => up.$1 == messenger);
+  _standing.removeWhere((up) => up.messenger == messenger);
   messenger
     ..clearSnackBars()
     // Without its way out: the next one is then the first.

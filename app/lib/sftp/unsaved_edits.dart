@@ -8,6 +8,7 @@ import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/material.dart';
 
 import '../core/errors.dart';
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../security/lock_routes.dart' show ClosesOnLock;
 import '../terminal/visible_text.dart' show visibleName;
@@ -59,8 +60,7 @@ String editStatus(AppLocalizations l, RemoteEdit e) {
   if (e.conflict) return l.remoteEditConflict(name);
   if (e.unsaved) return l.remoteEditNotUploaded(name);
   if (e.uploaded case final t?) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return l.remoteEditUploaded(name, '${two(t.hour)}:${two(t.minute)}');
+    return l.remoteEditUploaded(name, timeFormat(l).format(t));
   }
   return l.remoteEditWatching(name);
 }

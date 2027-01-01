@@ -51,10 +51,11 @@ class Announcer extends ConsumerStatefulWidget {
 
 class _AnnouncerState extends ConsumerState<Announcer> {
   /// How each one was: its phase, its questions, what it waits for, why its
-  /// log stopped, what its server had said and whether it did not answer.
+  /// log stopped, what its server had said, whether it did not answer and
+  /// whether it waited for the vault.
   final Map<
     ConnectionController,
-    (Phase, int, StageView?, LogStop?, BannerView?, bool)
+    (Phase, int, StageView?, LogStop?, BannerView?, bool, bool)
   >
   _sessions = {};
 
@@ -67,10 +68,6 @@ class _AnnouncerState extends ConsumerState<Announcer> {
 
   /// The copies known, and whether each was on its way.
   Map<BigInt, bool> _copies = {};
-
-  /// Those that are the save of a file opened from a server, which goes up by
-  /// itself: how it went is told apart (`sayUploadFailed`).
-  final Set<BigInt> _saves = {};
 
   /// Those on their way since the last time that none was, and those of them
   /// told to have failed.
@@ -86,11 +83,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     _board.addListener(_onTunnels);
     for (final j in _queue.jobs) {
       _copies[j.id] = j.underway;
-      if (_isSave(j)) {
-        _saves.add(j.id);
-      } else if (j.underway) {
-        _round.add(j.id);
-      }
+      if (j.underway && !_queue.toldApart.contains(j.id)) _round.add(j.id);
     }
     _queue.addListener(_onCopies);
   }
@@ -130,6 +123,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
         _unrecorded(c),
         c.banner,
         c.stalledSince != null,
+        c.awaitingUnlock,
       );
       c.addListener(_onSessions);
     }
@@ -139,7 +133,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     final l = context.l10n;
     for (final MapEntry(
           key: c,
-          value: (was, asked, before, unrecorded, heard, silent),
+          value: (was, asked, before, unrecorded, heard, silent, locked),
         )
         in _sessions.entries.toList()) {
       if (c.isDisposed) continue;
@@ -160,6 +154,9 @@ class _AnnouncerState extends ConsumerState<Announcer> {
           Phase.closed => l.announceClosed(name),
           _ => '',
         });
+      } else if (c.awaitingUnlock && !locked) {
+        // Cut before the vault locked, it finds out at its next try.
+        _say(l.announceAwaitingUnlock(name));
       }
       // Once, however long it lasts. Cut or back after that, it is told
       // above.
@@ -200,6 +197,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
         stopped,
         banner,
         stalled,
+        c.awaitingUnlock,
       );
     }
   }
@@ -257,11 +255,10 @@ class _AnnouncerState extends ConsumerState<Announcer> {
   /// none is on its way any more: a folder is many, and each would cut the
   /// one before.
   void _onCopies() {
-    for (final j in _queue.jobs) {
-      // Asked once: its tab may close later, and the copy stays listed.
-      if (!_copies.containsKey(j.id) && _isSave(j)) _saves.add(j.id);
-    }
-    final jobs = _queue.jobs.where((j) => !_saves.contains(j.id)).toList();
+    // A file opened from a server, or its save: whoever waits for it tells.
+    final jobs = _queue.jobs
+        .where((j) => !_queue.toldApart.contains(j.id))
+        .toList();
     for (final j in jobs) {
       // A small one may be done by the first time it is heard of.
       if (j.underway || !_copies.containsKey(j.id) || _copies[j.id]!) {
@@ -270,7 +267,6 @@ class _AnnouncerState extends ConsumerState<Announcer> {
       if (j.underway) _toldFailed.remove(j.id);
     }
     _copies = {for (final j in _queue.jobs) j.id: j.underway};
-    _saves.retainAll(_copies.keys.toSet());
     if (_round.isEmpty) return;
     final round = jobs.where((j) => _round.contains(j.id)).toList();
     final failed = [
@@ -308,14 +304,6 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     ].join(' · ');
     _say([?why, ended].join('\n'));
   }
-
-  bool _isSave(TransferView j) =>
-      j.direction == TransferDirection.upload &&
-      ref
-          .read(tabsProvider)
-          .tabs
-          .whereType<SftpTab>()
-          .any((t) => t.controller.edits.edits.any((e) => e.local == j.source));
 
   @override
   Widget build(BuildContext context) {

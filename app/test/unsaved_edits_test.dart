@@ -3,8 +3,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/l10n/formats.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/sftp/remote_edit.dart';
 import 'package:vaelik/sftp/unsaved_edits.dart';
@@ -24,6 +26,14 @@ class _Edit extends Fake implements RemoteEdit {
   Object? get failure => null;
 }
 
+/// One whose changes went up in the evening.
+class _Uploaded extends _Edit {
+  @override
+  bool get unsaved => false;
+  @override
+  DateTime? get uploaded => DateTime(2026, 10, 14, 18, 40);
+}
+
 /// A tab with a file whose changes are not on the server.
 class _Edits extends ChangeNotifier implements RemoteEdits {
   @override
@@ -36,6 +46,31 @@ class _Edits extends ChangeNotifier implements RemoteEdits {
 }
 
 void main() {
+  testWidgets('the hour it was uploaded is as the system writes it', (
+    tester,
+  ) async {
+    await GlobalMaterialLocalizations.delegate.load(const Locale('en'));
+    final platform = tester.platformDispatcher
+      ..localesTestValue = const [Locale('en', 'US')]
+      ..alwaysUse24HourFormatTestValue = false;
+    debugFormatsPlatform = platform;
+    addTearDown(() {
+      debugFormatsPlatform = null;
+      platform
+        ..clearLocalesTestValue()
+        ..clearAlwaysUse24HourTestValue();
+    });
+    String status(String language) =>
+        editStatus(lookupAppLocalizations(Locale(language)), _Uploaded());
+    expect(
+      status('en'),
+      matches(RegExp(r'^notes\.txt: uploaded at 6:40\sPM$')),
+    );
+    platform.alwaysUse24HourFormatTestValue = true;
+    expect(status('en'), 'notes.txt: uploaded at 18:40');
+    expect(status('es'), 'notes.txt: subido a las 18:40');
+  });
+
   testWidgets('keeping them elsewhere says that it is at it', (tester) async {
     final semantics = tester.ensureSemantics();
     final folder = Completer<String?>();

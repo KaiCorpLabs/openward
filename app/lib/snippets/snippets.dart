@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show appMessenger, appNavigator;
+import '../core/errors.dart'
+    show appMessenger, appNavigator, showPlainErrorNotice;
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
+import '../security/state.dart' show securityProvider, vaultVisible;
 import '../src/rust/api/snippets.dart';
 import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
 import '../terminal/visible_text.dart';
@@ -55,22 +57,36 @@ List<TerminalController> snippetTargets(ProviderContainer ref) {
   ];
 }
 
-/// What each terminal of the front tab is called, as its pane's header says:
-/// numbered where two are alike. As they are now: one that closes would
-/// number the others anew.
-Map<TerminalController, String> snippetTargetNames(
+/// What each open terminal is called, as its pane's header says: numbered
+/// where two of a tab are alike. As they are now: one that closes numbers
+/// the others anew.
+Map<TerminalController, String> terminalNames(
   BuildContext context,
-  ProviderContainer ref,
-) {
-  final tab = ref.read(tabsProvider).current;
-  if (tab is! SessionTab) return const {};
-  return {
+  TabsState tabs,
+) => {
+  for (final tab in tabs.tabs.whereType<SessionTab>())
     for (final MapEntry(key: pane, value: name) in paneNames(
       tab.panes,
       (p) => paneTitle(context, p),
     ).entries)
       ?pane.controller: name,
-  };
+};
+
+/// A terminal as the user was told of it: what it was called then, and the
+/// shell it had ([TerminalController.shellGeneration]).
+typedef SnippetTarget = ({TerminalController terminal, String name, int shell});
+
+/// `terminals` as they are now.
+List<SnippetTarget> snippetTargetsNow(
+  BuildContext context,
+  ProviderContainer ref,
+  List<TerminalController> terminals,
+) {
+  final names = terminalNames(context, ref.read(tabsProvider));
+  return [
+    for (final c in terminals)
+      (terminal: c, name: names[c] ?? c.displayTitle, shell: c.shellGeneration),
+  ];
 }
 
 /// The values a pane fills in itself: its host, address, user and port.
@@ -181,22 +197,23 @@ FutureOr<StartupCommand?> prepareStartupSnippet(
   return (text: text, cancelled: false);
 }
 
-/// Sends `s` to the front tab: the panes that receive while broadcasting,
-/// or the active one. Asks first for its variables and, with more than
-/// one pane, says where it goes. `typeOnly` leaves it without Enter. A pane
-/// whose session went meanwhile gets nothing, and a notice says so.
-/// `context` must outlive a change of tab (the root navigator's).
+/// Sends `s` to `targets`, as they were when they were shown; by default, the
+/// front tab's panes that receive while broadcasting, or its active one. Asks
+/// first for its variables and, with more than one pane, says where it goes.
+/// `typeOnly` leaves it without Enter. A pane whose session went meanwhile
+/// gets nothing, and a notice says so. `context` must outlive a change of tab
+/// (the root navigator's).
 Future<void> runSnippet(
   BuildContext context,
   ProviderContainer ref,
   SnippetView s, {
   bool? typeOnly,
+  List<SnippetTarget>? targets,
 }) => _run(
   context,
   ref,
   s,
-  targets: snippetTargets(ref),
-  names: snippetTargetNames(context, ref),
+  targets: targets ?? snippetTargetsNow(context, ref, snippetTargets(ref)),
   only: typeOnly ?? s.spec.typeOnly,
 );
 
@@ -206,8 +223,7 @@ Future<void> _run(
   BuildContext context,
   ProviderContainer ref,
   SnippetView s, {
-  required List<TerminalController> targets,
-  required Map<TerminalController, String> names,
+  required List<SnippetTarget> targets,
   required bool only,
   bool again = false,
 }) async {
@@ -216,24 +232,15 @@ Future<void> _run(
   if (s.variables.asked.isNotEmpty) {
     final answered = await showDialog<List<_SnippetSend>>(
       context: context,
-      builder: (_) => _RunDialog(
-        snippet: s,
-        targets: targets,
-        names: names,
-        typeOnly: only,
-      ),
+      builder: (_) => _RunDialog(snippet: s, targets: targets, typeOnly: only),
       useRootNavigator: true,
     );
     if (answered == null) return;
     approved = answered;
   } else {
     approved = [
-      for (final c in targets)
-        (
-          target: c,
-          generation: c.shellGeneration,
-          text: renderFor(ref, s, c, const {}),
-        ),
+      for (final t in targets)
+        (target: t, text: renderFor(ref, s, t.terminal, const {})),
     ];
     if (again ||
         s.requiresReview ||
@@ -243,13 +250,13 @@ Future<void> _run(
         context,
         label: s.spec.label,
         commands: [
-          for (final command in approved)
+          for (final (:target, :text) in approved)
             SnippetCommand(
               destination: snippetDestination(
-                command.target,
-                name: names[command.target],
+                target.terminal,
+                name: target.name,
               ),
-              text: command.text,
+              text: text,
             ),
         ],
         typeOnly: only,
@@ -258,30 +265,33 @@ Future<void> _run(
       }
     }
   }
-  final missed = <TerminalController>[];
-  for (final command in approved) {
-    final c = command.target;
-    if (c.shellGeneration != command.generation || !_hasShell(c)) {
-      missed.add(c);
+  final missed = <SnippetTarget>[];
+  for (final (:target, :text) in approved) {
+    final c = target.terminal;
+    if (c.shellGeneration != target.shell || !_hasShell(c)) {
+      missed.add(target);
       continue;
     }
-    final text = command.text;
-    if (only) {
-      c.session.paste(text: text, allowUnsafe: true);
-    } else {
-      c.session.text(text: '$text\n');
-    }
+    c.sendFromOutside(text, enter: !only);
   }
-  targets.first.focusTerminal?.call();
-  if (missed.isNotEmpty) {
-    _tellMissed(ref, s.id, missed, names: names, only: only);
-  }
+  focusAfterSnippet(ref, targets);
+  if (missed.isNotEmpty) _tellMissed(ref, s.id, missed, only: only);
+}
+
+/// Gives the keyboard back to the first of `targets`, or to the terminal in
+/// front if that one closed.
+void focusAfterSnippet(ProviderContainer ref, List<SnippetTarget> targets) {
+  final first = targets.first.terminal;
+  (first.isDisposed ? ref.read(tabsProvider).currentSession : first)
+      ?.focusTerminal
+      ?.call();
 }
 
 /// A shell is there to read what is sent. One on this computer reads what
 /// came before it was ready.
 bool _hasShell(TerminalController c) =>
     !c.isDisposed &&
+    c.shellReady &&
     switch (c.phase) {
       Phase.closed || Phase.reconnecting => false,
       Phase.connecting => c.isLocal,
@@ -294,67 +304,79 @@ bool _hasShell(TerminalController c) =>
 void _tellMissed(
   ProviderContainer ref,
   String id,
-  List<TerminalController> missed, {
-  required Map<TerminalController, String> names,
+  List<SnippetTarget> missed, {
   required bool only,
+}) {
+  final there = [
+    for (final (:terminal, name: _, shell: _) in missed)
+      if (!terminal.isDisposed && terminal.phase != Phase.closed) terminal,
+  ];
+  tellNotSent(
+    (l) => l.snippetNotSentTo(
+      [for (final t in missed) visibleName(t.name)].join(', '),
+    ),
+    // What it offers counts too: the same panes may have closed since.
+    key: [
+      'snippet',
+      id,
+      only,
+      for (final t in missed) identityHashCode(t.terminal),
+      'there',
+      for (final c in there) identityHashCode(c),
+    ].join(' '),
+    action: there.isEmpty
+        ? null
+        : (l) => SnackBarAction(
+            label: l.snippetSendAgain,
+            onPressed: () {
+              final s = ref
+                  .read(snippetsProvider)
+                  .where((s) => s.id == id)
+                  .firstOrNull;
+              final window = appNavigator.currentContext;
+              if (s == null || window == null) return;
+              unawaited(
+                _run(
+                  window,
+                  ref,
+                  s,
+                  // Called as they are now: the panes may have been numbered
+                  // anew since the notice came up.
+                  targets: snippetTargetsNow(window, ref, [
+                    for (final c in there)
+                      if (!c.isDisposed) c,
+                  ]),
+                  only: only,
+                  again: true,
+                ),
+              );
+            },
+          ),
+  );
+}
+
+/// A notice that a command did not reach its terminal, in the app's window.
+void tellNotSent(
+  String Function(AppLocalizations l) words, {
+  Object? key,
+  SnackBarAction Function(AppLocalizations l)? action,
 }) {
   final messenger = appMessenger.currentState;
   if (messenger == null) return;
   final l = messenger.context.l10n;
-  final text = l.snippetNotSentTo(
-    [for (final c in missed) visibleName(names[c] ?? c.displayTitle)]
-        .join(', '),
-  );
-  final there = [
-    for (final c in missed)
-      if (!c.isDisposed && c.phase != Phase.closed) c,
-  ];
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(text),
-      persist: true,
-      showCloseIcon: true,
-      action: there.isEmpty
-          ? null
-          : SnackBarAction(
-              label: l.snippetSendAgain,
-              onPressed: () {
-                final s = ref
-                    .read(snippetsProvider)
-                    .where((s) => s.id == id)
-                    .firstOrNull;
-                final window = appNavigator.currentContext;
-                if (s == null || window == null) return;
-                unawaited(
-                  _run(
-                    window,
-                    ref,
-                    s,
-                    targets: [
-                      for (final c in there)
-                        if (!c.isDisposed) c,
-                    ],
-                    names: names,
-                    only: only,
-                    again: true,
-                  ),
-                );
-              },
-            ),
-    ),
-  );
+  final text = words(l);
+  showPlainErrorNotice(messenger, text, key: key, action: action?.call(l));
   // A notice is a live region, which Flutter's Linux window does not tell
-  // the screen reader about.
-  if (defaultTargetPlatform == TargetPlatform.linux) {
+  // the screen reader about. Also when the same one is already up. With the
+  // vault locked the notice is under the lock, and its names are not said.
+  final app = ProviderScope.containerOf(messenger.context, listen: false);
+  if (defaultTargetPlatform == TargetPlatform.linux &&
+      vaultVisible(app.read(securityProvider))) {
     announce(messenger.context, text);
   }
 }
 
-typedef _SnippetSend = ({
-  TerminalController target,
-  int generation,
-  String text,
-});
+typedef _SnippetSend = ({SnippetTarget target, String text});
 
 /// The exact command reviewed for a destination, never rendered again after consent.
 class SnippetCommand {
@@ -440,13 +462,11 @@ class _RunDialog extends StatefulWidget {
   const _RunDialog({
     required this.snippet,
     required this.targets,
-    required this.names,
     required this.typeOnly,
   });
 
   final SnippetView snippet;
-  final List<TerminalController> targets;
-  final Map<TerminalController, String> names;
+  final List<SnippetTarget> targets;
   final bool typeOnly;
 
   @override
@@ -457,9 +477,11 @@ class _RunDialogState extends State<_RunDialog> {
   Map<String, String> _shownValues = const {};
   List<_SnippetSend> _shownCommands = const [];
   late final _fields = snippetFields(widget.snippet);
+  final _sendButton = FocusNode(debugLabel: 'snippet.send');
 
   @override
   void dispose() {
+    _sendButton.dispose();
     for (final c in _fields.values) {
       c.dispose();
     }
@@ -468,8 +490,18 @@ class _RunDialogState extends State<_RunDialog> {
 
   Map<String, String> get _values => snippetValues(_fields);
 
-  String _where(TerminalController t) =>
-      visibleName(snippetDestination(t, name: widget.names[t]));
+  String _where(SnippetTarget t) =>
+      visibleName(snippetDestination(t.terminal, name: t.name));
+
+  /// Enter held down, from what opened this or from a field, approves
+  /// nothing: it takes another press. Kept also from the platform, which
+  /// would submit the field with it.
+  KeyEventResult _key(FocusNode _, KeyEvent e) =>
+      e is KeyRepeatEvent &&
+          (e.logicalKey == LogicalKeyboardKey.enter ||
+              e.logicalKey == LogicalKeyboardKey.numpadEnter)
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
 
   void _send() {
     if (!mapEquals(_shownValues, _values)) {
@@ -490,16 +522,9 @@ class _RunDialogState extends State<_RunDialog> {
     _shownValues = Map.of(values);
     _shownCommands = [
       for (final t in widget.targets)
-        (
-          target: t,
-          generation: t.shellGeneration,
-          text: renderFor(ref, widget.snippet, t, values),
-        ),
+        (target: t, text: renderFor(ref, widget.snippet, t.terminal, values)),
     ];
-    Widget preview(TerminalController t) {
-      final text = _shownCommands
-          .firstWhere((command) => identical(command.target, t))
-          .text;
+    Widget preview(_SnippetSend command) {
       return Container(
         padding: const EdgeInsets.symmetric(
           horizontal: OwSpace.s5,
@@ -513,12 +538,12 @@ class _RunDialogState extends State<_RunDialog> {
           children: [
             if (many)
               Text(
-                _where(t),
+                _where(command.target),
                 style: TextStyle(fontSize: OwText.small, color: c.textMuted),
               ),
             Text.rich(
               visibleText(
-                text,
+                command.text,
                 style: monoStyle(context, size: 12, color: c.text),
                 mark: monoStyle(context, size: 12, color: c.warn),
               ),
@@ -534,104 +559,116 @@ class _RunDialogState extends State<_RunDialog> {
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
         const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
       },
-      child: AlertDialog(
-        title: Text(l.runSnippetTitle(widget.snippet.spec.label)),
-        content: SizedBox(
-          width: 540,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (names.isNotEmpty) ...[
-                  Text(
-                    l.runSnippetHint,
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: c.textMuted,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _key,
+        child: AlertDialog(
+          title: Text(l.runSnippetTitle(widget.snippet.spec.label)),
+          content: SizedBox(
+            width: 540,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (names.isNotEmpty) ...[
+                    Text(
+                      l.runSnippetHint,
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: c.textMuted,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  for (final (i, name) in names.indexed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: OwSpace.s5),
-                      child: TextField(
-                        key: ValueKey('snippet.var.$name'),
-                        controller: _fields[name],
-                        autofocus: i == 0,
-                        style: monoStyle(context, size: 13, color: c.text),
-                        onChanged: (_) => setState(() {}),
-                        onSubmitted: (_) => i == names.length - 1
-                            ? _send()
-                            : FocusScope.of(context).nextFocus(),
-                        decoration: InputDecoration(
-                          labelText: name,
-                          labelStyle: monoStyle(
-                            context,
-                            size: 13,
-                            color: c.warn,
+                    const SizedBox(height: 12),
+                    for (final (i, name) in names.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: OwSpace.s5),
+                        child: TextField(
+                          key: ValueKey('snippet.var.$name'),
+                          controller: _fields[name],
+                          autofocus: i == 0,
+                          style: monoStyle(context, size: 13, color: c.text),
+                          onChanged: (_) => setState(() {}),
+                          // The command is read before it is sent.
+                          onSubmitted: (_) => i == names.length - 1
+                              ? _sendButton.requestFocus()
+                              : FocusScope.of(context).nextFocus(),
+                          decoration: InputDecoration(
+                            labelText: name,
+                            labelStyle: monoStyle(
+                              context,
+                              size: 13,
+                              color: c.warn,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    if (many) ...[
-                      Icon(Icons.podcasts, size: 14, color: c.warn),
-                      const SizedBox(width: 6),
-                    ],
-                    Expanded(
-                      child: Text(
-                        many
-                            ? l.runSnippetBroadcast(widget.targets.length)
-                            : l.runSnippetIn(_where(widget.targets.first)),
-                        style: TextStyle(
-                          fontSize: OwText.small,
-                          fontWeight: FontWeight.w600,
-                          color: many ? c.warn : c.textMuted,
+                  ],
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (many) ...[
+                        Icon(Icons.podcasts, size: 14, color: c.warn),
+                        const SizedBox(width: 6),
+                      ],
+                      Expanded(
+                        child: Text(
+                          many
+                              ? l.runSnippetBroadcast(widget.targets.length)
+                              : l.runSnippetIn(_where(widget.targets.first)),
+                          style: TextStyle(
+                            fontSize: OwText.small,
+                            fontWeight: FontWeight.w600,
+                            color: many ? c.warn : c.textMuted,
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: c.sunken,
+                      border: Border.all(color: c.border),
+                      borderRadius: BorderRadius.circular(ow.shape.radius),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: c.sunken,
-                    border: Border.all(color: c.border),
-                    borderRadius: BorderRadius.circular(ow.shape.radius),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [for (final s in _shownCommands) preview(s)],
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [for (final t in widget.targets) preview(t)],
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.typeOnly
+                        ? l.snippetTypeOnlyNote
+                        : l.snippetWithEnter,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textSubtle,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  widget.typeOnly ? l.snippetTypeOnlyNote : l.snippetWithEnter,
-                  style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              key: const ValueKey('snippet.send'),
+              focusNode: _sendButton,
+              style: many ? warnButtonStyle(c) : null,
+              onPressed: _send,
+              child: Text(
+                many ? l.sendToPanes(widget.targets.length) : l.sendAction,
+              ),
+            ),
+          ],
         ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            key: const ValueKey('snippet.send'),
-            style: many ? warnButtonStyle(c) : null,
-            onPressed: _send,
-            child: Text(
-              many ? l.sendToPanes(widget.targets.length) : l.sendAction,
-            ),
-          ),
-        ],
       ),
     );
   }

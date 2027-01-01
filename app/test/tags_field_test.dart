@@ -34,6 +34,24 @@ void main() {
     await endPhone(tester);
   });
 
+  testWidgets('with a mouse, what removes one is big enough to press', (
+    tester,
+  ) async {
+    await openEditor(tester, EditedHost());
+    await tester.enterText(field, 'eu,');
+    await tester.pumpAndSettle();
+    // The button itself: a test's platform makes room for a finger around it.
+    final button = find.descendant(
+      of: find.ancestor(
+        of: find.byTooltip(l.removeTag('eu')),
+        matching: find.byType(IconButton),
+      ),
+      matching: find.byType(InkWell),
+    );
+    expect(tester.getSize(button), const Size.square(28));
+    await endPhone(tester);
+  });
+
   testWidgets('leaving with one asks first', (tester) async {
     await openEditor(tester, EditedHost());
     await tester.enterText(field, 'prod');

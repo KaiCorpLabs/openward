@@ -84,5 +84,10 @@ void main() {
       ),
       isEmpty,
     );
+    // An hour put together by hand.
+    expect([
+      for (final found in _found(RegExp(r'\.(?:hour|minute)\)?\}')))
+        if (!found.startsWith('lib/core/save_file.dart')) found,
+    ], isEmpty);
   });
 }

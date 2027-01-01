@@ -1758,6 +1758,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get folderContents => 'Folder contents';
+
+  @override
   String get forgetCredentialBody =>
       'It is deleted from the vault and cannot be undone. The next time it is needed, you will have to type it.';
 
@@ -3885,9 +3888,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get missingSocket => 'The agent socket path is missing.';
 
   @override
-  String get monthsShort => 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec';
-
-  @override
   String get moreActions => 'More actions';
 
   @override
@@ -5774,6 +5774,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String snippetQueuedNotSent(String name) {
+    return 'The command that was waiting for the connection was not sent to $name.';
+  }
+
+  @override
   String get snippetReviewHelp =>
       'Exactly this text will be sent. Review every line and destination before continuing.';
 
@@ -7413,7 +7418,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get whatsNewIntro =>
-      'All you did with your previous client, here now. You see this once; it is also in Settings › General.';
+      'What is new in Vaelik. It is also in Settings › General.';
 
   @override
   String get whatsNewReport =>

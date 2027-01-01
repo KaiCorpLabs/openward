@@ -372,10 +372,6 @@ class _ReconnectBannerState extends State<ReconnectBanner>
   /// own line.
   static const _besideText = 320.0;
 
-  /// It has said something that waited for the person: from then on the cut
-  /// is old news. A new one comes with a new banner.
-  bool _saidOwn = false;
-
   @override
   bool get counting => widget.controller.reconnectAt != null;
 
@@ -389,9 +385,6 @@ class _ReconnectBannerState extends State<ReconnectBanner>
     final at = s.reconnectAt;
     final String text;
     var lost = '';
-    // What a screen reader is told as it changes: not each second, nor at
-    // each try. What waits for the person is told in its own words.
-    String? told;
     if (r != null) {
       final f = r.reason;
       final reason = f.kind != FailureKind.network
@@ -403,17 +396,8 @@ class _ReconnectBannerState extends State<ReconnectBanner>
           ? ''
           : ' (${reason.endsWith('.') ? reason.substring(0, reason.length - 1) : reason})';
       lost = l.connectionLost(s.label, why);
-      told = '$lost ${l.inputNotSent}';
     }
     final stage = s.stage;
-    final own =
-        s.awaitingUnlock || (at == null && stage != null && takesTouch(stage));
-    _saidOwn |= own;
-    if (own) {
-      told = null;
-    } else if (_saidOwn) {
-      told = l.reconnectingEllipsis;
-    }
     if (s.awaitingUnlock) {
       text = '${l.connectionLost(s.label, '')} ${l.awaitingUnlock}';
     } else if (at != null && r != null) {
@@ -443,12 +427,12 @@ class _ReconnectBannerState extends State<ReconnectBanner>
         Icon(Icons.sync, size: 16, color: c.warn),
         const SizedBox(width: 10),
         Expanded(
+          // Not a live region, which would read out every second: the cut is
+          // announced once (Announcer).
           child: Semantics(
             container: true,
-            liveRegion: true,
             child: Text(
               text,
-              semanticsLabel: told,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: c.text),

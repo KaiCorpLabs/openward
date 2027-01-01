@@ -96,6 +96,9 @@ void main() {
     expect(titles, isNotEmpty);
     expect(marked, 0);
     expect(_all, findsOneWidget);
+    // Over two entries that are not about it, nor seen only once.
+    expect(find.textContaining('cliente anterior'), findsNothing);
+    expect(find.textContaining('una vez'), findsNothing);
     await _press(tester, find.byKey(const ValueKey('news.start')));
     expect(find.text(_l.whatsNew), findsNothing);
     await endPhone(tester);

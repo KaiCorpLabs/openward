@@ -16,20 +16,34 @@ PlatformDispatcher? debugFormatsPlatform;
 PlatformDispatcher get _platform =>
     debugFormatsPlatform ?? PlatformDispatcher.instance;
 
+/// Where English puts the month first and there is no data for it. The United
+/// States have their own.
+const _monthFirst = {'AS', 'GU', 'MH', 'MP', 'PH', 'PR', 'UM', 'VI'};
+
 /// The locale to write dates and numbers in: the app's language with the
 /// region the system gives that language, `en_GB`, or the language alone when
-/// it gives none or there is no data for it (`en_ES`).
+/// it gives none or there is no data for it. English alone is American, so
+/// it takes the region of whatever the system speaks, and the United
+/// Kingdom's ways where that has none of its own (`en_ES`, `de_DE`).
 String formatLocale(AppLocalizations l) {
+  final language = l.localeName;
   for (final locale in _platform.locales) {
     final country = locale.countryCode;
-    if (locale.languageCode != l.localeName || country == null) continue;
-    final name = '${locale.languageCode}_$country';
-    if (NumberFormat.localeExists(name) && DateFormat.localeExists(name)) {
-      return name;
-    }
+    if (locale.languageCode != language || country == null) continue;
+    if (_exists('${language}_$country')) return '${language}_$country';
   }
-  return l.localeName;
+  if (language != 'en') return language;
+  final country = _platform.locales
+      .map((locale) => locale.countryCode)
+      .nonNulls
+      .where((country) => country.isNotEmpty)
+      .firstOrNull;
+  if (country == null || _monthFirst.contains(country)) return language;
+  return _exists('en_$country') ? 'en_$country' : 'en_GB';
 }
+
+bool _exists(String name) =>
+    NumberFormat.localeExists(name) && DateFormat.localeExists(name);
 
 /// `18:40` or `6:40 PM`: with 24 hours where the system asks for them, else
 /// as the region does.

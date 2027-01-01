@@ -48,8 +48,10 @@ void main() {
     // More keys while it is there: not one notice after another.
     await look(lost: true);
     await look(lost: true);
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget, reason: 'it stays until it is closed');
+    await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
     expect(notice, findsNothing);
 

@@ -4,7 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showPlainErrorNotice;
+import '../core/errors.dart' show showAnswerNotice, showPlainErrorNotice;
 import '../core/settings.dart';
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
@@ -696,9 +696,7 @@ class _Layers extends ConsumerWidget {
                 ),
               ),
         );
-    messenger.showSnackBar(
-      SnackBar(content: Text(l.importSchemeDone(imported.name))),
-    );
+    showAnswerNotice(messenger, l.importSchemeDone(imported.name));
   }
 }
 

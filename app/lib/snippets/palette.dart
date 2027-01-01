@@ -16,20 +16,26 @@ import 'snippets.dart';
 /// of a tab that is not a terminal.
 Future<void> showSnippetPalette(BuildContext context) async {
   final ref = ProviderScope.containerOf(context);
-  final targets = snippetTargets(ref);
+  // What it says is where it goes, whatever pane is active at the end.
+  final targets = snippetTargetsNow(context, ref, snippetTargets(ref));
   if (targets.isEmpty) return;
   ref.read(snippetsProvider.notifier).refresh();
-  final where = snippetTargetNames(context, ref)[targets.first];
   final picked = await showDialog<(SnippetView, bool)>(
     context: context,
     barrierColor: Colors.transparent,
-    builder: (_) => _Palette(where: where ?? targets.first.displayTitle),
+    builder: (_) => _Palette(where: targets.first.name),
   );
   if (picked == null || !context.mounted) {
-    targets.first.focusTerminal?.call();
+    focusAfterSnippet(ref, targets);
     return;
   }
-  await runSnippet(context, ref, picked.$1, typeOnly: picked.$2 ? true : null);
+  await runSnippet(
+    context,
+    ref,
+    picked.$1,
+    typeOnly: picked.$2 ? true : null,
+    targets: targets,
+  );
 }
 
 class _Palette extends ConsumerStatefulWidget {
@@ -93,7 +99,8 @@ class _PaletteState extends ConsumerState<_Palette> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
-      if (shown.isNotEmpty) {
+      // Held down from what opened this, it would run the first one unseen.
+      if (shown.isNotEmpty && e is KeyDownEvent) {
         final alt = HardwareKeyboard.instance.isAltPressed;
         Navigator.pop(context, (
           shown[_selected.clamp(0, shown.length - 1)],

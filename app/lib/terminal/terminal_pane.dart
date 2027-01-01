@@ -218,6 +218,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _c.visible = true;
     _c.focusTerminal = _focusSoon;
     _c.keyBar = widget.readOnly ? null : this;
+    _sentSeen = _c.sentFromOutside;
     _wake();
   }
 
@@ -397,11 +398,20 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @visibleForTesting
   bool get followsOutput => _output.holds;
 
+  /// The controller's [TerminalController.sentFromOutside], as last looked at.
+  int _sentSeen = 0;
+
   /// Somebody hears what comes out. On Linux the system does not tell whether
-  /// there is a screen reader: it is taken for granted.
+  /// there is a screen reader: it is taken for granted. On Android each
+  /// announcement cuts short what TalkBack is saying: there, row by row.
   bool get _outputHeard =>
       !widget.readOnly &&
       WidgetsBinding.instance.semanticsEnabled &&
+      WidgetsBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeatures
+          .supportsAnnounce &&
       ref.read(settingsProvider).announceOutput &&
       vaultVisible(ref.read(securityProvider));
 
@@ -409,9 +419,13 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   /// pace, nor a program that draws the whole of it.
   void _hearOutput() {
     final r = _renderer;
+    final sent = _c.sentFromOutside != _sentSeen;
+    _sentSeen = _c.sentFromOutside;
     if (r == null || !_outputHeard || _c.altScreen || r.displayOffset != 0) {
       _output.forget();
     } else {
+      // A snippet or a command of the history is not news either.
+      if (sent) _output.typed();
       _output.look(r);
     }
   }
@@ -695,10 +709,13 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       return KeyEventResult.handled;
     }
     if (widget.readOnly) return KeyEventResult.ignored;
-    // With the connection lost no program takes Tab: it moves to the
-    // actions over the terminal, which have no other way in.
+    // With no connection, not yet or no longer, no program takes Tab: it
+    // moves to the actions over the terminal, which have no other way in. A
+    // shell of this machine reads what is typed while it starts.
     if (hid == Hid.tab &&
-        _programGone &&
+        (_programGone ||
+            _c.phase == Phase.closed ||
+            (_c.phase == Phase.connecting && !_c.isLocal)) &&
         mods & (Mods.ctrl | Mods.alt | Mods.superKey) == 0 &&
         _targets.length == 1) {
       return KeyEventResult.ignored;

@@ -391,6 +391,17 @@ class RemoteEdits extends ChangeNotifier {
       );
       // It locked right then, and nothing was queued.
     } while (id == BigInt.zero && !vaultOpen(app));
+    // Before anyone hears of it.
+    queue.toldApart.add(id);
+    try {
+      await _ended(id);
+    } finally {
+      queue.toldApart.remove(id);
+    }
+  }
+
+  /// Waits for the copy `id` to end.
+  Future<void> _ended(BigInt id) async {
     var told = queue.poke();
     while (!_disposed) {
       final job = queue.jobs.where((j) => j.id == id).firstOrNull;

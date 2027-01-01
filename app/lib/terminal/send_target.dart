@@ -23,12 +23,17 @@ class TerminalSendTarget {
       (controller.phase == Phase.running ||
           controller.phase == Phase.connected);
 
-  bool paste(String text, {required bool allowUnsafe}) =>
-      current && session.paste(text: text, allowUnsafe: allowUnsafe);
+  bool paste(String text, {required bool allowUnsafe}) {
+    if (!current || !session.paste(text: text, allowUnsafe: allowUnsafe)) {
+      return false;
+    }
+    controller.sentFromOutside++;
+    return true;
+  }
 
   bool execute(String text) {
     if (!current) return false;
-    session.text(text: '$text\n');
+    controller.sendFromOutside(text, enter: true);
     return true;
   }
 }

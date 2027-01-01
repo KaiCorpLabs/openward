@@ -329,11 +329,12 @@ class TextSize extends AccessibilityGuideline {
 /// can be pressed there and never had the keyboard, and where the keyboard
 /// went that is not of the same route: a dialog keeps it.
 ///
-/// It stops where the keyboard already was, or where a key does not move it:
-/// a terminal takes Tab for its program. A list may keep the keyboard for
-/// all its rows, which are then reached with it; a button, never. With
-/// [leap], a key that takes the keyboard to another part of the screen, it
-/// is pressed from each stop and the walk goes on from there.
+/// From wherever the keyboard gets to, in whatever way, Tab goes on: a key of
+/// the screen's own may be the only way into a part of it. A stop that Tab or
+/// Shift+Tab does not leave is told: whoever has no mouse stays there. A list
+/// may keep the keyboard for all its rows, which are then reached with it; a
+/// button, never. With [leap], a key that takes the keyboard to another part
+/// of the screen, it is pressed from each stop too.
 Future<List<String>> tabWalk(
   WidgetTester tester, {
   required String look,
@@ -346,6 +347,9 @@ Future<List<String>> tabWalk(
 
   final route = ModalRoute.of(tester.element(inside));
   final stops = <FocusNode>{};
+
+  /// Those Tab was pressed from.
+  final left = <FocusNode>{};
   final focused = <int>{};
 
   Future<FocusNode?> settle() async {
@@ -364,50 +368,78 @@ Future<List<String>> tabWalk(
     return now == null || now is FocusScopeNode ? null : now;
   }
 
-  /// Notes a stop; false if it is none, or an old one.
+  String name(FocusNode node) =>
+      node.debugLabel ?? '${node.context?.widget.toStringShort()}';
+
+  /// Notes a stop; false if it is none.
   bool stop(FocusNode? node) {
     final context = node?.context;
-    if (node == null || context == null || !stops.add(node)) return false;
-    final at = ModalRoute.of(context);
-    if (at != route) {
-      add(
-        'the keyboard leaves for ${node.debugLabel ?? context.widget} '
-        'of another route',
-      );
+    if (node == null || context == null) return false;
+    if (stops.contains(node)) return true;
+    if (ModalRoute.of(context) != route) {
+      add('the keyboard leaves for ${name(node)} of another route');
       return false;
     }
-    return true;
+    return stops.add(node);
   }
 
-  Future<void> walk({bool back = false}) async {
+  Future<FocusNode?> press({required bool back}) async {
+    if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    return settle();
+  }
+
+  /// From [from], or from nowhere, until it comes to a stop it has gone on
+  /// from.
+  Future<void> walk(FocusNode? from, {bool back = false}) async {
+    final gone = back ? <FocusNode>{} : left;
+    var at = from;
     var blanks = 0;
     for (var i = 0; i < 200; i++) {
-      if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      final at = await settle();
-      // Past the last one the keyboard may be nowhere for a key or two.
-      if (at == null && ++blanks < 4) continue;
-      if (!stop(at)) return;
+      if (at != null && !gone.add(at)) return;
+      final next = await press(back: back);
+      if (next == null) {
+        // Past the last one the keyboard may be nowhere for a key or two.
+        if (++blanks == 4) return;
+      } else if (!stop(next)) {
+        return;
+      } else if (next == at) {
+        // The only one there is has nowhere to go.
+        final there = next.nearestScope?.traversalDescendants.length ?? 0;
+        if (there > 1) {
+          add(
+            '${back ? 'Shift+Tab' : 'Tab'} does not take the keyboard out of '
+            '${name(next)}',
+          );
+        }
+        return;
+      }
+      at = next;
     }
     add('it never comes round');
   }
 
-  stop(await settle());
-  await walk();
+  /// Puts the keyboard back on a stop, if it is still there.
+  Future<bool> goTo(FocusNode node) async {
+    if (!(node.context?.mounted ?? false)) return false;
+    node.requestFocus();
+    return await settle() == node;
+  }
+
+  final first = await settle();
+  await walk(stop(first) ? first : null);
   final start = stops.firstOrNull;
-  if (start != null && (start.context?.mounted ?? false)) {
-    start.requestFocus();
-    await settle();
-    await walk(back: true);
+  if (start != null && await goTo(start)) await walk(start, back: true);
+  for (final from in [...stops]) {
+    if (!left.contains(from) && await goTo(from)) await walk(from);
   }
   if (leap != null) {
     for (final from in [...stops]) {
-      if (!(from.context?.mounted ?? false)) continue;
-      from.requestFocus();
-      await settle();
+      if (!await goTo(from)) continue;
       await tester.sendKeyEvent(leap);
-      if (stop(await settle())) await walk();
+      final at = await settle();
+      if (stop(at)) await walk(at);
     }
   }
 

@@ -2623,6 +2623,12 @@ abstract class AppLocalizations {
   /// **'Ya existe: {path}'**
   String fileExists(String path);
 
+  /// No description provided for @folderContents.
+  ///
+  /// In es, this message translates to:
+  /// **'Contenido de la carpeta'**
+  String get folderContents;
+
   /// No description provided for @forgetCredentialBody.
   ///
   /// In es, this message translates to:
@@ -5731,12 +5737,6 @@ abstract class AppLocalizations {
   /// **'Falta la ruta del socket del agente.'**
   String get missingSocket;
 
-  /// No description provided for @monthsShort.
-  ///
-  /// In es, this message translates to:
-  /// **'ene,feb,mar,abr,may,jun,jul,ago,sept,oct,nov,dic'**
-  String get monthsShort;
-
   /// No description provided for @moreActions.
   ///
   /// In es, this message translates to:
@@ -8617,6 +8617,12 @@ abstract class AppLocalizations {
   /// **'No se ha enviado a {names}: su sesión no estaba lista o ha cambiado.'**
   String snippetNotSentTo(String names);
 
+  /// No description provided for @snippetQueuedNotSent.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha enviado a {name} el comando que esperaba a la conexión.'**
+  String snippetQueuedNotSent(String name);
+
   /// No description provided for @snippetReviewHelp.
   ///
   /// In es, this message translates to:
@@ -11188,7 +11194,7 @@ abstract class AppLocalizations {
   /// No description provided for @whatsNewIntro.
   ///
   /// In es, this message translates to:
-  /// **'Todo lo que hacías con tu cliente anterior, ya aquí. Lo verás una vez; está también en Ajustes › General.'**
+  /// **'Lo nuevo de Vaelik. Está también en Ajustes › General.'**
   String get whatsNewIntro;
 
   /// No description provided for @whatsNewReport.
