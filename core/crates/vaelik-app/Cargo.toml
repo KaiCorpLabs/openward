@@ -45,7 +45,7 @@ sha2 = { version = "0.11", features = ["zeroize"] }
 zxcvbn = "=3.1.2"
 # The user's highlighting rules, with a limit to what one may cost. The one
 # zxcvbn brings.
-fancy-regex = "0.20.2"
+fancy-regex = "0.22.0"
 qrcodegen = "=1.8.0"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
