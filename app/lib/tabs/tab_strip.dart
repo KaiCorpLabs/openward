@@ -15,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart' show hostAndPort;
 import '../core/providers.dart';
-import '../hosts/sidebar.dart' show tabStatus;
+import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart';
 import '../logs/logs.dart' show logLabel, whenText;
@@ -866,32 +866,36 @@ class _Tab extends ConsumerWidget {
           final c = context.ow.colors;
           final style = context.ow.shape.tabs;
           final ink = active ? _activeInk(c, style) : null;
+          final status = shown == null ? null : tabStatus(shown);
           return _frame(
             context,
             hint: shown == null ? null : _hint(context, shown),
+            status: status,
             leading: panes.broadcast
                 ? Icon(Icons.podcasts, size: OwIcon.small, color: ink ?? c.warn)
-                : shown == null
+                : status == null
                 ? const SizedBox(width: OwSpace.s4)
                 // Split: the panes' glyph, in the colour of how it is doing.
                 : panes.isSplit
-                ? Icon(
-                    Icons.vertical_split_outlined,
-                    size: OwIcon.small,
-                    color:
-                        ink ??
-                        switch (tabStatus(shown)) {
-                          Status.connected => c.accent,
-                          Status.connecting || Status.warning => c.warn,
-                          Status.failed => c.danger,
-                          Status.idle => c.textMuted,
-                        },
+                ? _said(
+                    context,
+                    status,
+                    Icon(
+                      Icons.vertical_split_outlined,
+                      size: OwIcon.small,
+                      color: ink ?? _statusInk(c, status),
+                    ),
                   )
-                : StatusDot(
-                    tabStatus(shown),
-                    size: 7,
-                    // On an accent block or inverted pill, accent would not show.
-                    onAccent: ink,
+                : _said(
+                    context,
+                    status,
+                    StatusDot(
+                      status,
+                      size: 7,
+                      // On an accent block or inverted pill, accent would not
+                      // show.
+                      onAccent: ink,
+                    ),
                   ),
             title: tabTitle(context, tab),
             env: env(shown?.hostId),
@@ -905,18 +909,20 @@ class _Tab extends ConsumerWidget {
         listenable: controller,
         builder: (context, _) {
           final c = context.ow.colors;
+          final status = tabStatus(controller);
           return _frame(
             context,
-            leading: Icon(
-              Icons.folder_outlined,
-              size: OwIcon.small,
-              color:
-                  (active ? _activeInk(c, context.ow.shape.tabs) : null) ??
-                  switch (controller.phase) {
-                    Phase.connected => c.accent,
-                    Phase.closed => c.danger,
-                    _ => c.textMuted,
-                  },
+            status: status,
+            leading: _said(
+              context,
+              status,
+              Icon(
+                Icons.folder_outlined,
+                size: OwIcon.small,
+                color:
+                    (active ? _activeInk(c, context.ow.shape.tabs) : null) ??
+                    _statusInk(c, status),
+              ),
             ),
             title: context.l10n.sftpTabTitle(controller.label),
             env: env(controller.hostId),
@@ -931,6 +937,23 @@ class _Tab extends ConsumerWidget {
       ),
     };
   }
+
+  /// How what a tab's mark is of is doing, in its colour.
+  static Color _statusInk(OwColors c, Status status) => switch (status) {
+    Status.connected => c.accent,
+    Status.connecting || Status.warning => c.warn,
+    Status.failed => c.danger,
+    Status.idle => c.textMuted,
+  };
+
+  /// A tab's mark, with its words under the pointer: its label says them to
+  /// a screen reader.
+  static Widget _said(BuildContext context, Status status, Widget mark) =>
+      Tooltip(
+        message: hostStatusText(context.l10n, status),
+        excludeFromSemantics: true,
+        child: mark,
+      );
 
   /// The saved hosts it goes to, as it is now.
   Iterable<String> get _hostIds => switch (tab) {
@@ -965,6 +988,7 @@ class _Tab extends ConsumerWidget {
     required String title,
     EnvironmentView? env,
     String? hint,
+    Status? status,
     bool waiting = false,
     bool bell = false,
     VoidCallback? onRename,
@@ -1007,7 +1031,11 @@ class _Tab extends ConsumerWidget {
       builder: (hovered) => Semantics(
         selected: active,
         button: true,
-        label: env == null ? title : '$title, ${shownEnv(l, env).name}',
+        label: [
+          title,
+          if (env != null) shownEnv(l, env).name,
+          if (status != null) hostStatusText(l, status),
+        ].join(', '),
         // The pointer goes by press, not tap: say what a tap does.
         onTap: onSelect,
         child: Listener(

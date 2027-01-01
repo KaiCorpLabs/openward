@@ -524,6 +524,32 @@ void main() {
     expect(find.text('Permisos de $shown'), findsOneWidget);
   }, variant: _here);
 
+  testWidgets('why a folder was not made stays until it is closed', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    await tester.tap(find.byKey(const ValueKey('remote.newFolder')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('name.field')),
+      'there.txt',
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Crear'));
+    await tester.pumpAndSettle();
+    final notice = find.byType(SnackBar);
+    expect(notice, findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: notice, matching: find.byIcon(Icons.close)),
+    );
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+  }, variant: _here);
+
   testWidgets('the button under a side is as tall as it says for a mouse', (
     tester,
   ) async {

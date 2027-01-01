@@ -168,6 +168,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     final c = context.ow.colors;
     final l = context.l10n;
     final query = _query.text.trim();
+    final file = _file;
     final rows = _rows ?? const <KnownHostRow>[];
     final ours = rows.where((r) => r.source == KnownSourceKind.vaelik);
     final theirs = rows.where((r) => r.source == KnownSourceKind.file);
@@ -181,7 +182,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
       child: ListView(
         padding: pagePadding,
         children: [
-          OwPageHeader(title: l.knownHosts, intro: l.knownHostsIntro(_file)),
+          OwPageHeader(title: l.knownHosts, intro: l.knownHostsIntro(file)),
           const SizedBox(height: 16),
           Wrap(
             spacing: 10,
@@ -209,7 +210,9 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                   ),
                   ButtonSegment(
                     value: _Show.file,
-                    label: Text('$_file · ${theirs.length}'),
+                    // Its name alone: every segment is as wide as the widest.
+                    tooltip: file,
+                    label: Text('${baseName(file)} · ${theirs.length}'),
                   ),
                 ],
                 selected: {_show},

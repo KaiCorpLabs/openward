@@ -6,11 +6,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/errors.dart' show showErrorDetails;
 import '../core/providers.dart';
 import '../hosts/editors.dart' show showHostEditor;
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../settings/settings_page.dart' show SettingsSection, openSettings;
 import '../sftp/format.dart' show formatSize;
@@ -241,8 +241,7 @@ class _LogChipState extends ConsumerState<LogChip> {
     } else {
       title = l.logMenuTitle;
       sub = [
-        if (entry != null)
-          l.logMenuSince(DateFormat.Hm(l.localeName).format(started(entry))),
+        if (entry != null) l.logMenuSince(timeFormat(l).format(started(entry))),
         if (entry != null && entry.bytes > BigInt.zero)
           formatSize(l, entry.bytes.toInt()),
         l.logMenuNeverTyped,

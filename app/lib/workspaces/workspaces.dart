@@ -120,6 +120,26 @@ WorkspaceSpec captureWorkspace(TabsState state, String name) => WorkspaceSpec(
 String workspaceSummary(AppLocalizations l, int tabs, int sessions) =>
     '${l.workspaceTabs(tabs)} · ${l.workspaceSessions(sessions)}';
 
+/// [workspaceSummary] of tabs that are not saved yet.
+String tabsSummary(AppLocalizations l, List<WorkspaceTabSpec> tabs) =>
+    workspaceSummary(
+      l,
+      tabs.length,
+      tabs.fold(0, (n, t) => n + tabTargets(t).length),
+    );
+
+/// A name as they are told apart: «Guardia» and « guardia» are the same.
+String workspaceNameKey(String name) => name.trim().toLowerCase();
+
+/// The one of [all] called `name`, or null. A vault may hold several that
+/// differ only in their letter case: the one written the same goes first.
+WorkspaceView? workspaceNamed(List<WorkspaceView> all, String name) {
+  final key = workspaceNameKey(name);
+  final same = all.where((w) => workspaceNameKey(w.spec.name) == key);
+  return same.where((w) => w.spec.name == name.trim()).firstOrNull ??
+      same.firstOrNull;
+}
+
 /// What a target is called: the saved host's name, the address, or the
 /// local shell.
 String targetLabel(AppLocalizations l, WidgetRef ref, WorkspaceTarget? t) {

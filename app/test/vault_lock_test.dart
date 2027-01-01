@@ -549,6 +549,44 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('that it locked is said aloud, once each time, and nothing of '
+      'what it hides', (tester) async {
+    window(tester);
+    final core = LockCore();
+    final container = await pumpApp(tester, core);
+    List<String> said() => [
+      for (final a in tester.takeAnnouncements()) a.message,
+    ];
+    container
+        .read(tabsProvider.notifier)
+        .openHost(container.read(libraryProvider).host('web')!);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    said();
+    Future<void> lock() async {
+      core.phase(VaultPhase.locked);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await lock();
+    expect(said(), [l.vaultLocked]);
+    core.lastEvents.add(
+      event(SessionEventKind.closed, closed: const ClosedView(exitCode: 1)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(said(), isEmpty);
+    core.phase(VaultPhase.unlocked);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    said();
+    await lock();
+    expect(said(), [l.vaultLocked]);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 2));
+  });
+
   testWidgets('locking does not bring the welcome guide back', (tester) async {
     window(tester);
     final core = LockCore();
@@ -611,11 +649,11 @@ void main() {
       return all(bar.menus).firstWhere((i) => i.label == label);
     }
 
-    expect(item(l.saveNewHost).onSelected, isNotNull);
+    expect(item(l.newHost).onSelected, isNotNull);
     await lock(tester, core);
-    expect(item(l.saveNewHost).onSelected, isNull);
+    expect(item(l.newHost).onSelected, isNull);
     await unlock(tester);
-    expect(item(l.saveNewHost).onSelected, isNotNull);
+    expect(item(l.newHost).onSelected, isNotNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   group('UI-106: reading another program\'s file', () {

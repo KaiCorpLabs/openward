@@ -84,7 +84,10 @@ class StatusBar extends ConsumerWidget {
             ),
           ),
           if (touchFirst) ...latency,
-          if (pq) ...[const SizedBox(width: 8), Pill(l.postQuantum)],
+          if (pq) ...[
+            const SizedBox(width: 8),
+            Tooltip(message: l.postQuantumTip, child: Pill(l.postQuantum)),
+          ],
           // Over Mosh: the session roams, and SSH only started it.
           if (k.mosh) ...[
             const SizedBox(width: 8),

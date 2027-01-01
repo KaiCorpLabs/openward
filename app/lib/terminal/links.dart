@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/errors.dart' show showPlainErrorNotice;
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart';
 import '../ui/tokens.dart';
@@ -24,9 +25,9 @@ Future<void> openTerminalLink(BuildContext context, String url) async {
   final uri = Uri.tryParse(url);
   if (uri == null) return;
   if (!_opens(uri)) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(context.l10n.linkNotOpened(uri.scheme))),
-    );
+    if (ScaffoldMessenger.maybeOf(context) case final notices?) {
+      showPlainErrorNotice(notices, context.l10n.linkNotOpened(uri.scheme));
+    }
     return;
   }
   await launchLink(uri);

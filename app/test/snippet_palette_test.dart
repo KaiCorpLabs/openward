@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/snippets/palette.dart';
 import 'package:vaelik/src/rust/api/snippets.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart' show OwTheme;
 
@@ -29,11 +31,22 @@ void main() {
     WidgetTester tester, {
     required Size size,
     OwTheme? theme,
+    bool split = false,
   }) async {
     final core = PhoneCore()
       ..snippetList = [for (var i = 1; i <= 20; i++) _snippet(i)];
     final ref = phoneContainer(core);
-    ref.read(tabsProvider.notifier).openLocal();
+    final tabs = ref.read(tabsProvider.notifier);
+    if (split) {
+      Pane pane() => Pane(TerminalController(app: core, label: 'zsh'));
+      tabs.addTabs([
+        SessionTab.withPanes(
+          Panes.of(PaneSplit(Axis.horizontal, pane(), pane())),
+        ),
+      ]);
+    } else {
+      tabs.openLocal();
+    }
     await startPhone(
       tester,
       ref,
@@ -93,6 +106,16 @@ void main() {
     );
     await tester.pump();
     expectOn(1);
+    await endPhone(tester);
+  });
+
+  testWidgets('it says which of two panes alike it goes to', (tester) async {
+    await open(tester, size: const Size(800, 600), split: true);
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('snippets.query')),
+    );
+    final l = lookupAppLocalizations(const Locale('es'));
+    expect(field.decoration!.suffixText, l.inWhere('zsh 1'));
     await endPhone(tester);
   });
 

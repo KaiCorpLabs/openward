@@ -13,11 +13,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get about => 'Acerca de';
 
   @override
-  String aboutVersion(String version) {
-    return 'Vaelik $version';
-  }
-
-  @override
   String get accessibility => 'Accesibilidad';
 
   @override
@@ -165,6 +160,24 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get announceOutput => 'Leer la salida nueva';
+
+  @override
+  String get announceOutputHelp =>
+      'Con un lector de pantalla, dice lo que sale en el terminal cuando se detiene, tal como se ve: también una contraseña que muestre un programa. No lo hace en los programas a pantalla completa.';
+
+  @override
+  String announceOutputMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count líneas más arriba',
+      one: '1 línea más arriba',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String announcePrompt(String name) {
     return '$name pregunta algo antes de seguir';
   }
@@ -172,6 +185,23 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String announceReconnecting(String name) {
     return '$name: se cortó, reconectando';
+  }
+
+  @override
+  String announceTransferFailed(String name, String why) {
+    return 'No se ha copiado «$name»: $why';
+  }
+
+  @override
+  String announceTransfersDone(int failed) {
+    String _temp0 = intl.Intl.pluralLogic(
+      failed,
+      locale: localeName,
+      other: 'Transferencias terminadas, $failed con error',
+      one: 'Transferencias terminadas, 1 con error',
+      zero: 'Transferencias terminadas',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -303,8 +333,8 @@ class AppLocalizationsEs extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Broadcast: lo que escribas va a $count de $total paneles ($names).',
-      one: 'Broadcast: lo que escribas va a 1 de $total paneles ($names).',
+          'Difusión: lo que escribas va a $count de $total paneles ($names).',
+      one: 'Difusión: lo que escribas va a 1 de $total paneles ($names).',
     );
     return '$_temp0';
   }
@@ -315,14 +345,14 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get broadcastOff => 'Apagar el broadcast';
+  String get broadcastOff => 'Apagar la difusión';
 
   @override
-  String get broadcastOn => 'Broadcast en esta pestaña';
+  String get broadcastOn => 'Difusión en esta pestaña';
 
   @override
   String get broadcastPasteAlways =>
-      'Con broadcast, pegar siempre lo pregunta, aunque sea una línea.';
+      'Con la difusión encendida, pegar siempre lo pregunta, aunque sea una línea.';
 
   @override
   String broadcastPasteBody(int count, String names) {
@@ -346,8 +376,8 @@ class AppLocalizationsEs extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Broadcast · $count paneles',
-      one: 'Broadcast · 1 panel',
+      other: 'Difusión · $count paneles',
+      one: 'Difusión · 1 panel',
     );
     return '$_temp0';
   }
@@ -702,7 +732,18 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get commandNotSent =>
+      'Este comando no se ha enviado. Si vuelves a intentarlo, no se enviará:';
+
+  @override
   String get commandPalette => 'Paleta de comandos';
+
+  @override
+  String get commandWaiting => 'Al conectar se enviará este comando:';
+
+  @override
+  String get commandWaitingTyped =>
+      'Al conectar se dejará escrito este comando:';
 
   @override
   String get conflictChoose => '. Elige qué hacer con cada uno:';
@@ -1065,6 +1106,22 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String deleteKeyUsed(String who) {
     return 'La usan $who: seguirán nombrándola y no podrán entrar con ella.';
+  }
+
+  @override
+  String deleteSnippetInUse(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts lo ejecutan al conectar y dejarán de hacerlo.',
+      one: '1 host lo ejecuta al conectar y dejará de hacerlo.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deleteSnippetTitle(String name) {
+    return '¿Eliminar el snippet «$name»?';
   }
 
   @override
@@ -1773,6 +1830,23 @@ class AppLocalizationsEs extends AppLocalizations {
       'El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.';
 
   @override
+  String logsHitsInLogs(int total, int logs) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total coincidencias',
+      one: '1 coincidencia',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      logs,
+      locale: localeName,
+      other: '$logs registros',
+      one: '1 registro',
+    );
+    return '$_temp0 en $_temp1';
+  }
+
+  @override
   String get menuTab => 'Pestaña';
 
   @override
@@ -2364,9 +2438,6 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get importFrom => 'Importar de ~/.ssh/config';
 
   @override
   String get importFromSshConfig => 'Importar de ~/.ssh/config';
@@ -3450,28 +3521,6 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String logsHits(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count coincidencias',
-      one: '1 coincidencia',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String logsHitsIn(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'en $count registros',
-      one: 'en 1 registro',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get logsHost => 'host';
 
   @override
@@ -3581,9 +3630,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logsOpenHere => 'Abrir aquí';
-
-  @override
-  String get logsPick => 'Elige una sesión para ver lo último que se vio.';
 
   @override
   String get logsRecorded => 'Con registro';
@@ -3850,9 +3896,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get moreActions => 'Más acciones';
-
-  @override
-  String get moreOptions => 'Más opciones';
 
   @override
   String get moshFallbackNoClient =>
@@ -4153,7 +4196,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get newsPanesTitle => 'Paneles y broadcast';
+  String get newsPanesTitle => 'Paneles y difusión';
 
   @override
   String get newsPanesTitle2 => 'Paneles sin adivinar';
@@ -4451,9 +4494,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get open => 'Abrir';
 
   @override
-  String get openATerminalFirst => 'Abre un terminal para ejecutarlo';
-
-  @override
   String get openAction => 'Abrir';
 
   @override
@@ -4589,11 +4629,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get paletteActions => 'Acciones';
 
   @override
-  String get paletteBroadcast =>
-      'Broadcast en esta pestaña (encender o apagar)';
+  String get paletteBroadcast => 'Difusión en esta pestaña (encender o apagar)';
 
   @override
   String get paletteChoose => 'elegir';
+
+  @override
+  String get paletteClose => 'cerrar';
 
   @override
   String get paletteCloseOtherTabs => 'Cerrar las demás pestañas';
@@ -4628,6 +4670,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get paletteOnlyActions => 'solo acciones';
+
+  @override
+  String get paletteOpen => 'abrir';
 
   @override
   String get paletteRecent => 'Recientes';
@@ -4716,6 +4761,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String pasteOnlyHere(String name) {
     return 'Pegar solo en $name';
+  }
+
+  @override
+  String pasteSendTo(String name) {
+    return 'Enviar a: $name';
   }
 
   @override
@@ -4879,6 +4929,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String postQuantumKex(String kex) {
     return '$kex (poscuántico)';
   }
+
+  @override
+  String get postQuantumTip =>
+      'Poscuántico: el intercambio de claves está pensado para que quien grabe hoy la conexión no pueda descifrarla más adelante con un ordenador cuántico.';
 
   @override
   String get pressEnterAtTheEnd => 'Pulsar Intro al final';
@@ -5445,6 +5499,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get repeatPassphrase => 'Repítela';
 
   @override
+  String replaceWorkspaceBody(String before, String after) {
+    return 'Ahora guarda $before. Pasará a guardar las pestañas abiertas: $after. Esto no se puede deshacer.';
+  }
+
+  @override
+  String replaceWorkspaceTitle(String name) {
+    return '¿Reemplazar «$name»?';
+  }
+
+  @override
   String get reportCopied => 'Copiado. Pégalo en tu informe.';
 
   @override
@@ -5692,7 +5756,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String runSnippetBroadcast(int count) {
-    return 'Va a los $count paneles que reciben el broadcast';
+    return 'Va a los $count paneles que reciben la difusión';
   }
 
   @override
@@ -5720,6 +5784,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sidebarWider => 'Más ancha';
+
+  @override
+  String snippetNotSentTo(String names) {
+    return 'No se ha enviado a $names: su sesión no estaba lista o ha cambiado.';
+  }
 
   @override
   String get snippetReviewHelp =>
@@ -5770,9 +5839,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String saveKeyFailed(String error) {
     return 'No se ha podido guardar la clave: $error';
   }
-
-  @override
-  String get saveNewHost => 'Guardar un host nuevo';
 
   @override
   String get saveOpenTabs => 'Guardar las pestañas abiertas…';
@@ -5932,9 +5998,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get serialPortMissing => 'Elige el puerto.';
 
   @override
-  String get serialPortsAgain => 'Buscar otra vez';
-
-  @override
   String get serialPortsNone => 'No hay ningún puerto serie conectado.';
 
   @override
@@ -5942,9 +6005,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get serialSendBreak => 'Enviar un break por el puerto serie';
-
-  @override
-  String get serialShort => 'Serie';
 
   @override
   String get serialStopBits => 'Bits de parada';
@@ -6093,7 +6153,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutMenu => 'Abrir el menú';
 
   @override
-  String get shortcutNewHost => 'Guarda un host nuevo';
+  String get shortcutNewHost => 'Crea un nuevo host';
 
   @override
   String get shortcutNextTab => 'Pestaña siguiente';
@@ -6296,6 +6356,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get snippetSendAgain => 'Repetir ahí';
+
+  @override
   String get snippetTypeOnlyNote => 'Se deja escrito, sin pulsar Intro.';
 
   @override
@@ -6320,7 +6383,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String snippetsHowToRun(String shortcut) {
-    return 'En un terminal: $shortcut o el botón «Snippets» de la barra de estado. Con broadcast, van a todos los paneles que reciben.';
+    return 'En un terminal: $shortcut o el botón «Snippets» de la barra de estado. Con la difusión encendida, van a todos los paneles que reciben.';
   }
 
   @override
@@ -6395,7 +6458,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get startShortcutLocal => 'terminal local';
 
   @override
-  String get startShortcutNewHost => 'host nuevo';
+  String get startShortcutNewHost => 'nuevo host';
 
   @override
   String get startShortcutSearch => 'buscar';
@@ -6527,7 +6590,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get systemByBanner => 'Por el banner del servidor:';
+  String get systemByBanner => 'Por el mensaje del servidor:';
 
   @override
   String get systemByOsRelease => 'Por /etc/os-release:';
@@ -6559,7 +6622,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get systemNotYet =>
-      'Se sabrá al conectar, por el banner del servidor.';
+      'Se sabrá al conectar, por el mensaje del servidor.';
 
   @override
   String systemOnNextConnection(String name) {
@@ -6688,8 +6751,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get termiusLeaves => 'No se trae';
 
   @override
-  String get termiusLeavesChains =>
-      'Cadenas de saltos (host chaining): añádelas a mano';
+  String get termiusLeavesChains => 'Saltos entre hosts: añádelos a mano';
 
   @override
   String get termiusLeavesKeys =>
@@ -6740,9 +6802,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get themeForLight => 'Tema en claro';
-
-  @override
-  String get themeHelp => 'En claro, Papel; en oscuro, Grafito.';
 
   @override
   String get themeLight => 'Claro';
@@ -7237,7 +7296,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get warnHostChain =>
-      'Las cadenas de saltos de Termius no se han traído: añade los saltos a mano en cada host.';
+      'Los saltos entre hosts de Termius no se han traído: añádelos a mano en cada host.';
 
   @override
   String warnIncludeTooDeep(String at) {
@@ -7372,6 +7431,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get whatsNew => 'Qué hay de nuevo';
 
   @override
+  String get whatsNewAll => 'Ver también lo anterior';
+
+  @override
   String get whatsNewIntro =>
       'Todo lo que hacías con tu cliente anterior, ya aquí. Lo verás una vez; está también en Ajustes › General.';
 
@@ -7396,6 +7458,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get withoutPassphrase => 'Sin frase de paso';
+
+  @override
+  String get workspaceNameTaken =>
+      'Ya hay un espacio de trabajo con ese nombre.';
 
   @override
   String workspaceNumbered(int number) {

@@ -152,7 +152,7 @@ class OwMenuBar extends ConsumerWidget {
                     onSelected: visible ? tabs.openLocal : null,
                   ),
                 PlatformMenuItem(
-                  label: l.saveNewHost,
+                  label: l.newHost,
                   shortcut: AppShortcut.newHost.menu,
                   onSelected: visible ? createHost : null,
                 ),

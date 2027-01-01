@@ -509,6 +509,20 @@ void main() {
     );
   });
 
+  test('the cross that closes a notice is seen on it', () {
+    for (final t in OwThemes.all.values) {
+      final notice = materialTheme(t).snackBarTheme;
+      expect(
+        _contrast(
+          _shown(notice.closeIconColor!),
+          _shown(notice.backgroundColor!),
+        ),
+        greaterThanOrEqualTo(3),
+        reason: t.id,
+      );
+    }
+  });
+
   test('known schemes have 16 colors and read at least 3:1', () {
     for (final s in knownSchemes) {
       expect(s.palette.ansi16, hasLength(16), reason: s.id);

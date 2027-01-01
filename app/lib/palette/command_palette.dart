@@ -338,7 +338,7 @@ class _PaletteState extends ConsumerState<_Palette> {
           Icons.cable,
           () => showSerialOpen(window, home),
         ),
-      action('newHost', l.saveNewHost, Icons.add, () async {
+      action('newHost', l.newHost, Icons.add, () async {
         if (await showHostEditor(window, home)) {
           home.read(libraryProvider.notifier).refresh();
         }
@@ -1020,7 +1020,7 @@ class _PaletteState extends ConsumerState<_Palette> {
                           _Kind.host ||
                           _Kind.recent ||
                           _Kind.workspace ||
-                          _Kind.tab => l.open.toLowerCase(),
+                          _Kind.tab => l.paletteOpen,
                           _ => l.paletteDo,
                         }),
                         if (current?.kind == _Kind.history ||
@@ -1040,7 +1040,7 @@ class _PaletteState extends ConsumerState<_Palette> {
                             ),
                             l.paletteForget,
                           ),
-                        hint('Esc', l.close.toLowerCase()),
+                        hint('Esc', l.paletteClose),
                       ],
                     ),
                   ),

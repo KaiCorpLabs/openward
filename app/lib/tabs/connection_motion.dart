@@ -7,11 +7,11 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart' show DetailsButton;
 import '../home/start_page.dart' show durationText;
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
 import '../src/rust/api/session.dart';
@@ -147,32 +147,31 @@ class _RouteGraphicState extends State<RouteGraphic>
   Widget _name(BuildContext context, RouteNode n) {
     final c = context.ow.colors;
     final dim = n.tone == NodeTone.gone || n.tone == NodeTone.ahead;
-    return Opacity(
-      opacity: n.tone == NodeTone.gone ? 0.5 : 1,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    // Only the picture of a machine that is gone fades: its name has to be
+    // read.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          n.label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: OwText.small,
+            fontWeight: FontWeight.w600,
+            color: dim ? c.textMuted : c.text,
+          ),
+        ),
+        if (n.sub != null)
           Text(
-            n.label,
+            n.sub!,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: OwText.small,
-              fontWeight: FontWeight.w600,
-              color: dim ? c.textMuted : c.text,
-            ),
+            style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
           ),
-          if (n.sub != null)
-            Text(
-              n.sub!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
-            ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -939,7 +938,6 @@ class StalledBar extends StatelessWidget {
   }
 }
 
-/// The comeback line's words for a terminal, in the interface's language.
 /// Why a session asked to go over Mosh goes over SSH, in words.
 String moshFallbackWords(AppLocalizations l, MoshFallbackView why) =>
     switch (why.kind) {
@@ -950,11 +948,9 @@ String moshFallbackWords(AppLocalizations l, MoshFallbackView why) =>
       MoshFallbackKind.other => l.moshFallbackOther(why.said),
     };
 
+/// The comeback line's words for a terminal, in the interface's language.
 String comebackWords(AppLocalizations l, DateTime at, Duration away) {
-  return l.comebackLine(
-    DateFormat.Hm(l.localeName).format(at),
-    awayText(l, away),
-  );
+  return l.comebackLine(timeFormat(l).format(at), awayText(l, away));
 }
 
 /// Pill for the status bar: the shell is in tmux (or tmux was missing, or

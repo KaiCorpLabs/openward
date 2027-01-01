@@ -19,10 +19,11 @@ Future<void> showSnippetPalette(BuildContext context) async {
   final targets = snippetTargets(ref);
   if (targets.isEmpty) return;
   ref.read(snippetsProvider.notifier).refresh();
+  final where = snippetTargetNames(context, ref)[targets.first];
   final picked = await showDialog<(SnippetView, bool)>(
     context: context,
     barrierColor: Colors.transparent,
-    builder: (_) => _Palette(where: targets.first.displayTitle),
+    builder: (_) => _Palette(where: where ?? targets.first.displayTitle),
   );
   if (picked == null || !context.mounted) {
     targets.first.focusTerminal?.call();
@@ -225,7 +226,7 @@ class _PaletteState extends ConsumerState<_Palette> {
                             hint('↑↓', l.paletteChoose),
                             hint('↩', l.paletteRun),
                             hint(alt, l.paletteTypeOnly),
-                            hint('Esc', l.close.toLowerCase()),
+                            hint('Esc', l.paletteClose),
                           ],
                         ),
                       ),

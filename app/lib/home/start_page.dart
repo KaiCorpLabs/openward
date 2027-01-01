@@ -673,7 +673,7 @@ class _StartPageState extends ConsumerState<StartPage> {
           AppShortcut.openLocal.label(l),
           ref.read(tabsProvider.notifier).openLocal,
         ),
-      action(Icons.add, l.saveNewHost, AppShortcut.newHost.label(l), () async {
+      action(Icons.add, l.newHost, AppShortcut.newHost.label(l), () async {
         final library = ref.read(libraryProvider.notifier);
         if (await showHostEditor(context, ref)) library.refresh();
       }),

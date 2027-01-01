@@ -62,7 +62,14 @@ class TerminalController extends ConnectionController {
 
   /// Typed once in the next shell that comes up (a snippet run on several
   /// hosts), after [startup]; with Enter, or left on the line.
+  /// Approved for the connection coming up: it goes with it if it fails.
   ({String text, bool enter})? sendWhenUp;
+
+  /// What waited for the shell will not be sent.
+  void dropQueued() {
+    sendWhenUp = null;
+    _notify();
+  }
 
   /// Over Mosh, with its server still to answer: what is typed now may reach
   /// no shell, and the one over SSH if it does not would get it again.
@@ -254,6 +261,8 @@ class TerminalController extends ConnectionController {
 
   @override
   void start() {
+    // Tried again after it failed or was given up.
+    if (phase == Phase.closed) sendWhenUp = null;
     _cutFolded = false;
     _shellGeneration++;
     _dropMosh();
@@ -593,7 +602,8 @@ class TerminalController extends ConnectionController {
     findTotal = 0;
     findSelected = null;
     line.redact();
-    sendWhenUp = null;
+    // Its card shows it: told, so that it goes from there too.
+    if (sendWhenUp != null) dropQueued();
     dropPrompts();
   }
 

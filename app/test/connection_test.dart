@@ -343,6 +343,30 @@ void main() {
     },
   );
 
+  test('what was approved for a connection that failed is not sent when it '
+      'is tried again', () async {
+    c.sendWhenUp = (text: 'uptime', enter: true);
+    c.start();
+    await send(
+      event(SessionEventKind.closed, closed: const ClosedView(failure: _lost)),
+    );
+    expect(c.sendWhenUp, isNotNull, reason: 'its card still tells of it');
+    c.start();
+    expect(c.sendWhenUp, isNull);
+    await send(event(SessionEventKind.connected, connected: _connected));
+    expect(app.sessions.single.sentTexts, isEmpty);
+  });
+
+  test('locked, what waited for the connection goes, from its card too', () {
+    c.sendWhenUp = (text: 'uptime', enter: true);
+    c.start();
+    var told = 0;
+    c.addListener(() => told++);
+    c.redact();
+    expect(c.sendWhenUp, isNull);
+    expect(told, 1);
+  });
+
   /// ROW-1, ROW-2: `mosh-client` runs, which is not that its server is there.
   group('over Mosh', () {
     late int asked;

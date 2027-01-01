@@ -15,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../terminal/controller.dart';
+import '../terminal/visible_text.dart';
 import '../ui/confirm.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
@@ -130,9 +131,11 @@ class _RouteSteps extends StatelessWidget {
           ),
           if (detail != null) ...[
             const SizedBox(width: 8),
-            Text(
-              detail,
-              style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+            Flexible(
+              child: Text(
+                detail,
+                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+              ),
             ),
           ],
         ],
@@ -215,6 +218,71 @@ class ServerSays extends StatelessWidget {
   }
 }
 
+/// The command approved for a connection that is not up yet: that it waits,
+/// with a way to drop it, or that it will not be sent any more.
+class QueuedCommand extends StatelessWidget {
+  const QueuedCommand(this.controller, {super.key});
+
+  final TerminalController controller;
+
+  /// Whether `s` has one.
+  static bool of(ConnectionController s) =>
+      s is TerminalController && s.sendWhenUp != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final command = controller.sendWhenUp;
+    if (command == null) return const SizedBox.shrink();
+    final ow = context.ow;
+    final c = ow.colors;
+    final l = context.l10n;
+    final waits = controller.phase != Phase.closed;
+    return Container(
+      key: const ValueKey('connection.queued'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(OwSpace.s5),
+      decoration: BoxDecoration(
+        color: c.sunken,
+        borderRadius: BorderRadius.circular(ow.shape.radius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            !waits
+                ? l.commandNotSent
+                : command.enter
+                ? l.commandWaiting
+                : l.commandWaitingTyped,
+            style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+          ),
+          const SizedBox(height: OwSpace.s2),
+          // It was read whole when it was approved: here it only has to be
+          // told from others, and leave «Cancel» its room.
+          Text.rich(
+            visibleText(
+              command.text,
+              style: monoStyle(context, color: c.text),
+              mark: monoStyle(context, color: c.warn),
+            ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (waits)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                key: const ValueKey('connection.queued.drop'),
+                onPressed: controller.dropQueued,
+                child: Text(l.discardChanges),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Over an empty terminal while the first connection comes up.
 class ConnectingCard extends StatelessWidget {
   const ConnectingCard({super.key, required this.controller, this.wolf = true});
@@ -242,6 +310,7 @@ class ConnectingCard extends StatelessWidget {
                 // what a server says at length.
                 if (wolf &&
                     controller.banner == null &&
+                    !QueuedCommand.of(controller) &&
                     _PaneHeight.of(context) >= heightForText(context, 480)) ...[
                   const Wolf(WolfPose.connecting, height: 112),
                   const SizedBox(height: 14),
@@ -267,6 +336,11 @@ class ConnectingCard extends StatelessWidget {
           if (controller.banner case final said?) ...[
             const SizedBox(height: 12),
             ServerSays(said),
+          ],
+          if (controller case final TerminalController t
+              when QueuedCommand.of(t)) ...[
+            const SizedBox(height: OwSpace.s6),
+            QueuedCommand(t),
           ],
           const SizedBox(height: 12),
           Center(
@@ -294,6 +368,10 @@ class ReconnectBanner extends StatefulWidget {
 
 class _ReconnectBannerState extends State<ReconnectBanner>
     with CountsSeconds<ReconnectBanner> {
+  /// The least width, at the usual text size, with the actions in the text's
+  /// own line.
+  static const _besideText = 320.0;
+
   /// It has said something that waited for the person: from then on the cut
   /// is old news. A new one comes with a new banner.
   bool _saidOwn = false;
@@ -360,7 +438,7 @@ class _ReconnectBannerState extends State<ReconnectBanner>
         child: Text(l.cancel),
       ),
     ];
-    final said = Row(
+    Widget said({required bool alone}) => Row(
       children: [
         Icon(Icons.sync, size: 16, color: c.warn),
         const SizedBox(width: 10),
@@ -377,7 +455,7 @@ class _ReconnectBannerState extends State<ReconnectBanner>
             ),
           ),
         ),
-        if (!more) ...actions,
+        if (!alone) ...actions,
       ],
     );
     return Padding(
@@ -395,16 +473,20 @@ class _ReconnectBannerState extends State<ReconnectBanner>
           OwSpace.s3,
           OwSpace.s3,
         ),
-        // Three do not fit beside the text on a phone: they go under it.
-        child: !more
-            ? said
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  said,
-                  Wrap(alignment: WrapAlignment.end, children: actions),
-                ],
-              ),
+        // Three do not fit beside the text on a phone, nor two in half of a
+        // small window or with large text: they go under it.
+        child: LayoutBuilder(
+          builder: (context, box) =>
+              !more && box.maxWidth >= heightForText(context, _besideText)
+              ? said(alone: false)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    said(alone: true),
+                    Wrap(alignment: WrapAlignment.end, children: actions),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -492,6 +574,11 @@ class FailureCard extends ConsumerWidget {
                     ],
                   ),
                 ),
+                if (s case final TerminalController t
+                    when QueuedCommand.of(t)) ...[
+                  const SizedBox(height: OwSpace.s6),
+                  QueuedCommand(t),
+                ],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -538,6 +625,10 @@ class FailureCard extends ConsumerWidget {
           if (s.banner case final said?) ...[
             const SizedBox(height: 12),
             ServerSays(said),
+          ],
+          if (s case final TerminalController t when QueuedCommand.of(t)) ...[
+            const SizedBox(height: OwSpace.s6),
+            QueuedCommand(t),
           ],
           const SizedBox(height: 14),
           // The details on the left and the actions on the right; on a
@@ -595,7 +686,7 @@ class _KeyLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 76,
+            width: heightForText(context, 76),
             child: Text(
               label,
               style: TextStyle(fontSize: OwText.small, color: c.textMuted),
@@ -679,6 +770,8 @@ class _HostKeyChangedDialogState extends State<_HostKeyChangedDialog> {
     final where = hostAndPort(f.host, f.port);
     final inOpenSsh = f.previous.any((p) => p.source == KeySourceKind.openSsh);
     return AlertDialog(
+      // In a low window or with large text it does not fit.
+      scrollable: true,
       title: OwDialogTitle(
         l.keyChangedTitle(f.label),
         icon: Icons.gpp_maybe_outlined,
@@ -827,20 +920,20 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
                   k.postQuantum ? l.postQuantumKex(k.kex) : k.kex,
                   mono: true,
                 ),
-                if (!k.postQuantum)
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      left: _labelColumn,
-                      bottom: OwSpace.s2,
-                    ),
-                    child: Text(
-                      l.noPostQuantumNote,
-                      style: TextStyle(
-                        fontSize: OwText.small,
-                        color: ow.colors.textMuted,
-                      ),
+                // What the word means, too: a phone has no tooltip for it.
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: _labelColumn,
+                    bottom: OwSpace.s2,
+                  ),
+                  child: Text(
+                    k.postQuantum ? l.postQuantumTip : l.noPostQuantumNote,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: ow.colors.textMuted,
                     ),
                   ),
+                ),
                 row(l.cipher, k.cipher, mono: true),
                 row(l.hostKey, k.hostKeyAlgorithm, mono: true),
                 row(l.fingerprint, k.fingerprint, mono: true),

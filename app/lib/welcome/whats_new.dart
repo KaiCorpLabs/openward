@@ -11,250 +11,477 @@ import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart' show keysFor;
 
-/// The edition of the news [showWhatsNew] tells, seen once per person. A
-/// new one shows them again to who saw an earlier one: 0.2.0-beta.2 added
-/// the importers, 0.2.0-beta.3 dragging tabs and panes, 0.3.0-beta.1 the
-/// palette and history, workspaces, keys and CSV files, 0.3.0-beta.2 the
-/// connection that notices a server gone and the persistent session,
-/// 0.3.0-beta.3 the sidebar that folds, ⌘K for everything and the latency
-/// in sight, 0.3.0-beta.4 the lighter editor, the start page, the
-/// shortcuts sheet and each hop's latency, 0.3.1-beta.1 the environment,
-/// the system and the favorites, 0.3.1-beta.2 panes that are handled
-/// without guessing, 0.3.1-beta.4 the hosts on their page and the sidebar
-/// for every day, 0.3.1-beta.5 seven more theme families, 0.3.1-beta.6 the
-/// new logo, 0.3.1-beta.7 each server's system by its logo, 0.3.3-beta.1
-/// the session logs, 0.3.4-beta.1 Telnet and serial ports, Mosh, security
-/// keys, the terminal's options, suggestions, and snippets on several hosts,
-/// 0.4.0-beta.5 where each tunnel listens, damaged records set aside, copies
-/// that say what they left out and reconnecting with the vault locked,
-/// 0.4.0-beta.6 editors that outlive a lock, a password any keyboard opens (in
-/// vaults earlier versions do not), backups only the kit opens, the kit's sheet
-/// and stored keys, 0.4.0-beta.7 copies that go on after a cut, huge folders,
-/// SFTP from the keyboard and importing again, 0.4.0-beta.8 the library that
-/// folds, everything back after a cut, RSA without SHA-1, the history from the
-/// keyboard and logs that say what they lack, 0.4.0-beta.9 a window that does
-/// not wait, huge logs and highlighting rules with a limit, 0.4.0-beta.10
-/// changed keys that do not look new, tunnels that wait for room, a dialog
-/// that keeps the keyboard and the agent of Windows, 0.5.0-beta.1 the name
-/// and its logo.
+/// The edition of the news [showWhatsNew] tells, seen once per person. A new
+/// one goes last in [_editions] too, and its entries first in [newsItems].
 const newsVersion = '0.5.0-beta.1';
+
+/// Every edition there has been, oldest first, as `seenNews` keeps it: who
+/// skipped some sees all that came after theirs. A release without news has
+/// none, and the first two shared one.
+const _editions = [
+  '0.2',
+  '0.2.0-beta.3',
+  '0.3.0-beta.1',
+  '0.3.0-beta.2',
+  '0.3.0-beta.3',
+  '0.3.0-beta.4',
+  '0.3.1-beta.1',
+  '0.3.1-beta.2',
+  '0.3.1-beta.4',
+  '0.3.1-beta.5',
+  '0.3.1-beta.6',
+  '0.3.1-beta.7',
+  '0.3.3-beta.1',
+  '0.3.4-beta.1',
+  '0.4.0-beta.1',
+  '0.4.0-beta.2',
+  '0.4.0-beta.3',
+  '0.4.0-beta.4',
+  '0.4.0-beta.5',
+  '0.4.0-beta.6',
+  '0.4.0-beta.7',
+  '0.4.0-beta.8',
+  '0.4.0-beta.9',
+  '0.4.0-beta.10',
+  newsVersion,
+];
+
+@visibleForTesting
+List<String> get newsEditions => _editions;
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
 
-/// What this release brings, in one dialog. Marks it seen.
+/// What came since the news this person saw, in one dialog. Marks it seen.
 Future<void> showWhatsNew(BuildContext context, WidgetRef ref) async {
+  final seen = ref.read(settingsProvider).seenNews;
   ref
       .read(settingsProvider.notifier)
       .update((s) => s.copyWith(seenNews: newsVersion));
-  await showDialog<void>(context: context, builder: (_) => const _WhatsNew());
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _WhatsNew(seen: seen),
+  );
 }
 
-class _WhatsNew extends StatelessWidget {
-  const _WhatsNew();
+/// One entry of the news.
+@immutable
+class NewsItem {
+  const NewsItem(
+    this.edition,
+    this.icon,
+    this.title,
+    this.body, {
+    this.here = true,
+  });
+
+  /// The one of [_editions] that brought it, or that wrote it anew.
+  final String edition;
+  final IconData icon;
+  final String title;
+  final String body;
+
+  /// Whether this device has it.
+  final bool here;
+}
+
+/// Every entry, the newest first.
+@visibleForTesting
+List<NewsItem> newsItems(AppLocalizations l) => [
+  NewsItem(
+    '0.5.0-beta.1',
+    Icons.badge_outlined,
+    l.newsNameTitle,
+    l.newsNameBody,
+  ),
+  NewsItem('0.5.0-beta.1', Icons.auto_awesome, l.newsLogoTitle, l.newsLogoBody),
+  // A phone has no `~/.ssh` of its own.
+  NewsItem(
+    '0.4.0-beta.10',
+    Icons.fingerprint,
+    l.newsKnownTitle,
+    l.newsKnownBody,
+    here: Device.userFiles,
+  ),
+  NewsItem(
+    '0.4.0-beta.10',
+    Icons.swap_horiz,
+    l.newsTunnelRoomTitle,
+    [
+      l.newsTunnelRoomBody,
+      if (Device.system == 'mac' && !Device.mobile) l.newsTunnelRoomMac,
+    ].join(' '),
+  ),
+  NewsItem(
+    '0.4.0-beta.10',
+    Icons.keyboard_outlined,
+    l.newsDialogTitle,
+    l.newsDialogBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.10',
+    Icons.key_outlined,
+    l.newsAgentTitle,
+    l.newsAgentBody,
+    here: Device.system == 'win',
+  ),
+  NewsItem('0.4.0-beta.9', Icons.speed, l.newsNoWaitTitle, l.newsNoWaitBody),
+  NewsItem(
+    '0.4.0-beta.9',
+    Icons.subject,
+    l.newsHugeLogsTitle,
+    l.newsHugeLogsBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.9',
+    Icons.format_color_text,
+    l.newsRulesTitle,
+    l.newsRulesBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.8',
+    Icons.view_sidebar_outlined,
+    l.newsRoomTitle,
+    // A phone has neither the «+» nor a terminal of its own.
+    [
+      l.newsRoomBody,
+      if (Device.localTerminal) l.newsRoomLocal(AppShortcut.openLocal.label(l)),
+    ].join(' '),
+  ),
+  NewsItem(
+    '0.4.0-beta.8',
+    Icons.wifi_tethering,
+    l.newsReturnTitle,
+    l.newsReturnBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.8',
+    Icons.key_outlined,
+    l.newsRsaTitle,
+    l.newsRsaBody(l.legacyHostKeys),
+  ),
+  NewsItem(
+    '0.4.0-beta.8',
+    Icons.keyboard_outlined,
+    l.newsScrollTitle,
+    l.newsScrollBody(keysFor('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}')),
+    here: !touchFirst,
+  ),
+  NewsItem(
+    '0.4.0-beta.8',
+    Icons.subject,
+    l.newsLogGapsTitle,
+    l.newsLogGapsBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.7',
+    Icons.sync,
+    l.newsTransfersTitle,
+    l.newsTransfersBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.7',
+    Icons.folder_open_outlined,
+    l.newsBigFoldersTitle,
+    l.newsBigFoldersBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.7',
+    Icons.keyboard_outlined,
+    l.newsSftpKeysTitle,
+    l.newsSftpKeysBody(keysFor('⌘⇧G', 'Ctrl+L')),
+  ),
+  NewsItem(
+    '0.4.0-beta.7',
+    Icons.file_download_outlined,
+    l.newsReimportTitle,
+    l.newsReimportBody,
+  ),
+  NewsItem('0.4.0-beta.7', Icons.tune, l.newsImportedTitle, l.newsImportedBody),
+  NewsItem('0.4.0-beta.6', Icons.lock_clock, l.newsLockTitle, l.newsLockBody),
+  NewsItem(
+    '0.4.0-beta.6',
+    Icons.password,
+    l.newsPasswordTitle,
+    l.newsPasswordBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.6',
+    Icons.save_outlined,
+    l.newsKitCopyTitle,
+    l.newsKitCopyBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.6',
+    Icons.fact_check_outlined,
+    l.newsKitTitle,
+    l.newsKitBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.6',
+    Icons.key_outlined,
+    l.newsStoredKeysTitle,
+    l.newsStoredKeysBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.5',
+    Icons.swap_horiz,
+    l.newsTunnelScopeTitle,
+    l.newsTunnelScopeBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.5',
+    Icons.healing,
+    l.newsDamagedTitle,
+    l.newsDamagedBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.5',
+    Icons.folder_outlined,
+    l.newsCopiesTitle,
+    l.newsCopiesBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.5',
+    Icons.wifi_tethering,
+    l.newsAwaitTitle,
+    l.newsAwaitBody,
+  ),
+  NewsItem('0.4.0-beta.4', Icons.terminal, l.newsScreenTitle, l.newsScreenBody),
+  NewsItem(
+    '0.4.0-beta.3',
+    Icons.desktop_windows,
+    l.newsDesktopTitle,
+    l.newsDesktopBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.2',
+    Icons.lock_outline,
+    l.newsVaultTitle,
+    l.newsVaultBody,
+  ),
+  NewsItem(
+    '0.4.0-beta.1',
+    Icons.restore,
+    l.newsRecoveryTitle,
+    l.newsRecoveryBody,
+  ),
+  NewsItem('0.3.4-beta.1', Icons.cable, l.newsLinesTitle, l.newsLinesBody),
+  NewsItem(
+    '0.3.4-beta.1',
+    Icons.wifi_tethering,
+    l.newsMoshTitle,
+    l.newsMoshBody,
+  ),
+  NewsItem(
+    '0.3.4-beta.1',
+    Icons.usb,
+    l.newsSecurityKeysTitle,
+    l.newsSecurityKeysBody,
+  ),
+  NewsItem('0.3.4-beta.1', Icons.tune, l.newsTerminalTitle, l.newsTerminalBody),
+  NewsItem(
+    '0.3.4-beta.1',
+    Icons.keyboard_tab,
+    l.newsSuggestTitle,
+    l.newsSuggestBody,
+  ),
+  NewsItem(
+    '0.3.4-beta.1',
+    Icons.grid_view,
+    l.newsManyHostsTitle,
+    l.newsManyHostsBody,
+  ),
+  NewsItem(
+    '0.3.3-beta.1',
+    Icons.subject,
+    l.newsLogsTitle,
+    l.newsLogsBody(AppShortcut.logs.label(l)),
+  ),
+  NewsItem(
+    '0.3.1-beta.7',
+    Icons.dns_outlined,
+    l.newsSystemTitle2,
+    l.newsSystemBody2,
+  ),
+  NewsItem(
+    '0.3.1-beta.5',
+    Icons.palette_outlined,
+    l.newsMoreThemesTitle,
+    l.newsMoreThemesBody,
+  ),
+  NewsItem(
+    '0.3.1-beta.4',
+    Icons.dns_outlined,
+    l.newsSidebarTitle,
+    l.newsSidebarBody(AppShortcut.hosts.label(l)),
+  ),
+  NewsItem(
+    '0.3.1-beta.2',
+    Icons.vertical_split_outlined,
+    l.newsPanesTitle2,
+    l.newsPanesBody2(
+      keysFor(AppShortcut.equalizePanes.label(l), l.paneOptions),
+    ),
+  ),
+  NewsItem(
+    '0.3.1-beta.1',
+    Icons.label_important_outline,
+    l.newsEnvTitle,
+    l.newsEnvBody,
+  ),
+  NewsItem(
+    '0.3.1-beta.1',
+    Icons.star_outline_rounded,
+    l.newsFavoritesTitle,
+    l.newsFavoritesBody,
+  ),
+  NewsItem(
+    '0.3.0-beta.4',
+    Icons.edit_note,
+    l.newsEditorTitle,
+    l.newsEditorBody,
+  ),
+  NewsItem(
+    '0.3.0-beta.4',
+    Icons.home_outlined,
+    l.newsStartTitle,
+    l.newsStartBody,
+  ),
+  NewsItem(
+    '0.3.0-beta.4',
+    Icons.keyboard_outlined,
+    l.newsShortcutsTitle,
+    l.newsShortcutsBody(AppShortcut.shortcuts.label(l)),
+  ),
+  NewsItem(
+    '0.3.0-beta.4',
+    Icons.route_outlined,
+    l.newsHopsTitle,
+    l.newsHopsBody,
+  ),
+  NewsItem(
+    '0.3.0-beta.3',
+    Icons.view_sidebar_outlined,
+    l.newsFocusTitle,
+    l.newsFocusBody(AppShortcut.toggleSidebar.label(l)),
+  ),
+  NewsItem(
+    '0.3.0-beta.3',
+    Icons.keyboard_command_key,
+    l.newsSearchTitle,
+    l.newsSearchBody(AppShortcut.palette.label(l)),
+  ),
+  NewsItem(
+    '0.3.0-beta.3',
+    Icons.network_ping,
+    l.newsLatencyTitle,
+    l.newsLatencyBody,
+  ),
+  NewsItem(
+    '0.3.0-beta.2',
+    Icons.wifi_tethering,
+    l.newsConnectionTitle,
+    l.newsConnectionBody,
+  ),
+  NewsItem(
+    '0.3.0-beta.1',
+    Icons.history,
+    l.newsPaletteTitle,
+    l.newsPaletteBody(AppShortcut.palette.label(l)),
+  ),
+  NewsItem(
+    '0.3.0-beta.1',
+    Icons.dashboard_outlined,
+    l.newsWorkspacesTitle,
+    l.newsWorkspacesBody,
+  ),
+  NewsItem('0.3.0-beta.1', Icons.key_outlined, l.newsKeysTitle, l.newsKeysBody),
+  NewsItem(
+    '0.2.0-beta.3',
+    Icons.file_download_outlined,
+    l.newsImportTitle,
+    l.newsImportBody,
+  ),
+  NewsItem(
+    '0.2.0-beta.3',
+    Icons.vertical_split_outlined,
+    l.newsPanesTitle,
+    l.newsPanesBody(
+      AppShortcut.splitRight.label(l),
+      AppShortcut.broadcast.label(l),
+    ),
+  ),
+  NewsItem(
+    '0.2',
+    Icons.visibility_outlined,
+    l.newsThemesTitle,
+    l.newsThemesBody,
+  ),
+  NewsItem(
+    '0.2',
+    Icons.folder_outlined,
+    l.newsSftpTitle,
+    l.newsSftpBody(AppShortcut.openSftp.label(l)),
+  ),
+  NewsItem('0.2', Icons.swap_horiz, l.newsTunnelsTitle, l.newsTunnelsBody),
+  NewsItem(
+    '0.2',
+    Icons.badge_outlined,
+    l.newsIdentitiesTitle,
+    l.newsIdentitiesBody,
+  ),
+  NewsItem(
+    '0.2',
+    Icons.terminal,
+    l.newsSnippetsTitle,
+    l.newsSnippetsBody(AppShortcut.snippets.label(l)),
+  ),
+];
+
+class _WhatsNew extends StatefulWidget {
+  const _WhatsNew({required this.seen});
+
+  /// The edition this person had seen; empty for none.
+  final String seen;
+
+  @override
+  State<_WhatsNew> createState() => _WhatsNewState();
+}
+
+class _WhatsNewState extends State<_WhatsNew> {
+  /// The older ones too.
+  bool _all = false;
+
+  /// Whether an entry came after what this person saw. An edition that is
+  /// not known, as a later version's, leaves only the last one.
+  bool _fresh(NewsItem item) {
+    final seen = widget.seen;
+    if (seen.isEmpty) return true;
+    return _editions.contains(seen)
+        ? _editions.indexOf(item.edition) > _editions.indexOf(seen)
+        : item.edition == newsVersion;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final ow = context.ow;
-    final c = ow.colors;
+    final c = context.ow.colors;
     final l = context.l10n;
-    // Marked new: what came after who saw the news before.
     final items = [
-      (Icons.badge_outlined, l.newsNameTitle, l.newsNameBody, true),
-      (Icons.auto_awesome, l.newsLogoTitle, l.newsLogoBody, true),
-      // A phone has no `~/.ssh` of its own.
-      if (Device.userFiles)
-        (Icons.fingerprint, l.newsKnownTitle, l.newsKnownBody, false),
-      (
-        Icons.swap_horiz,
-        l.newsTunnelRoomTitle,
-        [
-          l.newsTunnelRoomBody,
-          if (Device.system == 'mac' && !Device.mobile) l.newsTunnelRoomMac,
-        ].join(' '),
-        false,
-      ),
-      (Icons.keyboard_outlined, l.newsDialogTitle, l.newsDialogBody, false),
-      if (Device.system == 'win')
-        (Icons.key_outlined, l.newsAgentTitle, l.newsAgentBody, false),
-      (Icons.speed, l.newsNoWaitTitle, l.newsNoWaitBody, false),
-      (Icons.subject, l.newsHugeLogsTitle, l.newsHugeLogsBody, false),
-      (Icons.format_color_text, l.newsRulesTitle, l.newsRulesBody, false),
-      (
-        Icons.view_sidebar_outlined,
-        l.newsRoomTitle,
-        // A phone has neither the «+» nor a terminal of its own.
-        [
-          l.newsRoomBody,
-          if (Device.localTerminal)
-            l.newsRoomLocal(AppShortcut.openLocal.label(l)),
-        ].join(' '),
-        false,
-      ),
-      (Icons.wifi_tethering, l.newsReturnTitle, l.newsReturnBody, false),
-      (
-        Icons.key_outlined,
-        l.newsRsaTitle,
-        l.newsRsaBody(l.legacyHostKeys),
-        false,
-      ),
-      if (!touchFirst)
-        (
-          Icons.keyboard_outlined,
-          l.newsScrollTitle,
-          l.newsScrollBody(keysFor('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}')),
-          false,
-        ),
-      (Icons.subject, l.newsLogGapsTitle, l.newsLogGapsBody, false),
-      (Icons.sync, l.newsTransfersTitle, l.newsTransfersBody, false),
-      (
-        Icons.folder_open_outlined,
-        l.newsBigFoldersTitle,
-        l.newsBigFoldersBody,
-        false,
-      ),
-      (
-        Icons.keyboard_outlined,
-        l.newsSftpKeysTitle,
-        l.newsSftpKeysBody(keysFor('⌘⇧G', 'Ctrl+L')),
-        false,
-      ),
-      (
-        Icons.file_download_outlined,
-        l.newsReimportTitle,
-        l.newsReimportBody,
-        false,
-      ),
-      (Icons.tune, l.newsImportedTitle, l.newsImportedBody, false),
-      (Icons.lock_clock, l.newsLockTitle, l.newsLockBody, false),
-      (Icons.password, l.newsPasswordTitle, l.newsPasswordBody, false),
-      (Icons.save_outlined, l.newsKitCopyTitle, l.newsKitCopyBody, false),
-      (Icons.fact_check_outlined, l.newsKitTitle, l.newsKitBody, false),
-      (Icons.key_outlined, l.newsStoredKeysTitle, l.newsStoredKeysBody, false),
-      (Icons.swap_horiz, l.newsTunnelScopeTitle, l.newsTunnelScopeBody, false),
-      (Icons.healing, l.newsDamagedTitle, l.newsDamagedBody, false),
-      (Icons.folder_outlined, l.newsCopiesTitle, l.newsCopiesBody, false),
-      (Icons.wifi_tethering, l.newsAwaitTitle, l.newsAwaitBody, false),
-      (Icons.terminal, l.newsScreenTitle, l.newsScreenBody, false),
-      (Icons.desktop_windows, l.newsDesktopTitle, l.newsDesktopBody, false),
-      (Icons.lock_outline, l.newsVaultTitle, l.newsVaultBody, false),
-      (Icons.restore, l.newsRecoveryTitle, l.newsRecoveryBody, false),
-      (Icons.cable, l.newsLinesTitle, l.newsLinesBody, false),
-      (Icons.wifi_tethering, l.newsMoshTitle, l.newsMoshBody, false),
-      (Icons.usb, l.newsSecurityKeysTitle, l.newsSecurityKeysBody, false),
-      (Icons.tune, l.newsTerminalTitle, l.newsTerminalBody, false),
-      (Icons.keyboard_tab, l.newsSuggestTitle, l.newsSuggestBody, false),
-      (Icons.grid_view, l.newsManyHostsTitle, l.newsManyHostsBody, false),
-      (
-        Icons.subject,
-        l.newsLogsTitle,
-        l.newsLogsBody(AppShortcut.logs.label(l)),
-        false,
-      ),
-      (Icons.dns_outlined, l.newsSystemTitle2, l.newsSystemBody2, false),
-      (
-        Icons.palette_outlined,
-        l.newsMoreThemesTitle,
-        l.newsMoreThemesBody,
-        false,
-      ),
-      (
-        Icons.dns_outlined,
-        l.newsSidebarTitle,
-        l.newsSidebarBody(AppShortcut.hosts.label(l)),
-        false,
-      ),
-      (
-        Icons.vertical_split_outlined,
-        l.newsPanesTitle2,
-        l.newsPanesBody2(
-          keysFor(AppShortcut.equalizePanes.label(l), l.paneOptions),
-        ),
-        false,
-      ),
-      (Icons.label_important_outline, l.newsEnvTitle, l.newsEnvBody, false),
-      (
-        Icons.star_outline_rounded,
-        l.newsFavoritesTitle,
-        l.newsFavoritesBody,
-        false,
-      ),
-      (Icons.edit_note, l.newsEditorTitle, l.newsEditorBody, false),
-      (Icons.home_outlined, l.newsStartTitle, l.newsStartBody, false),
-      (
-        Icons.keyboard_outlined,
-        l.newsShortcutsTitle,
-        l.newsShortcutsBody(AppShortcut.shortcuts.label(l)),
-        false,
-      ),
-      (Icons.route_outlined, l.newsHopsTitle, l.newsHopsBody, false),
-      (
-        Icons.view_sidebar_outlined,
-        l.newsFocusTitle,
-        l.newsFocusBody(AppShortcut.toggleSidebar.label(l)),
-        false,
-      ),
-      (
-        Icons.keyboard_command_key,
-        l.newsSearchTitle,
-        l.newsSearchBody(AppShortcut.palette.label(l)),
-        false,
-      ),
-      (Icons.network_ping, l.newsLatencyTitle, l.newsLatencyBody, false),
-      (
-        Icons.wifi_tethering,
-        l.newsConnectionTitle,
-        l.newsConnectionBody,
-        false,
-      ),
-      (
-        Icons.history,
-        l.newsPaletteTitle,
-        l.newsPaletteBody(AppShortcut.palette.label(l)),
-        false,
-      ),
-      (
-        Icons.dashboard_outlined,
-        l.newsWorkspacesTitle,
-        l.newsWorkspacesBody,
-        false,
-      ),
-      (Icons.key_outlined, l.newsKeysTitle, l.newsKeysBody, false),
-      (
-        Icons.file_download_outlined,
-        l.newsImportTitle,
-        l.newsImportBody,
-        false,
-      ),
-      (Icons.visibility_outlined, l.newsThemesTitle, l.newsThemesBody, false),
-      (
-        Icons.vertical_split_outlined,
-        l.newsPanesTitle,
-        l.newsPanesBody(
-          AppShortcut.splitRight.label(l),
-          AppShortcut.broadcast.label(l),
-        ),
-        false,
-      ),
-      (
-        Icons.folder_outlined,
-        l.newsSftpTitle,
-        l.newsSftpBody(AppShortcut.openSftp.label(l)),
-        false,
-      ),
-      (Icons.swap_horiz, l.newsTunnelsTitle, l.newsTunnelsBody, false),
-      (
-        Icons.badge_outlined,
-        l.newsIdentitiesTitle,
-        l.newsIdentitiesBody,
-        false,
-      ),
-      (
-        Icons.terminal,
-        l.newsSnippetsTitle,
-        l.newsSnippetsBody(AppShortcut.snippets.label(l)),
-        false,
-      ),
+      for (final item in newsItems(l))
+        if (item.here) item,
+    ];
+    final fresh = items.where(_fresh).toList();
+    // Nothing new, as when opened again: what the last edition brought.
+    final first = fresh.isNotEmpty
+        ? fresh
+        : [
+            for (final item in items)
+              if (item.edition == items.first.edition) item,
+          ];
+    final earlier = [
+      for (final item in items)
+        if (!first.contains(item)) item,
     ];
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(
@@ -293,57 +520,20 @@ class _WhatsNew extends StatelessWidget {
             children: [
               Text(l.whatsNewIntro, style: TextStyle(color: c.textMuted)),
               const SizedBox(height: 8),
-              for (final (icon, title, body, fresh) in items)
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: OwSpace.s5),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: c.border)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: c.accentSoft,
-                          borderRadius: BorderRadius.circular(ow.shape.radius),
-                        ),
-                        child: Icon(icon, size: 16, color: c.accentText),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    title,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                if (fresh) ...[
-                                  const SizedBox(width: 8),
-                                  Pill(l.newsFresh),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              body,
-                              style: TextStyle(
-                                fontSize: OwText.small,
-                                color: c.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+              for (final item in first)
+                _entry(context, item, fresh: fresh.isNotEmpty),
+              if (_all)
+                for (final item in earlier) _entry(context, item, fresh: false)
+              else if (earlier.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: OwSpace.s5),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      key: const ValueKey('news.all'),
+                      onPressed: () => setState(() => _all = true),
+                      child: Text(l.whatsNewAll),
+                    ),
                   ),
                 ),
               Container(
@@ -368,6 +558,58 @@ class _WhatsNew extends StatelessWidget {
           child: Text(l.startAction),
         ),
       ],
+    );
+  }
+
+  Widget _entry(BuildContext context, NewsItem item, {required bool fresh}) {
+    final ow = context.ow;
+    final c = ow.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: OwSpace.s5),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: c.accentSoft,
+              borderRadius: BorderRadius.circular(ow.shape.radius),
+            ),
+            child: Icon(item.icon, size: 16, color: c.accentText),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (fresh) ...[
+                      const SizedBox(width: 8),
+                      Pill(context.l10n.newsFresh),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.body,
+                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

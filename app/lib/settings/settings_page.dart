@@ -564,6 +564,16 @@ class _Terminal extends ConsumerWidget {
                 : null,
           ),
         ),
+        SettingRow(
+          label: l.announceOutput,
+          help: l.announceOutputHelp,
+          control: Switch(
+            key: const ValueKey('settings.announceOutput'),
+            value: s.announceOutput,
+            onChanged: (v) =>
+                notifier.update((s) => s.copyWith(announceOutput: v)),
+          ),
+        ),
         const SizedBox(height: 24),
         SectionLabel(l.settingsMouse),
         SettingRow(

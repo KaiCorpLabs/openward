@@ -1,9 +1,9 @@
-// Every screen and editor against the accessibility guidelines, in three
-// looks (two themes and a high-contrast one, two languages, two text
-// sizes, a large window and the smallest): whatever can be pressed has a
-// name, an action a screen reader can use, and is at least 28×28; text
-// reads on what it sits on (4.5:1) and is never under 12 px; and the
-// terminal reads its lines to a screen reader.
+// Every screen and editor against the accessibility guidelines (those of
+// ../test/a11y.dart), in four looks (two themes and a high-contrast one, two
+// languages, three text sizes, a large window and the smallest): whatever can
+// be pressed has a name, an action a screen reader can use, and is at least
+// 28×28; text reads on what it sits on (4.5:1) and is never under 12 px; and
+// the terminal reads its lines to a screen reader.
 //
 //   fvm flutter test integration_test/a11y_test.dart -d macos
 
@@ -13,13 +13,12 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show kPrimaryButton, kSecondaryButton;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +49,7 @@ import 'package:vaelik/terminal/keys.dart';
 import 'package:vaelik/ui/search_picker.dart';
 import 'package:vaelik/window/sidebar_state.dart';
 
+import '../test/a11y.dart';
 import '../test/core_folder.dart';
 
 final _frame = GlobalKey();
@@ -84,183 +84,6 @@ Future<void> _shot(WidgetTester tester, String name) async {
   image.dispose();
   final dir = Directory(_shotsPath)..createSync(recursive: true);
   File('${dir.path}/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
-}
-
-/// 28×28: the least the app gives a control in a line of text (32 apart),
-/// WCAG 2.2's target size and some. A control partly scrolled out of view
-/// is not measured: its rect is what shows of it.
-class _TargetSize extends AccessibilityGuideline {
-  const _TargetSize();
-
-  static const least = 28.0;
-
-  @override
-  String get description => 'Every control is at least 28×28';
-
-  @override
-  FutureOr<Evaluation> evaluate(WidgetTester tester) {
-    final small = find.semantics.byPredicate((n) {
-      final d = n.getSemanticsData();
-      if (!d.hasAction(SemanticsAction.tap)) return false;
-      if (n.isMergedIntoParent || n.isInvisible) return false;
-      final r = n.rect;
-      final clip = n.parentPaintClipRect;
-      if (clip != null &&
-          (r.top <= clip.top + 0.5 ||
-              r.bottom >= clip.bottom - 0.5 ||
-              r.left <= clip.left + 0.5 ||
-              r.right >= clip.right - 0.5)) {
-        return false;
-      }
-      return r.width < least - 0.01 || r.height < least - 0.01;
-    }).evaluate();
-    return small.isEmpty
-        ? const Evaluation.pass()
-        : Evaluation.fail(
-            small
-                .map(
-                  (n) =>
-                      '${n.rect.size.width.toStringAsFixed(1)}×'
-                      '${n.rect.size.height.toStringAsFixed(1)} '
-                      '«${n.label.isEmpty ? n.tooltip : n.label}»',
-                )
-                .join('\n'),
-          );
-  }
-}
-
-/// Every button a screen reader finds can be pressed from it: a button
-/// node without a tap action is one VoiceOver names and cannot use.
-class _ButtonsAct extends AccessibilityGuideline {
-  const _ButtonsAct();
-
-  @override
-  String get description => 'Every button node has a tap action';
-
-  @override
-  FutureOr<Evaluation> evaluate(WidgetTester tester) {
-    final mute = find.semantics.byPredicate((n) {
-      final f = n.flagsCollection;
-      if (!f.isButton) return false;
-      if (f.isEnabled == ui.Tristate.isFalse) return false;
-      return !n.getSemanticsData().hasAction(SemanticsAction.tap);
-    }).evaluate();
-    return mute.isEmpty
-        ? const Evaluation.pass()
-        : Evaluation.fail(
-            mute.map((n) => 'no tap: «${n.label}» at ${n.rect}').join('\n'),
-          );
-  }
-}
-
-/// Text reads on what it sits on: 4.5:1, 3:1 when large (WCAG 1.4.3). Its
-/// colors from the tree, as drawn (the guideline that reads pixels takes a
-/// button's outline for its text); what is under it, the nearest colored
-/// ancestors, blended until one is opaque. Disabled controls are exempt.
-class _TextContrast extends AccessibilityGuideline {
-  const _TextContrast();
-
-  @override
-  String get description => 'Text reads at 4.5:1 on its background';
-
-  static double _lum(Color c) {
-    double ch(double v) =>
-        v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4) * 1.0;
-    return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
-  }
-
-  static double ratio(Color a, Color b) {
-    final (x, y) = (_lum(a), _lum(b));
-    return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
-  }
-
-  /// What paints under `e`, and how much its opacity lets through; null
-  /// when it sits in a disabled control or nothing opaque is found.
-  static (Color, double)? _under(Element e) {
-    final layers = <Color>[];
-    var opacity = 1.0;
-    var disabled = false;
-    Color? opaque;
-    e.visitAncestorElements((a) {
-      final w = a.widget;
-      if (w is ButtonStyleButton && !w.enabled) disabled = true;
-      // A theme's terminal palette as it is: the page says its contrast.
-      if (w.key == const ValueKey('appearance.terminalSample')) {
-        disabled = true;
-      }
-      return !disabled;
-    });
-    if (disabled) return null;
-    e.visitAncestorElements((a) {
-      final w = a.widget;
-      if (w is Opacity) opacity *= w.opacity;
-      final color = switch (w) {
-        ColoredBox(:final color) => color,
-        DecoratedBox(decoration: BoxDecoration(:final color?)) => color,
-        Material(:final color?, :final type)
-            when type != MaterialType.transparency =>
-          color,
-        _ => null,
-      };
-      if (color == null || color.a == 0) return true;
-      if (color.a >= 1) {
-        opaque = color;
-        return false;
-      }
-      layers.add(color);
-      return true;
-    });
-    if (disabled || opaque == null) return null;
-    var bg = opaque!;
-    for (final c in layers.reversed) {
-      bg = Color.alphaBlend(c, bg);
-    }
-    return (bg, opacity);
-  }
-
-  @override
-  FutureOr<Evaluation> evaluate(WidgetTester tester) {
-    final low = <String>{};
-    for (final e in find.byType(RichText).evaluate()) {
-      final box = e.renderObject;
-      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      final under = _under(e);
-      if (under == null) continue;
-      final (bg, opacity) = under;
-      final base = DefaultTextStyle.of(e).style;
-      void visit(InlineSpan span, TextStyle style) {
-        final here = style.merge(span.style);
-        if (span is! TextSpan) return;
-        final text = (span.text ?? '')
-            .replaceAll(RegExp('[\u200b-\u200f\u2060\ufeff\ue000-\uf8ff]'), '')
-            .trim();
-        final color = here.color;
-        if (text.isNotEmpty && color != null && color.a * opacity > 0.05) {
-          final fg = Color.alphaBlend(
-            color.withValues(alpha: color.a * opacity),
-            bg,
-          );
-          final size = here.fontSize ?? 14;
-          final bold = (here.fontWeight?.value ?? 400) >= 700;
-          final large = size >= 18 || (bold && size >= 14);
-          final r = ratio(fg, bg);
-          if (r < (large ? 3 : 4.5)) {
-            low.add(
-              '${r.toStringAsFixed(2)}:1 «${text.length > 40 ? '${text.substring(0, 40)}…' : text}»',
-            );
-          }
-        }
-        for (final child in span.children ?? const <InlineSpan>[]) {
-          visit(child, here);
-        }
-      }
-
-      visit((e.widget as RichText).text, base);
-    }
-    return low.isEmpty
-        ? const Evaluation.pass()
-        : Evaluation.fail(low.join('\n'));
-  }
 }
 
 /// One way of seeing the app: a theme, a language, a text size and a
@@ -298,47 +121,14 @@ const _looks = [
     darkTheme: 'contraste-oscuro',
     size: Size(760, 480),
   ),
+  // As large as the app lets the text be.
+  _Look(
+    'Grafito, es, 200 %',
+    language: 'es',
+    brightness: Brightness.dark,
+    textScale: 2,
+  ),
 ];
-
-/// No text on screen under 12 px (before the user's own text size).
-class _TextSize extends AccessibilityGuideline {
-  const _TextSize();
-
-  static const minimum = 12.0;
-
-  @override
-  String get description => 'Text is at least $minimum px';
-
-  @override
-  FutureOr<Evaluation> evaluate(WidgetTester tester) {
-    final small = <String>{};
-    void visit(InlineSpan span, double size) {
-      final here = span.style?.fontSize ?? size;
-      if (span is TextSpan) {
-        // Without the invisible characters some widgets lay out with, nor
-        // icons, which are glyphs of a font in Unicode's private use area.
-        final text = (span.text ?? '')
-            .replaceAll(RegExp('[\u200b-\u200f\u2060\ufeff\ue000-\uf8ff]'), '')
-            .trim();
-        if (text.isNotEmpty && here < minimum) {
-          small.add(
-            '${here.toStringAsFixed(1)} px: «${text.length > 40 ? '${text.substring(0, 40)}…' : text}»',
-          );
-        }
-        for (final child in span.children ?? const <InlineSpan>[]) {
-          visit(child, here);
-        }
-      }
-    }
-
-    for (final w in tester.widgetList<RichText>(find.byType(RichText))) {
-      visit(w.text, 14);
-    }
-    return small.isEmpty
-        ? const Evaluation.pass()
-        : Evaluation.fail(small.join('\n'));
-  }
-}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -478,16 +268,9 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       Future<void> audit(String where) async {
         step = where;
         await tester.pump(const Duration(milliseconds: 400));
-        for (final g in [
-          labeledTapTargetGuideline,
-          const _TargetSize(),
-          const _ButtonsAct(),
-          const _TextContrast(),
-          const _TextSize(),
-        ]) {
-          final e = await g.evaluate(tester);
-          if (!e.passed) problems.add('== ${look.name}: $where\n${e.reason}');
-        }
+        problems.addAll(
+          await a11yProblems(tester, look: look.name, screen: where),
+        );
       }
 
       // Into view first: in a small window or with large text, what comes
@@ -655,6 +438,10 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       await tester.pump(const Duration(milliseconds: 400));
       await tapText(l.runOnHostsMenu);
       await audit('a snippet on several hosts');
+      await tapOn(find.byKey(const ValueKey('runOnHosts.all')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapOn(find.byKey(const ValueKey('runOnHosts.review')));
+      await audit('a snippet on several hosts: what each gets');
       await close();
       await tapText('Logs');
       await audit('snippet editor');

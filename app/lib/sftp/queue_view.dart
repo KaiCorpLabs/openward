@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/platform.dart';
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
 import '../terminal/visible_text.dart' show visibleName;
@@ -713,7 +714,7 @@ class TransferIndicator extends ConsumerWidget {
           (j) => j.state == TransferState.failed && !j.reconnecting,
         );
         final text = progress != null
-            ? NumberFormat.percentPattern(l.localeName)
+            ? NumberFormat.percentPattern(formatLocale(l))
                   .format((progress * 100).floor() / 100)
             : '${queue.active}';
         return Padding(

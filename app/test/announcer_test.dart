@@ -3,17 +3,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
+import 'package:vaelik/sftp/dialogs.dart' show fileErrorText;
 import 'package:vaelik/src/rust/api/logs.dart' show LogStop;
+import 'package:vaelik/sftp/transfers.dart';
 import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/messages.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart' show Phase;
 import 'package:vaelik/tunnels/tunnels.dart';
 import 'package:vaelik/ui/announcer.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
-import 'sftp_fakes.dart' show sftpConnected, sftpCut;
+import 'sftp_fakes.dart'
+    show LocalSideApi, SftpVaelik, openSftpTab, sftpConnected, sftpCut;
 import 'tunnels_test.dart' show tunnel;
 
 final _password = PromptView(
@@ -34,8 +40,43 @@ final _password = PromptView(
   inDoubt: null,
 );
 
+TransferView _copy(
+  int id,
+  TransferState state, {
+  int uncopied = 0,
+  TransferWait? waits,
+}) => TransferView(
+  id: BigInt.from(id),
+  direction: TransferDirection.download,
+  name: 'copia-$id.tar',
+  source: '/srv/copia-$id.tar',
+  sources: 1,
+  destDir: '/home/me',
+  host: 'web-1',
+  isDir: false,
+  files: 1,
+  filesDone: 0,
+  skipped: 0,
+  uncopied: uncopied,
+  uncopiedWhy: const [],
+  incomplete: const [],
+  notes: const [],
+  total: 100,
+  done: 10,
+  rate: 1,
+  state: state,
+  waits: waits,
+  error: state == TransferState.failed
+      ? const FileError(
+          kind: FileErrorKind.denied,
+          path: '/srv',
+          message: 'permission denied',
+        )
+      : null,
+);
+
 void main() {
-  setUpAll(initPhone);
+  setUpAll(() => RustLib.initMock(api: LocalSideApi()));
 
   final es = lookupAppLocalizations(const Locale('es'));
 
@@ -242,6 +283,146 @@ void main() {
     expect(said(tester), [es.announceLogStopped(name, es.logStopFull)]);
     await state(stopped: LogStop.full);
     expect(said(tester), isEmpty);
+    await endPhone(tester);
+  });
+
+  testWidgets('a file browser that connects, stops answering and is cut', (
+    tester,
+  ) async {
+    final core = SftpVaelik();
+    ref = phoneContainer(core);
+    openSftpTab(ref);
+    await show(tester);
+    final name = es.sftpTabTitle('web-1');
+    Future<void> send(SessionEvent e) async {
+      core.sftpEvents.add(e);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    said(tester);
+    await send(sftpConnected);
+    expect(said(tester), [es.announceConnected(name)]);
+    await send(
+      event(
+        SessionEventKind.health,
+        health: HealthView(stalled: true, silentMs: BigInt.from(5000)),
+      ),
+    );
+    expect(said(tester), [es.notResponding(name)]);
+    await send(sftpCut);
+    expect(said(tester), [es.announceReconnecting(name)]);
+    ref.read(tabsProvider.notifier).close(0);
+    await endPhone(tester);
+  });
+
+  group('the copies', () {
+    Future<void> are(WidgetTester tester, List<TransferView> jobs) async {
+      core.transferList = jobs;
+      ref.read(transferQueueProvider).poke();
+      await tester.pump();
+    }
+
+    String failed(int id) => es.announceTransferFailed(
+      'copia-$id.tar',
+      fileErrorText(es, _copy(id, TransferState.failed).error!),
+    );
+
+    testWidgets('once, when none is left on its way', (tester) async {
+      await show(tester);
+      said(tester);
+      await are(tester, [
+        _copy(1, TransferState.running),
+        _copy(2, TransferState.queued),
+      ]);
+      await are(tester, [
+        _copy(1, TransferState.done),
+        _copy(2, TransferState.running),
+      ]);
+      expect(said(tester), isEmpty);
+      await are(tester, [
+        _copy(1, TransferState.done),
+        _copy(2, TransferState.done, uncopied: 3),
+      ]);
+      expect(said(tester), [
+        '${es.announceTransfersDone(0)} · ${es.queueUncopied(3)}',
+      ]);
+      // One so small that it was over before it was heard of.
+      await are(tester, [...core.transferList, _copy(3, TransferState.done)]);
+      expect(said(tester), [es.announceTransfersDone(0)]);
+      await endPhone(tester);
+    });
+
+    testWidgets('one that fails, at once, and then how many', (tester) async {
+      await show(tester);
+      said(tester);
+      await are(tester, [
+        _copy(1, TransferState.running),
+        _copy(2, TransferState.running),
+      ]);
+      await are(tester, [
+        _copy(1, TransferState.failed),
+        _copy(2, TransferState.running),
+      ]);
+      expect(said(tester), [failed(1)]);
+      await are(tester, [
+        _copy(1, TransferState.failed),
+        _copy(2, TransferState.done),
+      ]);
+      expect(said(tester), [es.announceTransfersDone(1)]);
+      // Tried again on its own, its reason is enough.
+      await are(tester, [
+        _copy(1, TransferState.running),
+        _copy(2, TransferState.done),
+      ]);
+      await are(tester, [
+        _copy(1, TransferState.failed),
+        _copy(2, TransferState.done),
+      ]);
+      expect(said(tester), [failed(1)]);
+      await endPhone(tester);
+    });
+
+    testWidgets('nothing of those paused, cancelled, cut off for a while or '
+        'over from before', (tester) async {
+      core.transferList = [_copy(1, TransferState.done)];
+      ref.read(transferQueueProvider).poke();
+      await show(tester);
+      said(tester);
+      for (final state in [TransferState.paused, TransferState.cancelled]) {
+        await are(tester, [
+          _copy(1, TransferState.done),
+          _copy(2, TransferState.running),
+        ]);
+        await are(tester, [_copy(1, TransferState.done), _copy(2, state)]);
+      }
+      await are(tester, [
+        _copy(3, TransferState.failed, waits: TransferWait.connection),
+      ]);
+      expect(said(tester), isEmpty);
+      await are(tester, [_copy(3, TransferState.done)]);
+      expect(said(tester), [es.announceTransfersDone(0)]);
+      await endPhone(tester);
+    });
+  });
+
+  testWidgets('nothing with the vault locked: it would name what that hides', (
+    tester,
+  ) async {
+    ref.read(tabsProvider.notifier).openHost(core.hostList.first);
+    await show(tester);
+    core.lastEvents.add(sftpConnected);
+    await tester.pump();
+    await tester.pump();
+    expect(said(tester), isNotEmpty);
+    await core.lockVault();
+    await tester.pump();
+    core.lastEvents.add(sftpCut);
+    await tester.pump();
+    await tester.pump();
+    expect(ref.read(tabsProvider).sessions.single.phase, Phase.reconnecting);
+    expect(said(tester), isEmpty);
+    ref.read(tabsProvider.notifier).close(0);
     await endPhone(tester);
   });
 

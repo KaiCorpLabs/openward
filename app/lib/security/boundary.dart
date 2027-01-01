@@ -10,10 +10,12 @@ import '../core/providers.dart';
 import '../core/settings.dart';
 import '../home.dart';
 import '../history/history.dart';
+import '../l10n/l10n.dart';
 import '../sftp/transfers.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' show quitQuestionProvider;
 import '../tabs/tabs.dart';
+import '../ui/announcer.dart' show announce;
 import '../ui/undo.dart' show dropUndoUntilLock;
 import '../window/shortcut_table.dart';
 import 'backups.dart';
@@ -295,6 +297,10 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
       final open = vaultVisible(next);
       if (open == (previous != null && vaultVisible(previous))) return;
       open ? _onOpened() : _onLocked();
+      // From here: what is under the lock no longer speaks.
+      if (next.phase == VaultPhase.locked && !next.onboardingRequired) {
+        announce(context, context.l10n.vaultLocked);
+      }
     });
     return CallbackShortcuts(
       bindings: {

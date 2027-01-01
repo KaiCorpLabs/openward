@@ -1,5 +1,6 @@
-// What a finger presses on a phone measures 44×44 at least (DS-126), on
-// the screens used every day, with something in them.
+// What a finger presses on a phone measures 44×44 at least (DS-126) and has
+// a name for a screen reader, on the screens used every day, with something
+// in them.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,7 @@ import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/welcome/first_run.dart';
 
+import 'a11y.dart';
 import 'fakes.dart' show event;
 import 'phone.dart';
 import 'sftp_fakes.dart';
@@ -393,7 +395,11 @@ void main() {
         await startPhone(tester, ref, size: size);
         await open(tester);
         await settle(tester);
-        expect(smallTargets(tester), isEmpty);
+        final named = await const TargetsNamed().evaluate(tester);
+        expect([
+          ...smallTargets(tester),
+          if (!named.passed) '${named.reason}',
+        ], isEmpty);
         semantics.dispose();
         core.transferList = [];
         await endPhone(tester);

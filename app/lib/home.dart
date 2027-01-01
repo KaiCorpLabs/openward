@@ -39,6 +39,7 @@ import 'snippets/snippets_page.dart';
 import 'tunnels/tunnels_page.dart';
 import 'ui/announcer.dart';
 import 'ui/keep_focus.dart';
+import 'ui/undo.dart' show undoTimeAccessible;
 import 'welcome/whats_new.dart';
 import 'workspaces/workspaces_page.dart';
 import 'ui/tokens.dart';
@@ -163,7 +164,12 @@ class _HomeState extends ConsumerState<Home> {
       SnackBar(
         key: const ValueKey('system.offer'),
         content: Text(l.systemNotTold(h.label)),
-        duration: const Duration(seconds: 8),
+        duration: MediaQuery.accessibleNavigationOf(context)
+            ? undoTimeAccessible
+            : const Duration(seconds: 8),
+        // With an action it would stay until pressed, and hold back the
+        // notices behind it.
+        persist: false,
         action: SnackBarAction(
           label: l.readOsRelease,
           onPressed: () => HostActions(context, ref).findOutSystem(h),

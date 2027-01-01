@@ -381,20 +381,28 @@ class _PromptCardState extends State<PromptCard> {
                   ),
                 ),
               const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => _answer(AnswerKind.cancel),
-                    child: Text(hostKey ? l.dontTrust : l.cancel),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () =>
-                        _answer(hostKey ? AnswerKind.accept : AnswerKind.text),
-                    child: Text(hostKey ? l.trustAndConnect : l.continueLabel),
-                  ),
-                ],
+              // With large text one goes under the other.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: OwSpace.s4,
+                  runSpacing: OwSpace.s4,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => _answer(AnswerKind.cancel),
+                      child: Text(hostKey ? l.dontTrust : l.cancel),
+                    ),
+                    FilledButton(
+                      onPressed: () => _answer(
+                        hostKey ? AnswerKind.accept : AnswerKind.text,
+                      ),
+                      child: Text(
+                        hostKey ? l.trustAndConnect : l.continueLabel,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

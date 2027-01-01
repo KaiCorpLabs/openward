@@ -230,6 +230,33 @@ void main() {
     },
   );
 
+  testWidgets('a failed mark and one that gets no answer differ in shape', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: materialTheme(OwThemes.grafito),
+        home: const Column(
+          children: [
+            StatusDot(Status.warning, size: 7, onAccent: Colors.white),
+            StatusDot(Status.failed, size: 7, onAccent: Colors.white),
+          ],
+        ),
+      ),
+    );
+    final marks = find.descendant(
+      of: find.byType(StatusDot),
+      matching: find.byType(CustomPaint),
+    );
+    expect(marks.at(0), paints..rrect(color: Colors.white));
+    expect(
+      marks.at(1),
+      paints
+        ..line(color: Colors.white)
+        ..line(color: Colors.white),
+    );
+  });
+
   testWidgets('a paste into several panes warns beside its title', (
     tester,
   ) async {

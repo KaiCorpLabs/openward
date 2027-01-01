@@ -13,6 +13,7 @@ import '../hosts/host_actions.dart' show overSsh;
 import '../l10n/l10n.dart';
 import '../src/rust/api/tunnels.dart';
 import '../ui/tokens.dart';
+import '../ui/undo.dart';
 import '../ui/widgets.dart';
 import 'tunnels.dart';
 import 'tunnels_page.dart' show needsAdmin;
@@ -233,21 +234,18 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     }
     board.refresh();
     if (mounted) Navigator.pop(context, true);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l.tunnelDeleted(t.spec.label)),
-        action: SnackBarAction(
-          label: l.undo,
-          onPressed: () async {
-            try {
-              await app.createTunnel(spec: t.spec);
-            } catch (e) {
-              showErrorNotice(messenger, saveErrorText(l, e), e);
-            }
-            board.refresh();
-          },
-        ),
-      ),
+    showUndoNotice(
+      messenger,
+      l.tunnelDeleted(t.spec.label),
+      () async {
+        try {
+          await app.undoDelete(id: t.id);
+        } finally {
+          board.refresh();
+        }
+      },
+      // The core forgets what was deleted.
+      untilLock: true,
     );
   }
 

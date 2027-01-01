@@ -203,6 +203,14 @@ void main() {
     expect(entry('host.the-server-main'), findsOneWidget);
   });
 
+  testWidgets('a new host is found by the name that its button has', (
+    tester,
+  ) async {
+    await _open(tester, fakeContainer(FakeVaelik()));
+    await type(tester, 'nuevo host');
+    expect(entry('action.Nuevo host'), findsOneWidget);
+  });
+
   testWidgets('among those that match as well, hosts go before actions', (
     tester,
   ) async {

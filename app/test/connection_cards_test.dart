@@ -417,6 +417,69 @@ void main() {
     await end(tester);
   });
 
+  group('a command that waits for the connection', () {
+    final es = lookupAppLocalizations(const Locale('es'));
+
+    testWidgets('is on the card while it connects, to be dropped', (
+      tester,
+    ) async {
+      c.sendWhenUp = (text: 'uptime', enter: true);
+      await show(tester);
+      await send(tester, _stage);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(es.commandWaiting), findsOneWidget);
+      expect(find.text('uptime'), findsOneWidget);
+      await tester.tap(key('connection.queued.drop'));
+      await tester.pump();
+      expect(c.sendWhenUp, isNull);
+      expect(c.phase, Phase.connecting, reason: 'it goes on connecting');
+      expect(key('connection.queued'), findsNothing);
+      await end(tester);
+    });
+
+    testWidgets('is said not to have been sent once it fails', (tester) async {
+      c.sendWhenUp = (text: 'uptime', enter: false);
+      await show(tester);
+      await send(tester, _stage);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(es.commandWaitingTyped), findsOneWidget);
+      await send(
+        tester,
+        event(
+          SessionEventKind.closed,
+          closed: ClosedView(
+            failure: _failure(
+              FailureKind.network,
+              net: NetKind.silent,
+              message: 'no answer',
+            ),
+          ),
+        ),
+      );
+      expect(find.text(es.commandNotSent), findsOneWidget);
+      expect(find.text('uptime'), findsOneWidget);
+      expect(key('connection.queued.drop'), findsNothing);
+      await tester.tap(find.text(es.tryAgain));
+      await send(tester, _stage);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ConnectingCard), findsOneWidget);
+      expect(key('connection.queued'), findsNothing);
+      await end(tester);
+    });
+
+    testWidgets('leaves «Cancelar» its room, however long it is', (
+      tester,
+    ) async {
+      c.sendWhenUp = (text: 'echo line\n' * 40, enter: true);
+      await show(tester, size: const Size(760, 560));
+      await send(tester, _stage);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(find.text(es.cancel).hitTestable(), findsOneWidget);
+      await end(tester);
+    });
+  });
+
   testWidgets('the card of a lost connection folds to read the terminal', (
     tester,
   ) async {

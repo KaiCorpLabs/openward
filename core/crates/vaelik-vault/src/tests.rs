@@ -1,9 +1,9 @@
 use ciborium::Value;
 use rusqlite::params;
 use vaelik_proto::{
-    Agent, Environment, EnvironmentMark, ForwardKind, Group, Host, HostKeyPolicy, Identity, Jump,
-    KnownHost, PortForward, Protocol, Route, SerialLine, Settings, System, SystemSource,
-    UseIdentity,
+    Agent, Environment, EnvironmentMark, ForwardKind, Group, Host, HostKeyPolicy, Identity,
+    Imported, Jump, KnownHost, PortForward, Protocol, Route, SerialLine, Settings, Snippet, System,
+    SystemSource, UseIdentity,
 };
 
 use super::*;
@@ -24,6 +24,14 @@ fn host(label: &str, group: Option<ItemId>, settings: Settings) -> Data {
         group,
         settings,
         ..Host::default()
+    })
+}
+
+fn snippet(label: &str) -> Data {
+    Data::Snippet(Snippet {
+        label: label.into(),
+        script: label.into(),
+        ..Snippet::default()
     })
 }
 
@@ -507,7 +515,7 @@ fn a_deleted_group_takes_back_what_is_still_where_it_left_it() {
 }
 
 #[test]
-fn only_the_last_host_or_group_deleted_comes_back() {
+fn only_the_last_one_deleted_comes_back() {
     let mut v = Vault::open_in_memory().unwrap();
     let bastion = v
         .create(host("bastion", None, Settings::default()))
@@ -530,6 +538,14 @@ fn only_the_last_host_or_group_deleted_comes_back() {
     assert!(v.hosts().is_empty());
     v.undo_delete(bastion).unwrap();
     assert_eq!(v.hosts().len(), 1);
+
+    // A snippet takes its place as another host does.
+    let uptime = v.create(snippet("uptime")).unwrap();
+    v.delete(bastion).unwrap();
+    v.delete(uptime).unwrap();
+    assert!(matches!(v.undo_delete(bastion), Err(Error::NotFound(_))));
+    v.undo_delete(uptime).unwrap();
+    assert!(v.snippet(uptime).is_ok());
 }
 
 #[test]
@@ -539,13 +555,86 @@ fn a_deletion_is_forgotten_when_the_vault_is_locked() {
     let mut v =
         Vault::create_encrypted(&dir.path().join("vault.db"), b"public password", params).unwrap();
     let web = v.create(host("web", None, Settings::default())).unwrap();
-    v.delete(web).unwrap();
-    v.lock_in_place().unwrap();
-    assert!(v.last_deleted.is_none());
-    assert!(matches!(v.undo_delete(web), Err(Error::Locked)));
-    v.unlock_in_place(b"public password").unwrap();
-    assert!(matches!(v.undo_delete(web), Err(Error::NotFound(_))));
-    assert!(v.hosts().is_empty());
+    let uptime = v.create(snippet("uptime")).unwrap();
+    for id in [web, uptime] {
+        v.delete(id).unwrap();
+        v.lock_in_place().unwrap();
+        assert!(v.last_deleted.is_none());
+        assert!(matches!(v.undo_delete(id), Err(Error::Locked)));
+        v.unlock_in_place(b"public password").unwrap();
+        assert!(matches!(v.undo_delete(id), Err(Error::NotFound(_))));
+        assert!(v.get(id).is_none());
+    }
+}
+
+/// With its id, for the hosts that run it on connecting, and its mark of
+/// imported, or it would run from then on without being reviewed.
+#[test]
+fn a_deleted_snippet_comes_back_as_it_was_to_the_hosts_that_run_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.db");
+    let params = vaelik_crypto::password::KdfParams::new(65536, 1).unwrap();
+    let mut v = Vault::create_encrypted(&path, b"public password", params).unwrap();
+    let mut snippet = Snippet {
+        label: "Restart".into(),
+        script: "systemctl restart {{service}}".into(),
+        defaults: [("service".to_owned(), "web".to_owned())].into(),
+        type_only: true,
+        imported: Some(Imported::new("termius", "source-id")),
+        ..Snippet::default()
+    };
+    snippet
+        .extra
+        .insert("color".into(), Value::Text("teal".into()));
+    let restart = v.create(Data::Snippet(snippet)).unwrap();
+    let runs = Settings {
+        startup_snippet: Some(restart.to_string()),
+        ..Settings::default()
+    };
+    let web = v.create(host("web", None, runs)).unwrap();
+    let before = v.get(restart).unwrap().clone();
+
+    v.delete(restart).unwrap();
+    assert!(v.get(restart).is_none());
+    v.undo_delete(restart).unwrap();
+    assert!(matches!(v.undo_delete(restart), Err(Error::NotFound(id)) if id == restart));
+
+    drop(v);
+    let v = Vault::open_encrypted(&path, b"public password").unwrap();
+    assert!(v.set_aside().is_empty());
+    let back = v.get(restart).unwrap();
+    assert_eq!(back.body.data, before.body.data);
+    assert_eq!(back.body.created, before.body.created);
+    assert_eq!(back.rev, before.rev + 1);
+    let named = v.effective(web).unwrap().settings.startup_snippet;
+    assert_eq!(named, Some(restart.to_string()));
+}
+
+#[test]
+fn a_deleted_tunnel_comes_back_as_it_was_while_its_host_is_there() {
+    let mut v = Vault::open_in_memory().unwrap();
+    let db = v.create(host("db", None, Settings::default())).unwrap();
+    let Data::PortForward(mut f) = tunnel("pg", db, ForwardKind::Local, Some(("::1", 5432))) else {
+        unreachable!()
+    };
+    f.autostart = true;
+    f.imported = Some(Imported::new("termius", "source-id"));
+    f.extra.insert("color".into(), Value::Text("teal".into()));
+    let pg = v.create(Data::PortForward(f)).unwrap();
+    let before = v.get(pg).unwrap().clone();
+
+    v.delete(pg).unwrap();
+    v.undo_delete(pg).unwrap();
+    let back = v.get(pg).unwrap();
+    assert_eq!(back.body.data, before.body.data);
+    assert_eq!(back.rev, before.rev + 1);
+
+    // Its host deleted after it: it would be of nobody.
+    v.delete(pg).unwrap();
+    v.delete(db).unwrap();
+    assert!(matches!(v.undo_delete(pg), Err(Error::NotFound(id)) if id == pg));
+    v.undo_delete(db).unwrap();
+    assert!(v.port_forwards().is_empty());
 }
 
 /// As if it had been there when they were deleted.

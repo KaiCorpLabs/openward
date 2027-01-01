@@ -72,8 +72,7 @@ Future<bool> confirmPaste(
       content: _Review(
         height: 360,
         above: [
-          if (destination != null)
-            '${l.historyReviewTo} ${visibleName(destination)}',
+          if (destination != null) l.pasteSendTo(visibleName(destination)),
           if (lines > 1 || !hidden) l.pasteMultiBody,
         ],
         preview: PastePreview(text, blocks: blocks, fontFamily: fontFamily),

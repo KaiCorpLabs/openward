@@ -1284,6 +1284,7 @@ ThemeData materialTheme(OwTheme ow) {
       // Not the accent: on the text's color it does not read in any theme.
       actionTextColor: c.onInverse,
       actionBackgroundColor: c.onInverse.withValues(alpha: 0.14),
+      closeIconColor: c.onInverse,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: radius),
     ),

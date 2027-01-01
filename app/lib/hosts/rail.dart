@@ -289,11 +289,13 @@ class _OpenItem extends StatelessWidget {
     final c = context.ow.colors;
     final env = tabHost(tab, library)?.environment;
     final t = tab;
-    final status = t is SessionTab
-        ? (t.panes.active.controller ?? t.panes.controllers.firstOrNull)?.let(
-            tabStatus,
-          )
-        : null;
+    final shown = switch (t) {
+      SessionTab(:final panes) =>
+        panes.active.controller ?? panes.controllers.firstOrNull,
+      SftpTab(:final controller) => controller,
+      PageTab() => null,
+    };
+    final status = shown == null ? null : tabStatus(shown);
     return SizedBox(
       width: 260,
       child: Row(
@@ -454,8 +456,4 @@ class _RailButton extends StatelessWidget {
       ),
     );
   }
-}
-
-extension<T extends Object> on T {
-  R let<R>(R Function(T) f) => f(this);
 }

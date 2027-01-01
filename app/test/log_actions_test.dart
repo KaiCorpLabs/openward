@@ -398,7 +398,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     String status() => tester.widget<Text>(key('logs.search.status')).data!;
-    expect(status(), '${l.logsHits(2)} ${l.logsHitsIn(2)}');
+    expect(status(), l.logsHitsInLogs(2, 2));
     await tap(tester, 'logs.more.b');
     await tap(tester, 'logs.menu.save');
     await tester.enterText(find.byType(TextField).last, 'el arreglo');
@@ -416,7 +416,7 @@ void main() {
     await tester.tap(key('log.delete.confirm'));
     await tester.pumpAndSettle();
     expect(key('logs.row.a'), findsNothing);
-    expect(status(), '${l.logsHits(1)} ${l.logsHitsIn(1)}');
+    expect(status(), l.logsHitsInLogs(1, 1));
   });
 
   testWidgets('RG-110: on a phone, one with nothing to open has its menu', (

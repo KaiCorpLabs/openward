@@ -1,10 +1,16 @@
 // What reaches the program and what moves the history: the keys, the finger
-// and the trackpad on a terminal, through the pane itself; and when its
-// cursor blinks.
+// and the trackpad on a terminal, through the pane itself; when its cursor
+// blinks, and what a screen reader hears of what comes out.
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/terminal/controller.dart';
@@ -36,6 +42,51 @@ TermFrame _blank({required bool blinks}) => TermFrame(
   inputLost: false,
   cursorBlinks: blinks,
 );
+
+/// A screen of 40 by 12 with [rows], the cursor at the start of the last one.
+TermFrame _showing(List<String> rows, {int offset = 0, bool alt = false}) {
+  final out = BytesBuilder();
+  void u16(int v) => out.add([v & 0xFF, v >> 8]);
+  void u32(int v) {
+    u16(v & 0xFFFF);
+    u16(v >> 16);
+  }
+
+  out.add([1, 1]); // the format's version, a full frame
+  u16(40);
+  u16(12);
+  u16(rows.length - 1);
+  u16(0);
+  out.add([0, 1]); // a block, seen
+  u32(offset);
+  u16(rows.length);
+  for (final (i, row) in rows.indexed) {
+    final text = utf8.encode(row);
+    u16(i);
+    u16(row.isEmpty ? 0 : 1); // pieces, each of one style
+    if (row.isEmpty) continue;
+    u16(0);
+    u16(row.length);
+    u32(0);
+    u32(0);
+    u16(0);
+    u16(text.length);
+    out.add(text);
+  }
+  return TermFrame(
+    frame: out.takeBytes(),
+    mouseTracking: false,
+    bracketedPaste: false,
+    reportAllKeys: false,
+    keypadApplication: false,
+    altScreen: alt,
+    title: '',
+    selection: const [],
+    bell: false,
+    inputLost: false,
+    cursorBlinks: false,
+  );
+}
 
 /// A session with [above] lines over the live screen, and nothing on it.
 class _Session extends PhoneSession {
@@ -342,6 +393,172 @@ void main() {
       expect(c.currentRenderer, same(r));
       await endPhone(tester);
     });
+  });
+
+  group('a screen reader hears what comes out', () {
+    const quiet = Duration(milliseconds: 500);
+
+    Future<void> show(
+      WidgetTester tester,
+      TerminalController c,
+      List<String> rows, {
+      int offset = 0,
+      bool alt = false,
+    }) async {
+      (c.session as _Session).next = _showing(rows, offset: offset, alt: alt);
+      c.wakePane!();
+      await tester.pump();
+      expect(c.altScreen, alt);
+    }
+
+    /// Since the last time.
+    List<String> said(WidgetTester tester) => [
+      for (final a in tester.takeAnnouncements()) a.message,
+    ];
+
+    TerminalPaneState paneOf(WidgetTester tester) =>
+        tester.state<TerminalPaneState>(find.byType(TerminalPane));
+
+    testWidgets('once, all together, when it stops', (tester) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, ['before', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty, reason: 'it was there');
+
+      await show(tester, c, ['before', r'$ ls', 'a.txt', '']);
+      await tester.pump(const Duration(milliseconds: 200));
+      await show(tester, c, ['before', r'$ ls', 'a.txt', 'b.txt', r'$ ']);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(said(tester), isEmpty, reason: 'it may go on');
+      await tester.pump(quiet);
+      expect(said(tester), ['\$ ls\na.txt\nb.txt']);
+      await tester.pump(const Duration(seconds: 10));
+      expect(said(tester), isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('not over who types, nor the command typed', (tester) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await show(tester, c, [r'$ ls', 'a.txt', r'$ ']);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      }
+      expect(said(tester), isEmpty);
+      await tester.pump(quiet);
+      expect(said(tester), ['a.txt']);
+      await endPhone(tester);
+    });
+
+    testWidgets('now and then if it never stops', (tester) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      for (var i = 0; i < 20; i++) {
+        await show(tester, c, [
+          for (var row = 0; row < 11; row++) 'line ${i * 20 + row}',
+          '',
+        ]);
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      final es = lookupAppLocalizations(const Locale('es'));
+      final heard = said(tester);
+      expect(heard, hasLength(1));
+      expect(heard.single, startsWith('${es.announceOutputMore(1)}\nline '));
+      expect(heard.single.split('\n'), hasLength(11));
+      await endPhone(tester);
+    });
+
+    testWidgets('not in a full-screen program, nor what it leaves', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      await show(tester, c, ['one', 'two', ''], alt: true);
+      expect(paneOf(tester).followsOutput, isFalse);
+      await tester.pump(quiet);
+      await show(tester, c, ['three', 'four', ''], alt: true);
+      await tester.pump(quiet);
+      await show(tester, c, [r'$ less', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty);
+      await show(tester, c, [r'$ less', r'$ ls', 'a.txt', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), ['\$ ls\na.txt']);
+      await endPhone(tester);
+    });
+
+    testWidgets('not while the history is looked at', (tester) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      await show(tester, c, ['old', 'older', ''], offset: 3);
+      await tester.pump(quiet);
+      await show(tester, c, ['old', 'older', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('only from the terminal with the keyboard', (tester) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      paneOf(tester).focusNode.unfocus();
+      await tester.pump();
+      await show(tester, c, [r'$ ', 'job done', r'$ ']);
+      await tester.pump(quiet);
+      paneOf(tester).focusNode.requestFocus();
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('nothing with the setting off, and nothing is kept', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      expect(paneOf(tester).followsOutput, isTrue);
+      ProviderScope.containerOf(
+            tester.element(find.byType(TerminalPane)),
+            listen: false,
+          )
+          .read(settingsProvider.notifier)
+          .update((s) => s.copyWith(announceOutput: false));
+      await tester.pump();
+      await show(tester, c, [r'$ ', 'job done', r'$ ']);
+      expect(paneOf(tester).followsOutput, isFalse);
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('the lock takes what was to be said and what was kept', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      await show(tester, c, [r'$ ', 'secret', r'$ ']);
+      expect(paneOf(tester).followsOutput, isTrue);
+      c.redact();
+      expect(paneOf(tester).followsOutput, isFalse);
+      await tester.pump(const Duration(seconds: 10));
+      // Open again, it is not news.
+      await show(tester, c, [r'$ ', 'secret', r'$ ']);
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('with no screen reader it follows nothing', (tester) async {
+      final (c, _) = await open(tester);
+      await show(tester, c, [r'$ ']);
+      await show(tester, c, [r'$ ', 'job done', r'$ ']);
+      expect(paneOf(tester).followsOutput, isFalse);
+      await tester.pump(quiet);
+      expect(said(tester), isEmpty);
+      await endPhone(tester);
+    }, semanticsEnabled: false);
   });
 
   group('keys', () {

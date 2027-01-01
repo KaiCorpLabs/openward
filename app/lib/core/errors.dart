@@ -172,28 +172,80 @@ class DetailsButton extends StatelessWidget {
 }
 
 /// A notice that something failed: `text` in words, «Detalles» with the
-/// core's. Shown on `messenger`, which outlives a panel that closed; the
-/// details open on `navigator`, the app's by default.
+/// core's. It stays until it is closed. Shown on `messenger`, which outlives
+/// a panel that closed; the details open on `navigator`, the app's by
+/// default. `same` is what makes two of them the same trouble; the words and
+/// the details, unless told.
 void showErrorNotice(
   ScaffoldMessengerState messenger,
   String text,
   Object e, {
   NavigatorState? navigator,
+  Object? same,
+}) => _showUntilClosed(
+  messenger,
+  same ?? (text, errorDetails(e)),
+  text,
+  action: SnackBarAction(
+    label: messenger.context.l10n.details,
+    onPressed: () {
+      final dialogs = (navigator ?? appNavigator.currentState)?.overlay;
+      if (dialogs != null && dialogs.mounted) {
+        unawaited(showErrorDetails(dialogs.context, e));
+      }
+    },
+  ),
+);
+
+/// The same for what has no more to tell than `text`.
+void showPlainErrorNotice(ScaffoldMessengerState messenger, String text) =>
+    _showUntilClosed(messenger, text, text);
+
+/// The notices of errors that are up or waiting, by what tells them apart.
+final _standing =
+    <
+      Object,
+      (
+        ScaffoldMessengerState,
+        ScaffoldFeatureController<SnackBar, SnackBarClosedReason>,
+      )
+    >{};
+
+/// As these stay, what fails again and again would pile them up: while one
+/// has not been closed, no other like it is queued.
+void _showUntilClosed(
+  ScaffoldMessengerState messenger,
+  Object same,
+  String text, {
+  SnackBarAction? action,
 }) {
-  messenger.showSnackBar(
+  final up = _standing[same]?.$1;
+  if (up == messenger && messenger.mounted) return;
+  final notice = messenger.showSnackBar(
     SnackBar(
       content: Text(text),
-      action: SnackBarAction(
-        label: messenger.context.l10n.details,
-        onPressed: () {
-          final dialogs = (navigator ?? appNavigator.currentState)?.overlay;
-          if (dialogs != null && dialogs.mounted) {
-            unawaited(showErrorDetails(dialogs.context, e));
-          }
-        },
-      ),
+      persist: true,
+      showCloseIcon: true,
+      action: action,
     ),
   );
+  _standing[same] = (messenger, notice);
+  unawaited(
+    notice.closed.then((_) {
+      if (_standing[same]?.$2 == notice) _standing.remove(same);
+    }),
+  );
+}
+
+/// Takes away the notice that is up, at once, and those waiting. Use it in
+/// place of `clearSnackBars`, after which the ones that waited never say
+/// that they are gone.
+void clearNotices(ScaffoldMessengerState messenger) {
+  _standing.removeWhere((_, up) => up.$1 == messenger);
+  messenger
+    ..clearSnackBars()
+    // Without its way out: the next one is then the first.
+    ..removeCurrentSnackBar();
 }
 
 /// Something that failed once its dialog or page was gone (the vault locked
@@ -243,14 +295,17 @@ Future<bool> runAction(
 /// own come through `reportFrameworkError`.
 bool reportUncaught(Object error, StackTrace stack) {
   debugPrint('uncaught: $error\n$stack');
-  if (recentErrors.add(error, stack)) tellUncaught(error);
+  if (recentErrors.add(error, stack) case final news?) {
+    tellUncaught(error, news);
+  }
   return true;
 }
 
-/// The notice of an error nobody caught, with «Detalles».
-void tellUncaught(Object error) {
+/// The notice of an error nobody caught, with «Detalles». `kept` is what
+/// [recentErrors] has of it: one notice for each at a time.
+void tellUncaught(Object error, RecentError kept) {
   final m = appMessenger.currentState;
   if (m != null && m.mounted) {
-    showErrorNotice(m, m.context.l10n.errInternal, error);
+    showErrorNotice(m, m.context.l10n.errInternal, error, same: kept);
   }
 }

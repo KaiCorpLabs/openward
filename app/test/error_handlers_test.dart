@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/error_handlers.dart';
 import 'package:vaelik/core/errors.dart';
@@ -139,6 +140,8 @@ void main() {
       for (var i = 0; i < 20; i++) {
         now = now.add(const Duration(seconds: 1));
         again.value++;
+        // Whatever the person does meanwhile: it is not what makes it fail.
+        if (i == 10) await tester.tapAt(const Offset(10, 10));
         await tester.pump(const Duration(seconds: 1));
       }
       expect(find.text(l.errInternal), findsOneWidget);
@@ -153,6 +156,74 @@ void main() {
       again.value++;
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      expect(find.text(l.errInternal), findsOneWidget);
+    });
+  });
+
+  testWidgets('a button that fails says so each time it is pressed', (
+    tester,
+  ) async {
+    await handled(() async {
+      var now = DateTime(2026);
+      recentErrors.now = () => now;
+      await tester.pumpWidget(
+        app(
+          Center(
+            child: TextButton(
+              onPressed: () => throw StateError('press'),
+              child: const Text('pulsar'),
+            ),
+          ),
+        ),
+      );
+      Future<void> press() async {
+        now = now.add(const Duration(seconds: 1));
+        await tester.tap(find.text('pulsar'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> close() async {
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+      }
+
+      await press();
+      expect(find.text(l.errInternal), findsOneWidget);
+      await close();
+      expect(find.text(l.errInternal), findsNothing);
+      await press();
+      expect(find.text(l.errInternal), findsOneWidget);
+      expect(recentErrors.all.single.times, 2);
+      // With its notice still up, no other waits behind it.
+      await press();
+      await press();
+      await close();
+      expect(find.text(l.errInternal), findsNothing);
+    });
+  });
+
+  testWidgets('a key is something done too, and time alone is not', (
+    tester,
+  ) async {
+    await handled(() async {
+      var now = DateTime(2026);
+      recentErrors.now = () => now;
+      await tester.pumpWidget(app(const SizedBox()));
+      Future<void> fail() async {
+        now = now.add(const Duration(seconds: 1));
+        FlutterError.reportError(
+          FlutterErrorDetails(exception: StateError('timer')),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await fail();
+      appMessenger.currentState!.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+      await fail();
+      expect(find.text(l.errInternal), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await fail();
       expect(find.text(l.errInternal), findsOneWidget);
     });
   });

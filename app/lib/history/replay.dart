@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
-import '../snippets/snippets.dart' show snippetTargets;
+import '../snippets/snippets.dart' show snippetTargetNames, snippetTargets;
+import '../terminal/controller.dart' show TerminalController;
 import '../terminal/send_target.dart';
 import '../terminal/visible_text.dart';
 import '../ui/tokens.dart';
@@ -27,7 +28,13 @@ Future<int> replayHistory(
       !historyIsOwnHere(entry, historyPlace(here), historyBinding(here)) ||
       hasHidden(text, lines: false);
   if (review &&
-      !await reviewHistory(context, entry, targets, typeOnly: typeOnly)) {
+      !await reviewHistory(
+        context,
+        entry,
+        targets,
+        typeOnly: typeOnly,
+        names: snippetTargetNames(context, ref),
+      )) {
     return 0;
   }
   if (!context.mounted) return 0;
@@ -63,68 +70,79 @@ Future<bool> reviewHistory(
   HistoryEntry entry,
   List<TerminalSendTarget> targets, {
   required bool typeOnly,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (context) {
-        final l = context.l10n;
-        final colors = context.ow.colors;
-        return AlertDialog(
-          title: Text(l.historyReviewTitle),
-          scrollable: true,
-          content: SizedBox(
-            width: 560,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l.historyReviewFrom(
-                    visibleName(
-                      entry.label.isEmpty ? entry.where : entry.label,
+  Map<TerminalController, String> names = const {},
+}) async {
+  // Once, as each was when it was chosen: two panes alike are told apart.
+  final destinations = [
+    for (final t in targets)
+      visibleName(
+        t.destination.replaceFirst(
+          t.controller.displayTitle,
+          names[t.controller] ?? t.controller.displayTitle,
+        ),
+      ),
+  ];
+  return await showDialog<bool>(
+        context: context,
+        useRootNavigator: true,
+        builder: (context) {
+          final l = context.l10n;
+          final colors = context.ow.colors;
+          return AlertDialog(
+            title: Text(l.historyReviewTitle),
+            scrollable: true,
+            content: SizedBox(
+              width: 560,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l.historyReviewFrom(
+                      visibleName(
+                        entry.label.isEmpty ? entry.where : entry.label,
+                      ),
                     ),
                   ),
-                ),
-                Text(switch (entry.origin) {
-                  CommandOrigin.own => l.historyOriginOwn,
-                  CommandOrigin.screen => l.historyOriginScreen,
-                  CommandOrigin.unknown => l.historyOriginUnknown,
-                }),
-                const SizedBox(height: 12),
-                Text(l.historyReviewTo),
-                for (final target in targets)
-                  Text(visibleName(target.destination)),
-                const SizedBox(height: 12),
-                Text.rich(
-                  visibleText(
-                    textForReview(entry, typeOnly),
-                    style: monoStyle(context, size: 12, color: colors.text),
-                    mark: monoStyle(context, size: 12, color: colors.warn),
-                    lines: false,
+                  Text(switch (entry.origin) {
+                    CommandOrigin.own => l.historyOriginOwn,
+                    CommandOrigin.screen => l.historyOriginScreen,
+                    CommandOrigin.unknown => l.historyOriginUnknown,
+                  }),
+                  const SizedBox(height: 12),
+                  Text(l.historyReviewTo),
+                  for (final destination in destinations) Text(destination),
+                  const SizedBox(height: 12),
+                  Text.rich(
+                    visibleText(
+                      textForReview(entry, typeOnly),
+                      style: monoStyle(context, size: 12, color: colors.text),
+                      mark: monoStyle(context, size: 12, color: colors.warn),
+                      lines: false,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Text(typeOnly ? l.snippetTypeOnlyNote : l.snippetWithEnter),
-              ],
+                  const SizedBox(height: 12),
+                  Text(typeOnly ? l.snippetTypeOnlyNote : l.snippetWithEnter),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            OutlinedButton(
-              autofocus: true,
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(l.cancel),
-            ),
-            FilledButton(
-              key: const ValueKey('history.review.send'),
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(l.sendAction),
-            ),
-          ],
-        );
-      },
-    ) ??
-    false;
+            actions: [
+              OutlinedButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(l.cancel),
+              ),
+              FilledButton(
+                key: const ValueKey('history.review.send'),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(l.sendAction),
+              ),
+            ],
+          );
+        },
+      ) ??
+      false;
+}
 
 String textForReview(HistoryEntry entry, bool typeOnly) =>
     typeOnly ? entry.command : '${entry.command}\n';

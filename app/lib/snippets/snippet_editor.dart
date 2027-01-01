@@ -6,7 +6,10 @@ import '../core/providers.dart';
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
+import '../terminal/visible_text.dart' show visibleName;
+import '../ui/confirm.dart';
 import '../ui/tokens.dart';
+import '../ui/undo.dart';
 import '../ui/widgets.dart';
 import 'snippets.dart';
 import 'snippets_page.dart';
@@ -121,7 +124,8 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     }
   }
 
-  /// Deletes it at once; the notice that says so can bring it back.
+  /// Deletes it at once; the notice that says so can bring it back. Asks
+  /// first if hosts run it on connecting: they would stop without a word.
   Future<void> _delete() async {
     final old = widget.snippet;
     if (old == null) return;
@@ -129,6 +133,22 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     final app = ref.read(vaelikProvider);
     final snippets = ref.read(snippetsProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
+    final users = ref
+        .read(libraryProvider)
+        .hosts
+        .where((h) => h.startupSnippet == old.id && !startsAtLogin(h))
+        .length;
+    if (users > 0 &&
+        !await confirmDestructive(
+          context,
+          title: l.deleteSnippetTitle(visibleName(old.spec.label)),
+          body: l.deleteSnippetInUse(users),
+          action: l.delete,
+          actionKey: const ValueKey('snippet.delete.confirm'),
+        )) {
+      return;
+    }
+    if (!mounted) return;
     try {
       await app.delete(id: old.id);
     } catch (e) {
@@ -141,21 +161,18 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     }
     snippets.refresh();
     if (mounted) Navigator.pop(context, true);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l.snippetDeleted(old.spec.label)),
-        action: SnackBarAction(
-          label: l.undo,
-          onPressed: () async {
-            try {
-              await app.createSnippet(spec: old.spec);
-            } catch (e) {
-              showErrorNotice(messenger, saveErrorText(l, e), e);
-            }
-            snippets.refresh();
-          },
-        ),
-      ),
+    showUndoNotice(
+      messenger,
+      l.snippetDeleted(visibleName(old.spec.label)),
+      () async {
+        try {
+          await app.undoDelete(id: old.id);
+        } finally {
+          snippets.refresh();
+        }
+      },
+      // The core forgets what was deleted.
+      untilLock: true,
     );
   }
 

@@ -385,7 +385,7 @@ class _FirstRunState extends ConsumerState<FirstRun> {
       child: Row(
         children: [
           SizedBox(
-            width: 92,
+            width: heightForText(context, 92),
             child: Align(alignment: Alignment.centerLeft, child: KeyCap(keys)),
           ),
           Expanded(child: Text(text)),
@@ -436,7 +436,7 @@ class _Stepper extends StatelessWidget {
           Semantics(
             selected: i == current,
             child: Container(
-              height: 26,
+              height: heightForText(context, 26),
               padding: const EdgeInsets.only(
                 left: OwSpace.s2,
                 right: OwSpace.s5,
@@ -449,8 +449,8 @@ class _Stepper extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 18,
-                    height: 18,
+                    width: heightForText(context, 18),
+                    height: heightForText(context, 18),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,

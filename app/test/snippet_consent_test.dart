@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/errors.dart' show appMessenger, appNavigator;
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/snippets/run_on_hosts.dart';
 import 'package:vaelik/snippets/snippets.dart';
+import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/snippets.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
@@ -20,17 +22,24 @@ import 'fakes.dart';
 // delivery with opaque output, including output that changes after review.
 class _Renderer extends Fake implements RustLibApi {
   String output = '';
+
+  /// What the last one was filled in with.
+  Map<String, String> values = {};
   @override
   String crateApiSnippetsRenderSnippet({
     required String script,
     required List<SnippetValue> values,
-  }) => output;
+  }) {
+    this.values = {for (final v in values) v.name: v.value};
+    return output;
+  }
 }
 
 SnippetView _snippet({
   bool imported = true,
   List<String> builtins = const [],
   List<String> asked = const [],
+  List<SnippetValue> defaults = const [],
   bool typeOnly = false,
 }) => SnippetView(
   id: 's1',
@@ -38,6 +47,7 @@ SnippetView _snippet({
   spec: SnippetSpec(
     label: 'Status',
     script: 'opaque template',
+    defaults: defaults,
     typeOnly: typeOnly,
   ),
   variables: SnippetVariables(asked: asked, builtins: builtins),
@@ -83,6 +93,8 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          scaffoldMessengerKey: appMessenger,
+          navigatorKey: appNavigator,
           theme: materialTheme(OwThemes.grafito),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -97,6 +109,35 @@ void main() {
       ),
     );
     return context;
+  }
+
+  /// From choosing the hosts to reading what each gets.
+  Future<void> review(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.review')));
+    await tester.pumpAndSettle();
+  }
+
+  /// What scrolls while the hosts are chosen; its fields do too.
+  final choosing = find
+      .descendant(
+        of: find.byKey(const ValueKey('runOnHosts.choose')),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+
+  /// A tab in front with two shells called the same, both receiving.
+  (TerminalController, TerminalController) twoAlike(
+    FakeVaelik app,
+    ProviderContainer container,
+  ) {
+    final a = TerminalController(app: app, label: 'zsh');
+    final b = TerminalController(app: app, label: 'zsh');
+    final tab = SessionTab.withPanes(
+      Panes.of(PaneSplit(Axis.horizontal, Pane(a), Pane(b))),
+    );
+    container.read(tabsProvider.notifier).addTabs([tab]);
+    tab.panes.setBroadcast(true);
+    return (a, b);
   }
 
   testWidgets(
@@ -189,6 +230,7 @@ void main() {
         await tester.tap(find.byKey(ValueKey('runOnHosts.host.$id')));
         await tester.pumpAndSettle();
       }
+      await review(tester);
       expect(app.sessions, isEmpty);
       expect(_shown(tester), contains(renderer.output));
       renderer.output = 'changed-after-review';
@@ -221,6 +263,7 @@ void main() {
     // «All shown» does not bring it either.
     await tester.tap(find.byKey(const ValueKey('runOnHosts.all')));
     await tester.pumpAndSettle();
+    await review(tester);
     await tester.tap(find.byKey(const ValueKey('runOnHosts.run')));
     await tester.pumpAndSettle();
     await running;
@@ -254,23 +297,209 @@ void main() {
     final running = showRunOnHosts(context, container, _snippet());
     await tester.pumpAndSettle();
     final host = find.byKey(const ValueKey('runOnHosts.host.a'));
-    await tester.scrollUntilVisible(
-      host,
-      50,
-      scrollable: find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ),
-    );
+    await tester.scrollUntilVisible(host, 50, scrollable: choosing);
     await tester.pumpAndSettle();
     expect(host.hitTestable(), findsOneWidget);
     await tester.tap(host);
     await tester.pumpAndSettle();
+    await review(tester);
     await tester.tap(find.byKey(const ValueKey('runOnHosts.run')));
     await tester.pumpAndSettle();
     await running;
     final tab = container.read(tabsProvider).current as SessionTab;
     expect(tab.panes.controllers.single.sendWhenUp?.text, 'uptime');
+  });
+
+  testWidgets('on several hosts, a variable has its default value, and one '
+      'left empty is sent as written', (tester) async {
+    final app = FakeVaelik()..hostList = [_host('a')];
+    final container = fakeContainer(app);
+    final context = await window(tester, container);
+    renderer.output = 'du cache';
+    final running = showRunOnHosts(
+      context,
+      container,
+      _snippet(
+        asked: ['folder'],
+        defaults: [const SnippetValue(name: 'folder', value: 'cache')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final folder = find.byKey(const ValueKey('runOnHosts.value.folder'));
+    expect(tester.widget<TextField>(folder).controller!.text, 'cache');
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.host.a')));
+    await tester.pumpAndSettle();
+    await review(tester);
+    expect(renderer.values['folder'], 'cache');
+
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.back')));
+    await tester.pumpAndSettle();
+    await tester.enterText(folder, '');
+    await tester.pumpAndSettle();
+    await review(tester);
+    expect(renderer.values, isNot(contains('folder')));
+    expect(renderer.values['host'], 'a');
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.cancel')));
+    await tester.pumpAndSettle();
+    await running;
+    expect(app.sessions, isEmpty);
+  });
+
+  testWidgets('with many variables there is room to choose the hosts, and the '
+      'commands are read apart', (tester) async {
+    final app = FakeVaelik()
+      ..hostList = [for (final id in 'abcdefgh'.split('')) _host(id)];
+    final container = fakeContainer(app);
+    final context = await window(
+      tester,
+      container,
+      size: const Size(1280, 800),
+    );
+    renderer.output = 'uptime';
+    final running = showRunOnHosts(
+      context,
+      container,
+      _snippet(asked: [for (var i = 0; i < 7; i++) 'v$i']),
+    );
+    await tester.pumpAndSettle();
+    final host = find.byKey(const ValueKey('runOnHosts.host.h'));
+    Future<void> toHost() async {
+      await tester.scrollUntilVisible(host, 50, scrollable: choosing);
+      await tester.pumpAndSettle();
+      expect(host.hitTestable(), findsOneWidget);
+    }
+
+    await toHost();
+    expect(
+      find.byKey(const ValueKey('runOnHosts.filter')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(host);
+    await tester.pumpAndSettle();
+    expect(_shown(tester), isNot(contains('uptime')));
+
+    await review(tester);
+    expect(host, findsNothing);
+    expect(_shown(tester), contains('uptime'));
+    expect(_shown(tester), contains('h.example.com'));
+    // Enter held down on «Review» does not approve them.
+    final back = find.byKey(const ValueKey('runOnHosts.back'));
+    expect(
+      Focus.of(
+        tester.element(find.descendant(of: back, matching: find.byType(Text))),
+      ).hasPrimaryFocus,
+      isTrue,
+    );
+
+    // Back, what was chosen still is.
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    await toHost();
+    expect(tester.widget<CheckboxListTile>(host).value, isTrue);
+    await review(tester);
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.run')));
+    await tester.pumpAndSettle();
+    await running;
+    final tab = container.read(tabsProvider).current as SessionTab;
+    expect(tab.panes.controllers.map((c) => c.hostId), ['h']);
+  });
+
+  testWidgets('two panes alike are told apart in the review', (tester) async {
+    final app = FakeVaelik();
+    final container = fakeContainer(app);
+    twoAlike(app, container);
+    final context = await window(tester, container);
+    renderer.output = 'uptime';
+    for (final snippet in [
+      _snippet(imported: false),
+      _snippet(asked: ['value']),
+    ]) {
+      final running = runSnippet(context, container, snippet);
+      await tester.pumpAndSettle();
+      expect(find.text('zsh 1'), findsOneWidget);
+      expect(find.text('zsh 2'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await running;
+    }
+  });
+
+  testWidgets('a pane that closed during the review is named as left out', (
+    tester,
+  ) async {
+    final app = FakeVaelik();
+    final container = fakeContainer(app);
+    final (a, b) = twoAlike(app, container);
+    a.start();
+    b.start();
+    final context = await window(tester, container);
+    renderer.output = 'uptime';
+    final running = runSnippet(context, container, _snippet(imported: false));
+    await tester.pumpAndSettle();
+    app.events[b.session]!.add(
+      event(SessionEventKind.closed, closed: const ClosedView(exitCode: 1)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('snippet.review.run')));
+    await tester.pumpAndSettle();
+    await running;
+    expect(app.sessions.first.sentTexts, ['uptime\n']);
+    expect(app.sessions.last.sentTexts, isEmpty);
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l.snippetNotSentTo('zsh 2')), findsOneWidget);
+    // It has no shell to send it to.
+    expect(find.text(l.snippetSendAgain), findsNothing);
+  });
+
+  testWidgets('sending it again to a pane with another shell is reviewed', (
+    tester,
+  ) async {
+    final snippet = _snippet(imported: false);
+    final app = FakeVaelik()..snippetList = [snippet];
+    final container = fakeContainer(app);
+    final (a, b) = twoAlike(app, container);
+    a.start();
+    b.start();
+    final context = await window(tester, container);
+    renderer.output = 'uptime';
+    final running = runSnippet(context, container, snippet);
+    await tester.pumpAndSettle();
+    b.start();
+    await tester.tap(find.byKey(const ValueKey('snippet.review.run')));
+    await tester.pumpAndSettle();
+    await running;
+    expect(app.sessions.last.sentTexts, isEmpty);
+
+    final l = lookupAppLocalizations(const Locale('en'));
+    renderer.output = 'uptime again';
+    await tester.tap(find.text(l.snippetSendAgain));
+    await tester.pumpAndSettle();
+    expect(app.sessions.last.sentTexts, isEmpty);
+    expect(find.text('zsh 2'), findsOneWidget);
+    expect(find.text('zsh 1'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('snippet.review.run')));
+    await tester.pumpAndSettle();
+    expect(app.sessions.first.sentTexts, ['uptime\n']);
+    expect(app.sessions.last.sentTexts, ['uptime again\n']);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('a host that is not connected yet is not sent anything', (
+    tester,
+  ) async {
+    final app = FakeVaelik()..hostList = [_host('a')];
+    final container = fakeContainer(app);
+    container.read(tabsProvider.notifier).openHost(app.hostList.single);
+    final context = await window(tester, container);
+    renderer.output = 'uptime';
+    await runSnippet(context, container, _snippet(imported: false));
+    await tester.pumpAndSettle();
+    expect(app.sessions.single.sentTexts, isEmpty);
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l.snippetNotSentTo('a')), findsOneWidget);
   });
 
   test('a Telnet host starts without its snippet', () async {

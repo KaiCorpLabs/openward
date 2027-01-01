@@ -2,17 +2,20 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart' show appMessenger, appNavigator;
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
 import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
 import '../terminal/visible_text.dart';
+import '../tabs/drag.dart' show paneTitle;
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
+import '../ui/announcer.dart' show announce;
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -52,6 +55,24 @@ List<TerminalController> snippetTargets(ProviderContainer ref) {
   ];
 }
 
+/// What each terminal of the front tab is called, as its pane's header says:
+/// numbered where two are alike. As they are now: one that closes would
+/// number the others anew.
+Map<TerminalController, String> snippetTargetNames(
+  BuildContext context,
+  ProviderContainer ref,
+) {
+  final tab = ref.read(tabsProvider).current;
+  if (tab is! SessionTab) return const {};
+  return {
+    for (final MapEntry(key: pane, value: name) in paneNames(
+      tab.panes,
+      (p) => paneTitle(context, p),
+    ).entries)
+      ?pane.controller: name,
+  };
+}
+
 /// The values a pane fills in itself: its host, address, user and port.
 Map<String, String> builtinValues(
   ProviderContainer ref,
@@ -79,12 +100,30 @@ Map<String, String> builtinValuesForHost(HostView host) => {
   'port': '${host.port}',
 };
 
-String snippetDestination(TerminalController c) {
+/// Where `c` is, called `name` (its title, by default).
+String snippetDestination(TerminalController c, {String? name}) {
   final connected = c.connected;
+  final title = name ?? c.displayTitle;
   return connected == null
-      ? c.displayTitle
-      : '${c.displayTitle} · ${connected.host}:${connected.port}';
+      ? title
+      : '$title · ${connected.host}:${connected.port}';
 }
+
+/// A field for each variable that `s` asks for, with its default value.
+Map<String, TextEditingController> snippetFields(SnippetView s) => {
+  for (final name in s.variables.asked)
+    name: TextEditingController(
+      text: s.spec.defaults.where((d) => d.name == name).firstOrNull?.value,
+    ),
+};
+
+/// What was written in them. One left empty has no value, and its variable
+/// is sent as it is written in the snippet.
+Map<String, String> snippetValues(Map<String, TextEditingController> fields) =>
+    {
+      for (final e in fields.entries)
+        if (e.value.text.isNotEmpty) e.key: e.value.text,
+    };
 
 String renderFor(
   ProviderContainer ref,
@@ -144,22 +183,45 @@ FutureOr<StartupCommand?> prepareStartupSnippet(
 
 /// Sends `s` to the front tab: the panes that receive while broadcasting,
 /// or the active one. Asks first for its variables and, with more than
-/// one pane, says where it goes. `typeOnly` leaves it without Enter.
+/// one pane, says where it goes. `typeOnly` leaves it without Enter. A pane
+/// whose session went meanwhile gets nothing, and a notice says so.
 /// `context` must outlive a change of tab (the root navigator's).
 Future<void> runSnippet(
   BuildContext context,
   ProviderContainer ref,
   SnippetView s, {
   bool? typeOnly,
+}) => _run(
+  context,
+  ref,
+  s,
+  targets: snippetTargets(ref),
+  names: snippetTargetNames(context, ref),
+  only: typeOnly ?? s.spec.typeOnly,
+);
+
+/// `again`: what was approved did not get there. It is another sending, so it
+/// is reviewed whatever it is.
+Future<void> _run(
+  BuildContext context,
+  ProviderContainer ref,
+  SnippetView s, {
+  required List<TerminalController> targets,
+  required Map<TerminalController, String> names,
+  required bool only,
+  bool again = false,
 }) async {
-  final targets = snippetTargets(ref);
   if (targets.isEmpty) return;
-  final only = typeOnly ?? s.spec.typeOnly;
   List<_SnippetSend> approved;
   if (s.variables.asked.isNotEmpty) {
     final answered = await showDialog<List<_SnippetSend>>(
       context: context,
-      builder: (_) => _RunDialog(snippet: s, targets: targets, typeOnly: only),
+      builder: (_) => _RunDialog(
+        snippet: s,
+        targets: targets,
+        names: names,
+        typeOnly: only,
+      ),
       useRootNavigator: true,
     );
     if (answered == null) return;
@@ -173,7 +235,8 @@ Future<void> runSnippet(
           text: renderFor(ref, s, c, const {}),
         ),
     ];
-    if (s.requiresReview ||
+    if (again ||
+        s.requiresReview ||
         s.variables.builtins.isNotEmpty ||
         targets.length > 1) {
       if (!await reviewSnippetCommands(
@@ -182,7 +245,10 @@ Future<void> runSnippet(
         commands: [
           for (final command in approved)
             SnippetCommand(
-              destination: snippetDestination(command.target),
+              destination: snippetDestination(
+                command.target,
+                name: names[command.target],
+              ),
               text: command.text,
             ),
         ],
@@ -192,11 +258,11 @@ Future<void> runSnippet(
       }
     }
   }
+  final missed = <TerminalController>[];
   for (final command in approved) {
     final c = command.target;
-    if (c.isDisposed ||
-        c.shellGeneration != command.generation ||
-        c.phase == Phase.closed) {
+    if (c.shellGeneration != command.generation || !_hasShell(c)) {
+      missed.add(c);
       continue;
     }
     final text = command.text;
@@ -207,6 +273,81 @@ Future<void> runSnippet(
     }
   }
   targets.first.focusTerminal?.call();
+  if (missed.isNotEmpty) {
+    _tellMissed(ref, s.id, missed, names: names, only: only);
+  }
+}
+
+/// A shell is there to read what is sent. One on this computer reads what
+/// came before it was ready.
+bool _hasShell(TerminalController c) =>
+    !c.isDisposed &&
+    switch (c.phase) {
+      Phase.closed || Phase.reconnecting => false,
+      Phase.connecting => c.isLocal,
+      Phase.connected || Phase.running => true,
+    };
+
+/// Says which terminals did not get the snippet `id`, and offers to send it
+/// to those still there. It keeps nothing of the snippet: the notice stays
+/// until it is closed, also through a lock.
+void _tellMissed(
+  ProviderContainer ref,
+  String id,
+  List<TerminalController> missed, {
+  required Map<TerminalController, String> names,
+  required bool only,
+}) {
+  final messenger = appMessenger.currentState;
+  if (messenger == null) return;
+  final l = messenger.context.l10n;
+  final text = l.snippetNotSentTo(
+    [for (final c in missed) visibleName(names[c] ?? c.displayTitle)]
+        .join(', '),
+  );
+  final there = [
+    for (final c in missed)
+      if (!c.isDisposed && c.phase != Phase.closed) c,
+  ];
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(text),
+      persist: true,
+      showCloseIcon: true,
+      action: there.isEmpty
+          ? null
+          : SnackBarAction(
+              label: l.snippetSendAgain,
+              onPressed: () {
+                final s = ref
+                    .read(snippetsProvider)
+                    .where((s) => s.id == id)
+                    .firstOrNull;
+                final window = appNavigator.currentContext;
+                if (s == null || window == null) return;
+                unawaited(
+                  _run(
+                    window,
+                    ref,
+                    s,
+                    targets: [
+                      for (final c in there)
+                        if (!c.isDisposed) c,
+                    ],
+                    names: names,
+                    only: only,
+                    again: true,
+                  ),
+                );
+              },
+            ),
+    ),
+  );
+  // A notice is a live region, which Flutter's Linux window does not tell
+  // the screen reader about.
+  if (defaultTargetPlatform == TargetPlatform.linux) {
+    announce(messenger.context, text);
+  }
 }
 
 typedef _SnippetSend = ({
@@ -299,11 +440,13 @@ class _RunDialog extends StatefulWidget {
   const _RunDialog({
     required this.snippet,
     required this.targets,
+    required this.names,
     required this.typeOnly,
   });
 
   final SnippetView snippet;
   final List<TerminalController> targets;
+  final Map<TerminalController, String> names;
   final bool typeOnly;
 
   @override
@@ -313,15 +456,7 @@ class _RunDialog extends StatefulWidget {
 class _RunDialogState extends State<_RunDialog> {
   Map<String, String> _shownValues = const {};
   List<_SnippetSend> _shownCommands = const [];
-  late final Map<String, TextEditingController> _fields = {
-    for (final name in widget.snippet.variables.asked)
-      name: TextEditingController(
-        text: widget.snippet.spec.defaults
-            .where((d) => d.name == name)
-            .firstOrNull
-            ?.value,
-      ),
-  };
+  late final _fields = snippetFields(widget.snippet);
 
   @override
   void dispose() {
@@ -331,10 +466,10 @@ class _RunDialogState extends State<_RunDialog> {
     super.dispose();
   }
 
-  Map<String, String> get _values => {
-    for (final e in _fields.entries)
-      if (e.value.text.isNotEmpty) e.key: e.value.text,
-  };
+  Map<String, String> get _values => snippetValues(_fields);
+
+  String _where(TerminalController t) =>
+      visibleName(snippetDestination(t, name: widget.names[t]));
 
   void _send() {
     if (!mapEquals(_shownValues, _values)) {
@@ -373,24 +508,19 @@ class _RunDialogState extends State<_RunDialog> {
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: c.border)),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (many)
-              SizedBox(
-                width: 90,
-                child: Text(
-                  visibleName(snippetDestination(t)),
-                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-                ),
+              Text(
+                _where(t),
+                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
               ),
-            Expanded(
-              child: Text.rich(
-                visibleText(
-                  text,
-                  style: monoStyle(context, size: 12, color: c.text),
-                  mark: monoStyle(context, size: 12, color: c.warn),
-                ),
+            Text.rich(
+              visibleText(
+                text,
+                style: monoStyle(context, size: 12, color: c.text),
+                mark: monoStyle(context, size: 12, color: c.warn),
               ),
             ),
           ],
@@ -456,11 +586,7 @@ class _RunDialogState extends State<_RunDialog> {
                       child: Text(
                         many
                             ? l.runSnippetBroadcast(widget.targets.length)
-                            : l.runSnippetIn(
-                                visibleName(
-                                  snippetDestination(widget.targets.first),
-                                ),
-                              ),
+                            : l.runSnippetIn(_where(widget.targets.first)),
                         style: TextStyle(
                           fontSize: OwText.small,
                           fontWeight: FontWeight.w600,

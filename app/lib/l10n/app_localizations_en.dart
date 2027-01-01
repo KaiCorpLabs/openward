@@ -13,11 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get about => 'About';
 
   @override
-  String aboutVersion(String version) {
-    return 'Vaelik $version';
-  }
-
-  @override
   String get accessibility => 'Accessibility';
 
   @override
@@ -165,6 +160,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get announceOutput => 'Read new output aloud';
+
+  @override
+  String get announceOutputHelp =>
+      'With a screen reader, says what appears in the terminal once it stops, just as it is shown: a password that a program prints too. Not in full-screen programs.';
+
+  @override
+  String announceOutputMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more lines above',
+      one: '1 more line above',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String announcePrompt(String name) {
     return '$name asks something before going on';
   }
@@ -172,6 +185,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String announceReconnecting(String name) {
     return '$name: dropped, reconnecting';
+  }
+
+  @override
+  String announceTransferFailed(String name, String why) {
+    return '“$name” was not copied: $why';
+  }
+
+  @override
+  String announceTransfersDone(int failed) {
+    String _temp0 = intl.Intl.pluralLogic(
+      failed,
+      locale: localeName,
+      other: 'Transfers finished, $failed failed',
+      one: 'Transfers finished, 1 failed',
+      zero: 'Transfers finished',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -702,7 +732,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get commandNotSent =>
+      'This command was not sent. If you try again, it will not be sent:';
+
+  @override
   String get commandPalette => 'Command palette';
+
+  @override
+  String get commandWaiting => 'Once connected, this command will be sent:';
+
+  @override
+  String get commandWaitingTyped =>
+      'Once connected, this command will be left typed:';
 
   @override
   String get conflictChoose => '. Choose what to do with each:';
@@ -1065,6 +1106,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String deleteKeyUsed(String who) {
     return '$who use it: they will still name it and not be able to log in with it.';
+  }
+
+  @override
+  String deleteSnippetInUse(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts run it on connecting and will stop doing so.',
+      one: '1 host runs it on connecting and will stop doing so.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deleteSnippetTitle(String name) {
+    return 'Delete the snippet “$name”?';
   }
 
   @override
@@ -1773,6 +1830,23 @@ class AppLocalizationsEn extends AppLocalizations {
       'The log does not make clear which address it connected to. Type it yourself to connect.';
 
   @override
+  String logsHitsInLogs(int total, int logs) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total matches',
+      one: '1 match',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      logs,
+      locale: localeName,
+      other: '$logs logs',
+      one: '1 log',
+    );
+    return '$_temp0 in $_temp1';
+  }
+
+  @override
   String get menuTab => 'Tab';
 
   @override
@@ -2363,9 +2437,6 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get importFrom => 'Import from ~/.ssh/config';
 
   @override
   String get importFromSshConfig => 'Import from ~/.ssh/config';
@@ -3445,28 +3516,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String logsHits(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count matches',
-      one: '1 match',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String logsHitsIn(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'in $count logs',
-      one: 'in 1 log',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get logsHost => 'host';
 
   @override
@@ -3576,9 +3625,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsOpenHere => 'Open here';
-
-  @override
-  String get logsPick => 'Pick a session to see the last that was seen.';
 
   @override
   String get logsRecorded => 'Recorded';
@@ -3843,9 +3889,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moreActions => 'More actions';
-
-  @override
-  String get moreOptions => 'More options';
 
   @override
   String get moshFallbackNoClient =>
@@ -4444,9 +4487,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get open => 'Open';
 
   @override
-  String get openATerminalFirst => 'Open a terminal to run it';
-
-  @override
   String get openAction => 'Open';
 
   @override
@@ -4582,6 +4622,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paletteChoose => 'choose';
 
   @override
+  String get paletteClose => 'close';
+
+  @override
   String get paletteCloseOtherTabs => 'Close the other tabs';
 
   @override
@@ -4614,6 +4657,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paletteOnlyActions => 'actions only';
+
+  @override
+  String get paletteOpen => 'open';
 
   @override
   String get paletteRecent => 'Recent';
@@ -4702,6 +4748,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String pasteOnlyHere(String name) {
     return 'Paste only in $name';
+  }
+
+  @override
+  String pasteSendTo(String name) {
+    return 'Send to: $name';
   }
 
   @override
@@ -4864,6 +4915,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String postQuantumKex(String kex) {
     return '$kex (post-quantum)';
   }
+
+  @override
+  String get postQuantumTip =>
+      'Post-quantum: the key exchange is designed so that whoever records the connection today cannot decrypt it later with a quantum computer.';
 
   @override
   String get pressEnterAtTheEnd => 'Press Enter at the end';
@@ -5428,6 +5483,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get repeatPassphrase => 'Again';
 
   @override
+  String replaceWorkspaceBody(String before, String after) {
+    return 'It now keeps $before. It will keep the open tabs instead: $after. This cannot be undone.';
+  }
+
+  @override
+  String replaceWorkspaceTitle(String name) {
+    return 'Replace “$name”?';
+  }
+
+  @override
   String get reportCopied => 'Copied. Paste it in your report.';
 
   @override
@@ -5704,6 +5769,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sidebarWider => 'Wider';
 
   @override
+  String snippetNotSentTo(String names) {
+    return 'Not sent to $names: the session was not ready, or it changed.';
+  }
+
+  @override
   String get snippetReviewHelp =>
       'Exactly this text will be sent. Review every line and destination before continuing.';
 
@@ -5752,9 +5822,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String saveKeyFailed(String error) {
     return 'Could not save the key: $error';
   }
-
-  @override
-  String get saveNewHost => 'Save a new host';
 
   @override
   String get saveOpenTabs => 'Save the open tabs…';
@@ -5914,9 +5981,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serialPortMissing => 'Pick the port.';
 
   @override
-  String get serialPortsAgain => 'Look again';
-
-  @override
   String get serialPortsNone => 'No serial port is connected.';
 
   @override
@@ -5924,9 +5988,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serialSendBreak => 'Send a break down the serial port';
-
-  @override
-  String get serialShort => 'Serial';
 
   @override
   String get serialStopBits => 'Stop bits';
@@ -6076,7 +6137,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutMenu => 'Open the menu';
 
   @override
-  String get shortcutNewHost => 'Saves a new host';
+  String get shortcutNewHost => 'Creates a new host';
 
   @override
   String get shortcutNextTab => 'Next tab';
@@ -6277,6 +6338,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String snippetScriptExample(String open, String close) {
     return 'sudo systemctl restart ${open}service$close';
   }
+
+  @override
+  String get snippetSendAgain => 'Repeat there';
 
   @override
   String get snippetTypeOnlyNote => 'It is left typed, without pressing Enter.';
@@ -6720,9 +6784,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeForLight => 'Light theme';
-
-  @override
-  String get themeHelp => 'Light: Papel. Dark: Grafito.';
 
   @override
   String get themeLight => 'Light';
@@ -7348,6 +7409,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get whatsNew => 'What\'s new';
 
   @override
+  String get whatsNewAll => 'Show earlier news too';
+
+  @override
   String get whatsNewIntro =>
       'All you did with your previous client, here now. You see this once; it is also in Settings › General.';
 
@@ -7372,6 +7436,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get withoutPassphrase => 'No passphrase';
+
+  @override
+  String get workspaceNameTaken =>
+      'There is already a workspace with that name.';
 
   @override
   String workspaceNumbered(int number) {

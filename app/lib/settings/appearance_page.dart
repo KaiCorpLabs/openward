@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
+import '../core/errors.dart' show showPlainErrorNotice;
 import '../core/settings.dart';
+import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../terminal/palette.dart';
 import '../terminal/scheme_import.dart';
@@ -35,11 +36,7 @@ const _terminalFonts = [
 ];
 
 /// A contrast ratio as the language writes decimals: 4,5 or 4.5.
-String _ratio(AppLocalizations l, double value) =>
-    NumberFormat.decimalPatternDigits(
-      locale: l.localeName,
-      decimalDigits: 1,
-    ).format(value);
+String _ratio(AppLocalizations l, double value) => formatDecimal(l, value, 1);
 
 /// A theme's name as the gallery shows it: «Nativo (oscuro)».
 String themeName(AppLocalizations l, OwTheme t) {
@@ -677,8 +674,7 @@ class _Layers extends ConsumerWidget {
       scheme = null;
     }
     if (scheme == null) {
-      messenger.showSnackBar(SnackBar(content: Text(l.importSchemeFailed)));
-      return;
+      return showPlainErrorNotice(messenger, l.importSchemeFailed);
     }
     final imported = scheme;
     container
@@ -863,12 +859,7 @@ class _Accessibility extends ConsumerWidget {
                   for (final h in {...Settings.lineHeights, s.lineHeight})
                     DropdownMenuItem(
                       value: h,
-                      child: Text(
-                        NumberFormat.decimalPatternDigits(
-                          locale: l.localeName,
-                          decimalDigits: 2,
-                        ).format(h),
-                      ),
+                      child: Text(formatDecimal(l, h, 2)),
                     ),
                 ],
                 onChanged: (v) =>

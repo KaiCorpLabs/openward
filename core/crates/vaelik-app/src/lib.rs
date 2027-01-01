@@ -641,8 +641,8 @@ impl App {
         Ok(())
     }
 
-    /// Brings back the last host or group deleted (see
-    /// [`Vault::undo_delete`]). Its tunnels come back closed.
+    /// Brings back the last host, group, snippet or tunnel deleted (see
+    /// [`Vault::undo_delete`]). Tunnels come back closed.
     pub fn undo_delete(&self, id: ItemId) -> vault::Result<()> {
         self.vault().undo_delete(id)
     }
@@ -2028,6 +2028,14 @@ mod tests {
         assert_eq!(back.len(), 1);
         assert_eq!((back[0].id, &back[0].state), (tunnel, &TunnelState::Closed));
         assert_eq!(back[0].host_label, "db");
+
+        // And so is one that was deleted alone.
+        app.delete(tunnel).unwrap();
+        assert!(app.tunnels().is_empty());
+        app.undo_delete(tunnel).unwrap();
+        let back = app.tunnels();
+        assert_eq!(back.len(), 1);
+        assert_eq!((back[0].id, &back[0].state), (tunnel, &TunnelState::Closed));
     }
 
     /// Each of this device's defaults is set on its own: turning one on

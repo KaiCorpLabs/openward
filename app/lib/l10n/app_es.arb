@@ -1,14 +1,6 @@
 {
   "@@locale": "es",
   "about": "Acerca de",
-  "aboutVersion": "Vaelik {version}",
-  "@aboutVersion": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "accessibility": "Accesibilidad",
   "add": "Añadir",
   "addCertificate": "+ Añadir certificado",
@@ -123,6 +115,16 @@
       }
     }
   },
+  "announceOutput": "Leer la salida nueva",
+  "announceOutputHelp": "Con un lector de pantalla, dice lo que sale en el terminal cuando se detiene, tal como se ve: también una contraseña que muestre un programa. No lo hace en los programas a pantalla completa.",
+  "announceOutputMore": "{count, plural, =1{1 línea más arriba} other{{count} líneas más arriba}}",
+  "@announceOutputMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "announcePrompt": "{name} pregunta algo antes de seguir",
   "@announcePrompt": {
     "placeholders": {
@@ -136,6 +138,25 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "announceTransferFailed": "No se ha copiado «{name}»: {why}",
+  "@announceTransferFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "why": {
+        "type": "String"
+      }
+    }
+  },
+  "announceTransfersDone": "{failed, plural, =0{Transferencias terminadas} =1{Transferencias terminadas, 1 con error} other{Transferencias terminadas, {failed} con error}}",
+  "@announceTransfersDone": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
       }
     }
   },
@@ -236,7 +257,7 @@
       }
     }
   },
-  "broadcastBanner": "{count, plural, =1{Broadcast: lo que escribas va a 1 de {total} paneles ({names}).} other{Broadcast: lo que escribas va a {count} de {total} paneles ({names}).}}",
+  "broadcastBanner": "{count, plural, =1{Difusión: lo que escribas va a 1 de {total} paneles ({names}).} other{Difusión: lo que escribas va a {count} de {total} paneles ({names}).}}",
   "@broadcastBanner": {
     "placeholders": {
       "count": {
@@ -258,9 +279,9 @@
       }
     }
   },
-  "broadcastOff": "Apagar el broadcast",
-  "broadcastOn": "Broadcast en esta pestaña",
-  "broadcastPasteAlways": "Con broadcast, pegar siempre lo pregunta, aunque sea una línea.",
+  "broadcastOff": "Apagar la difusión",
+  "broadcastOn": "Difusión en esta pestaña",
+  "broadcastPasteAlways": "Con la difusión encendida, pegar siempre lo pregunta, aunque sea una línea.",
   "broadcastPasteBody": "{count, plural, =1{Va a {names}. Es 1 línea.} other{Va a {names}. Son {count} líneas, y cada una puede ejecutarse al llegar.}}",
   "@broadcastPasteBody": {
     "placeholders": {
@@ -280,7 +301,7 @@
       }
     }
   },
-  "broadcastStatus": "{count, plural, =1{Broadcast · 1 panel} other{Broadcast · {count} paneles}}",
+  "broadcastStatus": "{count, plural, =1{Difusión · 1 panel} other{Difusión · {count} paneles}}",
   "@broadcastStatus": {
     "placeholders": {
       "count": {
@@ -534,7 +555,10 @@
       }
     }
   },
+  "commandNotSent": "Este comando no se ha enviado. Si vuelves a intentarlo, no se enviará:",
   "commandPalette": "Paleta de comandos",
+  "commandWaiting": "Al conectar se enviará este comando:",
+  "commandWaitingTyped": "Al conectar se dejará escrito este comando:",
   "conflictChoose": ". Elige qué hacer con cada uno:",
   "conflictCopy": "{count, plural, other{Copiar {count}}}",
   "@conflictCopy": {
@@ -854,6 +878,22 @@
   "@deleteKeyUsed": {
     "placeholders": {
       "who": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteSnippetInUse": "{count, plural, =1{1 host lo ejecuta al conectar y dejará de hacerlo.} other{{count} hosts lo ejecutan al conectar y dejarán de hacerlo.}}",
+  "@deleteSnippetInUse": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteSnippetTitle": "¿Eliminar el snippet «{name}»?",
+  "@deleteSnippetTitle": {
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
@@ -1560,6 +1600,17 @@
   "jumpInvalid": "Escribe el salto como usuario@host:puerto.",
   "keyMenu": "Menú",
   "logAddressUnclear": "El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.",
+  "logsHitsInLogs": "{total, plural, =1{1 coincidencia} other{{total} coincidencias}} en {logs, plural, =1{1 registro} other{{logs} registros}}",
+  "@logsHitsInLogs": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "logs": {
+        "type": "int"
+      }
+    }
+  },
   "menuTab": "Pestaña",
   "nameNotText": "El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.",
   "namesNotText": "{count, plural, =1{Se deja 1 elemento: su nombre no es texto válido.} other{Se dejan {count} elementos: sus nombres no son texto válido.}}",
@@ -1965,7 +2016,6 @@
       }
     }
   },
-  "importFrom": "Importar de ~/.ssh/config",
   "importFromSshConfig": "Importar de ~/.ssh/config",
   "importHostsTitle": "Importar hosts",
   "importIntoGroup": "Se guardan en el grupo «~/.ssh/config». Un host trae consigo los hosts por los que salta.",
@@ -2842,22 +2892,6 @@
       }
     }
   },
-  "logsHits": "{count, plural, =1{1 coincidencia} other{{count} coincidencias}}",
-  "@logsHits": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "logsHitsIn": "{count, plural, =1{en 1 registro} other{en {count} registros}}",
-  "@logsHitsIn": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "logsHost": "host",
   "logsIncomplete": "Incompleto",
   "logsKeep": "Borrar los registros pasados",
@@ -2914,7 +2948,6 @@
   "logsOpen": "Abrir el registro",
   "logsOpenEntry": "Abierta",
   "logsOpenHere": "Abrir aquí",
-  "logsPick": "Elige una sesión para ver lo último que se vio.",
   "logsRecorded": "Con registro",
   "logsSaved": "Guardadas",
   "logsSavedCount": "{count, plural, =1{1 guardado} other{{count} guardados}}",
@@ -3083,7 +3116,6 @@
   "missingSocket": "Falta la ruta del socket del agente.",
   "monthsShort": "ene,feb,mar,abr,may,jun,jul,ago,sept,oct,nov,dic",
   "moreActions": "Más acciones",
-  "moreOptions": "Más opciones",
   "moshFallbackNoClient": "sin Mosh: falta mosh-client en este equipo (brew install mosh, o apt install mosh) · sigue por SSH",
   "moshFallbackNoServer": "sin Mosh: el servidor no tiene mosh-server · sigue por SSH",
   "moshFallbackNoUdp": "sin Mosh: no llega el UDP del servidor (un cortafuegos, o una red que no lo deja pasar) · sigue por SSH",
@@ -3267,7 +3299,7 @@
       }
     }
   },
-  "newsPanesTitle": "Paneles y broadcast",
+  "newsPanesTitle": "Paneles y difusión",
   "newsPanesTitle2": "Paneles sin adivinar",
   "newsSearchBody": "{keys} abre la paleta con las pestañas abiertas, las conexiones recientes, los hosts, las acciones y lo que ya ejecutaste. Empieza por > para ver solo las acciones.",
   "@newsSearchBody": {
@@ -3439,7 +3471,6 @@
   "onlyTheServer": "Solo el servidor",
   "onlyThisComputer": "Solo este equipo",
   "open": "Abrir",
-  "openATerminalFirst": "Abre un terminal para ejecutarlo",
   "openAction": "Abrir",
   "openCount": "{count, plural, =1{1 abierto} other{{count} abiertos}}",
   "@openCount": {
@@ -3546,8 +3577,9 @@
     }
   },
   "paletteActions": "Acciones",
-  "paletteBroadcast": "Broadcast en esta pestaña (encender o apagar)",
+  "paletteBroadcast": "Difusión en esta pestaña (encender o apagar)",
   "paletteChoose": "elegir",
+  "paletteClose": "cerrar",
   "paletteCloseOtherTabs": "Cerrar las demás pestañas",
   "paletteDo": "hacer",
   "paletteDuplicateTab": "Duplicar la pestaña",
@@ -3559,6 +3591,7 @@
   "paletteLockVault": "Bloquear vault",
   "paletteNothing": "Nada coincide.",
   "paletteOnlyActions": "solo acciones",
+  "paletteOpen": "abrir",
   "paletteRecent": "Recientes",
   "paletteRenameTab": "Renombrar la pestaña…",
   "paletteRun": "ejecutar",
@@ -3594,6 +3627,14 @@
   "pasteMultiTitle": "¿Pegar varias líneas?",
   "pasteOnlyHere": "Pegar solo en {name}",
   "@pasteOnlyHere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pasteSendTo": "Enviar a: {name}",
+  "@pasteSendTo": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -3723,6 +3764,7 @@
       }
     }
   },
+  "postQuantumTip": "Poscuántico: el intercambio de claves está pensado para que quien grabe hoy la conexión no pueda descifrarla más adelante con un ordenador cuántico.",
   "pressEnterAtTheEnd": "Pulsar Intro al final",
   "pressEnterAtTheEndNote": "Apágalo para dejar el comando escrito y revisarlo antes de ejecutarlo.",
   "preview": "Vista previa",
@@ -4172,6 +4214,25 @@
   "renameWorkspace": "Renombrar el espacio de trabajo",
   "reopenTab": "Reabrir la pestaña cerrada",
   "repeatPassphrase": "Repítela",
+  "replaceWorkspaceBody": "Ahora guarda {before}. Pasará a guardar las pestañas abiertas: {after}. Esto no se puede deshacer.",
+  "@replaceWorkspaceBody": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "replaceWorkspaceTitle": "¿Reemplazar «{name}»?",
+  "@replaceWorkspaceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "reportCopied": "Copiado. Pégalo en tu informe.",
   "reportCore": "núcleo",
   "reportCounts": "Hosts: {hosts} · grupos: {groups} · túneles: {tunnels} · identidades: {identities} · snippets: {snippets}",
@@ -4346,7 +4407,7 @@
       }
     }
   },
-  "runSnippetBroadcast": "Va a los {count} paneles que reciben el broadcast",
+  "runSnippetBroadcast": "Va a los {count} paneles que reciben la difusión",
   "@runSnippetBroadcast": {
     "placeholders": {
       "count": {
@@ -4368,6 +4429,14 @@
   "shrinkPane": "Encoger el panel",
   "sidebarNarrower": "Más estrecha",
   "sidebarWider": "Más ancha",
+  "snippetNotSentTo": "No se ha enviado a {names}: su sesión no estaba lista o ha cambiado.",
+  "@snippetNotSentTo": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "snippetReviewHelp": "Se enviará exactamente este texto. Revisa todas las líneas y el destino antes de continuar.",
   "snippetStartupReview": "Snippet al conectar",
   "@runSnippetTitle": {
@@ -4404,7 +4473,6 @@
       }
     }
   },
-  "saveNewHost": "Guardar un host nuevo",
   "saveOpenTabs": "Guardar las pestañas abiertas…",
   "saveTabsNeedsTabs": "Abre alguna pestaña para poder guardarla.",
   "saveWorkspaceIntro": "Las pestañas de terminal y de archivos abiertas, con sus paneles. Al abrirlo, cada panel se conecta de nuevo.",
@@ -4509,11 +4577,9 @@
   "serialOpenTitle": "Abrir un puerto serie",
   "serialParity": "Paridad",
   "serialPortMissing": "Elige el puerto.",
-  "serialPortsAgain": "Buscar otra vez",
   "serialPortsNone": "No hay ningún puerto serie conectado.",
   "serialPortsTooltip": "Los puertos de este equipo",
   "serialSendBreak": "Enviar un break por el puerto serie",
-  "serialShort": "Serie",
   "serialStopBits": "Bits de parada",
   "serialSummary": "{baud} baudios, {frame}, {flow}",
   "@serialSummary": {
@@ -4612,7 +4678,7 @@
   "shortcutLastTab": "Ir a la última pestaña",
   "shortcutLocal": "Abre un terminal local",
   "shortcutMenu": "Abrir el menú",
-  "shortcutNewHost": "Guarda un host nuevo",
+  "shortcutNewHost": "Crea un nuevo host",
   "shortcutNextTab": "Pestaña siguiente",
   "shortcutPalette": "Buscar en todo: hosts, pestañas y acciones",
   "shortcutPermissions": "Permisos",
@@ -4702,6 +4768,7 @@
       }
     }
   },
+  "snippetSendAgain": "Repetir ahí",
   "snippetTypeOnlyNote": "Se deja escrito, sin pulsar Intro.",
   "snippetWithEnter": "Con Intro al final.",
   "snippets": "Snippets",
@@ -4714,7 +4781,7 @@
     }
   },
   "snippetsEllipsis": "Snippets…",
-  "snippetsHowToRun": "En un terminal: {shortcut} o el botón «Snippets» de la barra de estado. Con broadcast, van a todos los paneles que reciben.",
+  "snippetsHowToRun": "En un terminal: {shortcut} o el botón «Snippets» de la barra de estado. Con la difusión encendida, van a todos los paneles que reciben.",
   "@snippetsHowToRun": {
     "placeholders": {
       "shortcut": {
@@ -4796,7 +4863,7 @@
   "startHere": "Empieza aquí",
   "startShortcutHosts": "todos los hosts",
   "startShortcutLocal": "terminal local",
-  "startShortcutNewHost": "host nuevo",
+  "startShortcutNewHost": "nuevo host",
   "startShortcutSearch": "buscar",
   "startTitle": "Inicio",
   "starting": "Arrancando…",
@@ -4883,7 +4950,7 @@
       }
     }
   },
-  "systemByBanner": "Por el banner del servidor:",
+  "systemByBanner": "Por el mensaje del servidor:",
   "systemByOsRelease": "Por /etc/os-release:",
   "systemContrast": "Alto contraste si lo pide el sistema",
   "systemContrastHelp": "Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste.",
@@ -4899,7 +4966,7 @@
       }
     }
   },
-  "systemNotYet": "Se sabrá al conectar, por el banner del servidor.",
+  "systemNotYet": "Se sabrá al conectar, por el mensaje del servidor.",
   "systemOnNextConnection": "Se leerá al conectar a «{name}».",
   "@systemOnNextConnection": {
     "placeholders": {
@@ -4977,7 +5044,7 @@
   "termiusIntroLinux": "Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero del sistema. Si el llavero está cerrado, te pedirá su contraseña; si está abierto, la entrega sin preguntar. Vaelik solo la lee si pulsas «Continuar».",
   "termiusIntroWindows": "Termius guarda tus hosts cifrados en este equipo, con la clave en el Administrador de credenciales de Windows. Windows la entrega sin preguntar: Vaelik solo la lee si pulsas «Continuar».",
   "termiusLeaves": "No se trae",
-  "termiusLeavesChains": "Cadenas de saltos (host chaining): añádelas a mano",
+  "termiusLeavesChains": "Saltos entre hosts: añádelos a mano",
   "termiusLeavesKeys": "Claves privadas: se busca la misma en ~/.ssh, o se guarda allí si lo pides",
   "termiusLeavesPasswords": "Contraseñas y frases de paso",
   "termiusLeavesSerial": "Hosts de puerto serie; los de Mosh entran como SSH",
@@ -4993,7 +5060,6 @@
   "themeDark": "Oscuro",
   "themeForDark": "Tema en oscuro",
   "themeForLight": "Tema en claro",
-  "themeHelp": "En claro, Papel; en oscuro, Grafito.",
   "themeLight": "Claro",
   "themeSlotHiddenDark": "Se verá cuando el sistema esté en oscuro.",
   "themeSlotHiddenLight": "Se verá cuando el sistema esté en claro.",
@@ -5452,7 +5518,7 @@
       }
     }
   },
-  "warnHostChain": "Las cadenas de saltos de Termius no se han traído: añade los saltos a mano en cada host.",
+  "warnHostChain": "Los saltos entre hosts de Termius no se han traído: añádelos a mano en cada host.",
   "warnIncludeTooDeep": "Include anidado demasiado hondo{at}.",
   "@warnIncludeTooDeep": {
     "placeholders": {
@@ -5618,6 +5684,7 @@
   "welcomeNoConfig": "No hemos encontrado hosts en ~/.ssh/config. Podrás añadirlos a mano en un momento.",
   "welcomeTitle": "Te damos la bienvenida a Vaelik",
   "whatsNew": "Qué hay de nuevo",
+  "whatsNewAll": "Ver también lo anterior",
   "whatsNewIntro": "Todo lo que hacías con tu cliente anterior, ya aquí. Lo verás una vez; está también en Ajustes › General.",
   "whatsNewReport": "¿Algo no va? Ajustes › General › Informar de un problema copia lo que hace falta para contarlo.",
   "whereItIs": "Dónde está",
@@ -5626,6 +5693,7 @@
   "withEnter": "Intro al final",
   "withPassphrase": "Con frase de paso",
   "withoutPassphrase": "Sin frase de paso",
+  "workspaceNameTaken": "Ya hay un espacio de trabajo con ese nombre.",
   "workspaceNumbered": "Espacio {number}",
   "@workspaceNumbered": {
     "placeholders": {
