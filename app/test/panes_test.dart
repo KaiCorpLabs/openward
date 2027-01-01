@@ -314,7 +314,8 @@ void main() {
     expect(told, 1);
     expect(panes.leaves, [b, c, a]);
     final root = panes.root as PaneSplit;
-    expect((root.axis, root.first), (Axis.vertical, same(b)));
+    expect(root.axis, Axis.vertical);
+    expect(root.first, same(b));
     expect((root.second as PaneSplit).axis, Axis.horizontal);
     expect(panes.active, same(a));
     expect(panes.maximized, isNull);
