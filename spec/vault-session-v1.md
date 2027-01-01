@@ -57,6 +57,8 @@ was. Closed at the lock, and answered as cancelled:
 - whatever asks for a credential: a dialog with an obscured field, a session's
   or an SFTP connection's question, a pasted private key;
 - the question about quitting, which is asked again in front of the lock screen;
+- the notice that offers to undo the last deletion: what was deleted is kept in
+  memory to bring it back, and the lock drops it;
 - everything opened on top of one of them.
 
 One that opens once locked closes too. `lock_routes.dart` finds them by what
