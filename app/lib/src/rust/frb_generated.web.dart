@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/address.dart';
 import 'api/app.dart';
 import 'api/backups.dart';
 import 'api/credentials.dart';
@@ -1240,6 +1241,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TagCount dco_decode_tag_count(dynamic raw);
+
+  @protected
+  TargetProblem dco_decode_target_problem(dynamic raw);
+
+  @protected
+  TargetView dco_decode_target_view(dynamic raw);
 
   @protected
   TermFrame dco_decode_term_frame(dynamic raw);
@@ -2743,6 +2750,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TagCount sse_decode_tag_count(SseDeserializer deserializer);
+
+  @protected
+  TargetProblem sse_decode_target_problem(SseDeserializer deserializer);
+
+  @protected
+  TargetView sse_decode_target_view(SseDeserializer deserializer);
 
   @protected
   TermFrame sse_decode_term_frame(SseDeserializer deserializer);
@@ -4660,6 +4673,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tag_count(TagCount self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_target_problem(TargetProblem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_target_view(TargetView self, SseSerializer serializer);
 
   @protected
   void sse_encode_term_frame(TermFrame self, SseSerializer serializer);

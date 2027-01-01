@@ -276,6 +276,8 @@ impl Vault {
         let numbers: Vec<i64> = gone.iter().map(|a| a.row).collect();
         self.store.write_and_discard(&moved, &deleted, &numbers)?;
         self.aside.retain(|a| !numbers.contains(&a.row));
+        // It could name what is discarded: it does not come back.
+        self.last_deleted = None;
         for id in deleted {
             self.items.remove(&id);
         }

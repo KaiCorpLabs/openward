@@ -696,6 +696,11 @@ abstract class Vaelik implements RustOpaqueInterface {
 
   List<TunnelView> tunnels();
 
+  /// Brings back the host or group `id`, with its tunnels and what was
+  /// inside. Only the last one deleted, and not once the vault is locked:
+  /// otherwise it is not found, and nothing changes.
+  Future<void> undoDelete({required String id});
+
   Future<void> unlockDeviceVault();
 
   Future<void> unlockNative();

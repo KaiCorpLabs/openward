@@ -328,6 +328,29 @@ fn discarding_a_row_without_a_name_leaves_no_host_stranded() {
     assert_eq!(v.host(elsewhere).unwrap().group, Some(other));
 }
 
+/// It would come back into a group that is nowhere.
+#[test]
+fn a_deleted_host_does_not_come_back_once_something_is_discarded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = encrypted(&dir.path().join("vault.db"));
+    let team = v.create(group("team", None)).unwrap();
+    let web = v
+        .create(host("web", Some(team), Settings::default()))
+        .unwrap();
+    damage(&v, team);
+    reopen(&mut v);
+    // Until then it comes back as it was, in the group set aside.
+    v.delete(web).unwrap();
+    v.undo_delete(web).unwrap();
+    assert_eq!(v.host(web).unwrap().group, Some(team));
+
+    v.delete(web).unwrap();
+    let numbers: Vec<i64> = v.set_aside().iter().map(|a| a.row).collect();
+    assert_eq!(v.discard_set_aside(&numbers).unwrap(), 1);
+    assert!(matches!(v.undo_delete(web), Err(Error::NotFound(_))));
+    assert!(v.hosts().is_empty());
+}
+
 #[test]
 fn a_row_that_opens_again_comes_back_and_is_never_discarded() {
     let dir = tempfile::tempdir().unwrap();

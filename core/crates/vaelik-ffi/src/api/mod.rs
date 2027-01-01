@@ -1,5 +1,6 @@
 //! What flutter_rust_bridge turns into Dart (`app/lib/src/rust`).
 
+pub mod address;
 pub mod app;
 pub mod backups;
 pub mod highlight;

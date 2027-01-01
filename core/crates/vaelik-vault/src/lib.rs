@@ -127,12 +127,23 @@ pub struct Vault {
     unknown: usize,
     /// Rows that do not open. They stay in storage untouched.
     aside: Vec<SetAside>,
+    /// The last host or group deleted, until the vault is locked.
+    last_deleted: Option<Deleted>,
     /// This device's own defaults, over the built-in ones: chosen in its
     /// settings, never stored in the vault nor synced.
     device: Settings,
     /// Told after every write, while the vault is held: it only passes the
     /// word on (wakes the UI), never uses the vault.
     on_change: Option<Box<dyn Fn() + Send>>,
+}
+
+/// A host or a group deleted, as it was, for [`Vault::undo_delete`].
+struct Deleted {
+    id: ItemId,
+    /// It, and a host's tunnels.
+    gone: Vec<Item>,
+    /// What was directly inside a group, and went up to its parent.
+    moved: Vec<ItemId>,
 }
 
 /// Holds the process lock and encrypted SQLite state, with no item index or
@@ -226,7 +237,8 @@ impl Vault {
         self.is_encrypted() && self.store.keys.is_none()
     }
     /// Retains the process lock and on-change subscription, but no item index,
-    /// derived keys or vault-derived defaults. Writes still fail in Store.
+    /// deleted items, derived keys or vault-derived defaults. Writes still
+    /// fail in Store.
     pub fn lock_in_place(&mut self) -> Result<()> {
         if !self.is_encrypted() {
             return Err(Error::Invalid("a plaintext vault cannot be locked"));
@@ -254,6 +266,7 @@ impl Vault {
         self.newer = index.newer;
         self.unknown = index.unknown;
         self.aside = index.aside;
+        self.last_deleted = None;
     }
     fn finish_unlock(&mut self, loaded: Result<Index>) -> Result<()> {
         match loaded {
@@ -292,6 +305,7 @@ impl Vault {
             newer: index.newer,
             unknown: index.unknown,
             aside: index.aside,
+            last_deleted: None,
             device: Settings::default(),
             on_change: None,
         }
@@ -645,7 +659,8 @@ impl Vault {
     /// group's parent. A host that other hosts jump through cannot be
     /// deleted until they stop using it; its tunnels go with it. The hosts
     /// and groups that used a deleted identity go back to inheriting one,
-    /// and a deleted SSH key is no longer one of anybody's keys.
+    /// and a deleted SSH key is no longer one of anybody's keys. So it is for
+    /// what [`Self::undo_delete`] may still bring back, too.
     pub fn delete(&mut self, id: ItemId) -> Result<()> {
         let mut moved = Vec::new();
         let mut gone = vec![id];
@@ -727,9 +742,26 @@ impl Vault {
             }
             _ => {}
         }
+        let (moved, kept): (Vec<Item>, Vec<Item>) = moved
+            .into_iter()
+            .partition(|item| self.items.contains_key(&item.id));
         self.write(&moved, &gone)?;
-        for g in &gone {
-            self.items.remove(g);
+        let gone: Vec<Item> = gone.iter().filter_map(|g| self.items.remove(g)).collect();
+        if matches!(
+            gone.first().map(|item| &item.body.data),
+            Some(Data::Host(_) | Data::Group(_))
+        ) {
+            self.last_deleted = Some(Deleted {
+                id,
+                gone,
+                moved: moved.iter().map(|item| item.id).collect(),
+            });
+        } else if let Some(deleted) = &mut self.last_deleted {
+            for item in kept {
+                if let Some(old) = deleted.gone.iter_mut().find(|old| old.id == item.id) {
+                    *old = item;
+                }
+            }
         }
         for item in moved {
             self.items.insert(item.id, item);
@@ -737,12 +769,69 @@ impl Vault {
         Ok(())
     }
 
+    /// Brings back the host or group `id`, if it is the last one deleted and
+    /// the vault was not locked since: with its own id, so that whatever
+    /// names it finds it again, and with its tunnels. What was inside a
+    /// group goes back into it, unless it was moved elsewhere meanwhile.
+    /// All in one transaction, or nothing.
+    pub fn undo_delete(&mut self, id: ItemId) -> Result<()> {
+        if self.is_locked() {
+            return Err(Error::Locked);
+        }
+        let Some(deleted) = self.last_deleted.as_ref().filter(|d| d.id == id) else {
+            return Err(Error::NotFound(id));
+        };
+        if deleted.gone.iter().any(|item| self.taken(item.id)) {
+            return Err(Error::Invalid("duplicate item id"));
+        }
+        let now = now_ms();
+        let mut back = deleted.gone.clone();
+        let parent = back.iter().find_map(|item| match &item.body.data {
+            Data::Group(g) => Some(g.parent),
+            _ => None,
+        });
+        if let Some(parent) = parent {
+            for child in deleted.moved.iter().filter_map(|c| self.items.get(c)) {
+                let mut child = child.clone();
+                let place = match &mut child.body.data {
+                    Data::Group(g) => &mut g.parent,
+                    Data::Host(h) => &mut h.group,
+                    _ => continue,
+                };
+                if *place == parent {
+                    *place = Some(id);
+                    back.push(child);
+                }
+            }
+        }
+        for item in &mut back {
+            item.rev += 1;
+            item.body.modified = now;
+        }
+        let incoming: HashMap<ItemId, &Data> =
+            back.iter().map(|item| (item.id, &item.body.data)).collect();
+        for item in &back {
+            // It was in the vault like this. What it lacks now it lacked
+            // then: no other way of losing an item keeps the undo.
+            self.validate_references(item.id, &item.body.data, &incoming, |_| true)?;
+        }
+        self.write(&back, &[])?;
+        self.last_deleted = None;
+        for item in back {
+            self.items.insert(item.id, item);
+        }
+        Ok(())
+    }
+
     /// The items that `points` picks as `edit` leaves them, to be written.
     /// Only those are copied: they are few, and the vault may have thousands.
+    /// Those that [`Self::undo_delete`] would bring back are among them.
     fn changed_where(&self, points: impl Fn(&Data) -> bool, edit: impl Fn(&mut Data)) -> Vec<Item> {
         let now = now_ms();
+        let deleted = self.last_deleted.iter().flat_map(|d| &d.gone);
         self.items
             .values()
+            .chain(deleted.filter(|item| !self.items.contains_key(&item.id)))
             .filter(|item| points(&item.body.data))
             .map(|item| {
                 let mut item = item.clone();

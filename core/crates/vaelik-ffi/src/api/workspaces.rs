@@ -137,7 +137,7 @@ fn unflatten(
                 extra: Extra::new(),
             }));
         }
-        Some(_) => anyhow::bail!("panes nested too deep"),
+        Some(_) => return Err(vaelik_app::vault::Error::Invalid("panes nested too deep").into()),
         None => node.target = p.target.as_ref().map(target_of).transpose()?,
     }
     Ok(node)
@@ -340,6 +340,32 @@ mod tests {
         let back = spec_of(&w);
         assert_eq!(back.tabs[0].panes, spec.tabs[0].panes);
         assert_eq!(back.tabs[1], spec.tabs[1]);
+    }
+
+    #[test]
+    fn panes_nested_too_deep_are_invalid() {
+        let split = WorkspacePane {
+            split: Some(WorkspaceSplit {
+                vertical: false,
+                ratio: 0.5,
+            }),
+            target: None,
+            active: false,
+        };
+        let nested = |depth| WorkspaceSpec {
+            name: "x".into(),
+            tabs: vec![WorkspaceTabSpec {
+                title: None,
+                panes: vec![split.clone(); depth],
+                sftp: None,
+            }],
+            active: 0,
+        };
+        apply(&nested(32), &mut Workspace::default()).unwrap();
+        let e = apply(&nested(33), &mut Workspace::default()).unwrap_err();
+        let e = VaultError::from(e);
+        assert_eq!(e.kind, super::super::vault::VaultErrorKind::Invalid);
+        assert_eq!(e.message, "panes nested too deep");
     }
 
     #[test]
