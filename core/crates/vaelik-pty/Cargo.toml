@@ -22,7 +22,7 @@ nix = { version = "0.32", features = ["fs", "signal", "poll"] }
 
 [target.'cfg(windows)'.dependencies]
 # Waiting for the program itself to end.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [lints.rust]
 # Three `unsafe` blocks: borrowing the PTY's descriptor, to duplicate it, and,
