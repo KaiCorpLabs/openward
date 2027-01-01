@@ -190,6 +190,29 @@ void main() {
     await end(tester);
   });
 
+  // What does not fit fails the test by itself.
+  testWidgets('with the text twice as large, the count of the rail fits', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 52, child: SidebarRail(onSearch: () {})),
+          ),
+        ),
+      ),
+    );
+    double height(String key) =>
+        tester.getSize(find.byKey(ValueKey('rail.$key'))).height;
+    expect(height('open'), greaterThan(height('settings')));
+    await end(tester);
+  });
+
   testWidgets('so does the hosts page, instead of when it was last used', (
     tester,
   ) async {

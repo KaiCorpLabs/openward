@@ -448,10 +448,14 @@ class _RailButton extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(ow.shape.row),
                 onTap: onPressed,
-                child: SizedBox(
-                  width: 40,
-                  height: 36,
-                  child: Center(child: child),
+                // Taller where the count does not fit: with large text.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    maxWidth: 40,
+                    minHeight: 36,
+                  ),
+                  child: Center(heightFactor: 1, child: child),
                 ),
               ),
             ),
