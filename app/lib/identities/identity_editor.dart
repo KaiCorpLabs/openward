@@ -138,6 +138,8 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
   Future<void> _save() async {
     final l = context.l10n;
     final app = ref.read(vaelikProvider);
+    // Typed and not added: it is meant to go too.
+    _addTyped();
     _cause = null;
     if (_label.text.trim().isEmpty) {
       return setState(() => _error = l.identityNeedsName);
@@ -361,9 +363,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
             TextField(
               controller: _socket,
               style: mono,
-              decoration: const InputDecoration(
-                hintText: '~/Library/Group Containers/…/agent.sock',
-              ),
+              decoration: InputDecoration(hintText: agentSocketExample),
             ),
           ),
         const SizedBox(height: 6),

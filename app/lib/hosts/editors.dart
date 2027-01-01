@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/address.dart';
 import '../core/errors.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
@@ -12,6 +13,7 @@ import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
 import 'editor/form.dart';
+import 'editor/pickers.dart';
 import 'editor/serial_fields.dart';
 import 'editor/settings_fields.dart';
 import 'editor/rows.dart';
@@ -133,22 +135,6 @@ Future<bool> showSidePanel(
   return saved ?? false;
 }
 
-/// Group names with their path, for pickers: `prod / eu`.
-List<(String, String)> _groupChoices(Library library, {String? excluding}) {
-  final out = <(String, String)>[];
-  void walk(String? parent, String prefix) {
-    for (final g in library.groupsIn(parent)) {
-      if (g.id == excluding) continue;
-      final name = prefix.isEmpty ? g.name : '$prefix / ${g.name}';
-      out.add((g.id, name));
-      walk(g.id, name);
-    }
-  }
-
-  walk(null, '');
-  return out;
-}
-
 class _HostEditor extends ConsumerStatefulWidget {
   const _HostEditor({this.id, this.groupId, this.draft, this.field});
 
@@ -174,6 +160,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
   final _labelFocus = FocusNode();
   final _addressFocus = FocusNode();
   late final List<String> _tags = [..._spec.tags];
+  final _tag = TextEditingController();
   late final _notes = TextEditingController(text: _spec.notes ?? '');
   late final _settings = SettingsForm(_spec.settings);
   late String? _group = _spec.groupId;
@@ -191,10 +178,71 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
     }
   }
 
+  @override
+  void initState() {
+    super.initState();
+    _addressFocus.addListener(_onAddressFocus);
+  }
+
+  /// Left for another field, the address is taken apart at once. Not when it
+  /// is the window that was left, halfway through it, nor as it opened.
+  void _onAddressFocus() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!mounted ||
+        _addressFocus.hasFocus ||
+        (state != null && state != AppLifecycleState.resumed) ||
+        _address.text == _spec.address) {
+      return;
+    }
+    _takeAddress(context.l10n);
+  }
+
+  /// Takes what was typed as the address apart: the user and the port of
+  /// `admin@10.0.0.5:2222` go to their fields, over what these had. What is
+  /// wrong with it, if it is not an address.
+  FieldProblem? _takeAddress(AppLocalizations l) {
+    FieldProblem wrong(String text) => (field: 'address', text: text);
+    final text = _address.text.trim();
+    final protocol = _protocol;
+    // A port of this computer, as the system calls it.
+    if (protocol == ProtocolKind.serial) {
+      return text.isEmpty ? wrong(l.serialPortMissing) : null;
+    }
+    if (text.isEmpty) return wrong(l.missingAddress);
+    final target = QuickTarget.parse(text);
+    if (target == null) {
+      return wrong(switch (QuickTarget.problemOf(text)) {
+        TargetProblem.password => l.addressWithPassword,
+        TargetProblem.port => l.portRange,
+        _ => l.addressInvalid,
+      });
+    }
+    if (target.isSerial || (target.scheme && target.protocol != protocol)) {
+      return wrong(l.addressInvalid);
+    }
+    if (_address.text != target.address) _address.text = target.address;
+    final QuickTarget(:user, :port) = target;
+    if (user != null || port != null) {
+      _settings.update(() {
+        if (user != null) {
+          _settings.setHere.add('user');
+          _settings.user.text = user;
+        }
+        if (port != null) {
+          _settings.setHere.add('port');
+          _settings.port.text = '$port';
+        }
+      });
+      if (port != null) _settings.edited('port');
+    }
+    return null;
+  }
+
   String _snapshot() => [
     _label.text,
     _address.text,
     ..._tags,
+    _tag.text,
     _notes.text,
     _group,
     _favorite,
@@ -204,7 +252,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
 
   @override
   void dispose() {
-    for (final c in [_label, _address, _notes]) {
+    for (final c in [_label, _address, _tag, _notes]) {
       c.dispose();
     }
     _labelFocus.dispose();
@@ -216,19 +264,15 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
   Future<void> _save({bool connect = false}) async {
     final l = context.l10n;
     final label = _label.text.trim();
-    final address = _address.text.trim();
+    // Typed and not added: they are meant to go too.
+    addTags(_tags, _tag.text);
+    _tag.clear();
+    if (_protocol != ProtocolKind.serial) _settings.takeJump();
     final FieldProblem? problem = label.isEmpty
         ? (field: 'label', text: l.hostNeedsName)
-        : address.isEmpty
-        ? (
-            field: 'address',
-            text: _protocol == ProtocolKind.serial
-                ? l.serialPortMissing
-                : l.missingAddress,
-          )
-        : _settings.validate(l, protocol: _protocol);
+        : _takeAddress(l) ?? _settings.validate(l, protocol: _protocol);
     _cause = null;
-    _settings.problem.value = problem;
+    _settings.point(problem);
     if (problem != null) {
       setState(() => _error = problem.text);
       switch (problem.field) {
@@ -241,7 +285,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
     }
     final spec = HostSpec(
       label: label,
-      address: address,
+      address: _address.text.trim(),
       groupId: _group,
       tags: _tags,
       notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
@@ -278,6 +322,18 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
     }
   }
 
+  Future<void> _pickGroup() async {
+    final l = context.l10n;
+    final chosen = await pickGroup(
+      context,
+      ref.read(libraryProvider),
+      chosen: _group,
+      title: l.group,
+      none: l.noGroup,
+    );
+    if (chosen != null && mounted) setState(() => _group = chosen.value);
+  }
+
   /// What its group gave when last asked.
   SettingsSpec _fromGroup = const SettingsSpec();
 
@@ -298,7 +354,6 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final library = ref.watch(libraryProvider);
-    final groups = _groupChoices(library);
     final groupName = _group == null ? null : library.group(_group!)?.name;
     final mono = monoStyle(context, size: 13, color: context.ow.colors.text);
     return EditorFrame(
@@ -311,6 +366,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
       errorCause: _cause,
       onSave: _save,
       onSaveAndConnect: () => _save(connect: true),
+      connectIsMain: _detail == null,
       snapshot: _snapshot,
       children: [
         // One grid: the label on the left, as in the settings below.
@@ -351,25 +407,21 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
                     decoration: InputDecoration(
                       hintText: l.addressHint,
                       errorText: _settings.errorOn('address'),
+                      errorMaxLines: 3,
                     ),
                   ),
                 ),
         ),
         EditorFieldRow(
           l.group,
-          DropdownButtonFormField<String?>(
-            style: fieldTextStyle(context),
+          PickerField(
             key: const ValueKey('host.group'),
-            initialValue: _group,
-            items: [
-              DropdownMenuItem(value: null, child: Text(l.noGroup)),
-              for (final (id, name) in groups)
-                DropdownMenuItem(value: id, child: Text(name)),
-            ],
-            onChanged: (v) => setState(() => _group = v),
+            label: l.group,
+            value: groupPath(library, _group) ?? l.noGroup,
+            onTap: _pickGroup,
           ),
         ),
-        EditorFieldRow(l.tags, TagsField(tags: _tags)),
+        EditorFieldRow(l.tags, TagsField(tags: _tags, typed: _tag)),
         FavoriteRow(
           favorite: _favorite,
           onChanged: (v) => setState(() => _favorite = v),
@@ -377,12 +429,10 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
         const SizedBox(height: 6),
         SettingsFields(
           form: _settings,
-          hosts: [
-            // Jumps go by SSH.
-            for (final h in library.hosts)
-              if (h.id != widget.id && overSsh(h)) (h.id, h.label),
-          ],
+          // Jumps go by SSH.
+          hosts: library.hosts.where((h) => h.id != widget.id && overSsh(h)),
           groupId: _group,
+          itemId: widget.id,
           connectionTitle: l.sectionConnection,
           show: widget.field,
           // Told by the form: the mark chosen there shows here at once.
@@ -463,10 +513,12 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
               .inherited(groupId: _parent, identity: null, identityId: '')
               .effective
         : const SettingsSpec();
+    final protocol = _settings.protocolWith(from);
+    if (protocol != ProtocolKind.serial) _settings.takeJump();
     final FieldProblem? problem = name.isEmpty
         ? (field: 'name', text: l.groupNeedsName)
-        : _settings.validate(l, protocol: _settings.protocolWith(from));
-    _settings.problem.value = problem;
+        : _settings.validate(l, protocol: protocol);
+    _settings.point(problem);
     if (problem?.field == 'name') _nameFocus.requestFocus();
     _cause = null;
     if (problem != null) return setState(() => _error = problem.text);
@@ -497,6 +549,19 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
     }
   }
 
+  Future<void> _pickParent() async {
+    final l = context.l10n;
+    final chosen = await pickGroup(
+      context,
+      ref.read(libraryProvider),
+      chosen: _parent,
+      title: l.inside,
+      none: l.noParent,
+      excluding: widget.id,
+    );
+    if (chosen != null && mounted) setState(() => _parent = chosen.value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -523,28 +588,19 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
         ),
         EditorFieldRow(
           l.inside,
-          DropdownButtonFormField<String?>(
-            style: fieldTextStyle(context),
-            initialValue: _parent,
-            items: [
-              DropdownMenuItem(value: null, child: Text(l.noParent)),
-              for (final (id, name) in _groupChoices(
-                library,
-                excluding: widget.id,
-              ))
-                DropdownMenuItem(value: id, child: Text(name)),
-            ],
-            onChanged: (v) => setState(() => _parent = v),
+          PickerField(
+            key: const ValueKey('group.parent'),
+            label: l.inside,
+            value: groupPath(library, _parent) ?? l.noParent,
+            onTap: _pickParent,
           ),
         ),
         const SizedBox(height: 6),
         SettingsFields(
           form: _settings,
-          hosts: [
-            for (final h in library.hosts)
-              if (overSsh(h)) (h.id, h.label),
-          ],
+          hosts: library.hosts.where(overSsh),
           groupId: _parent,
+          itemId: widget.id,
           connectionTitle: l.groupSettingsSection,
           show: widget.field,
           inheritors: widget.id == null ? null : library.countUnder(widget.id!),

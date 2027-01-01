@@ -18,6 +18,7 @@ import 'package:flutter/gestures.dart'
     show
         PointerDeviceKind,
         kDoubleTapMinTime,
+        kDoubleTapTimeout,
         kPrimaryMouseButton,
         kSecondaryButton;
 import 'package:flutter/material.dart';
@@ -1484,10 +1485,9 @@ done
     },
   );
 
-  testWidgets('a group and a host from the editors, with inheritance', (
-    tester,
-  ) async {
-    await launch(tester);
+  testWidgets('a group and a host from the editors, with inheritance, and '
+      'the host deleted and back', (tester) async {
+    final container = await launch(tester);
     Finder field(String key) => find.byKey(ValueKey(key));
 
     await tester.tap(find.byTooltip('Más acciones'));
@@ -1540,8 +1540,9 @@ done
     await _reveal(tester, field('host.group'));
     await tester.tap(field('host.group'));
     await _settle(tester);
-    await tester.tap(find.text('prod').last);
+    await tester.tap(field('picker.row.prod'));
     await _settle(tester);
+    expect(field('picker.query'), findsNothing);
     // The group's user shows in the host, with where it comes from.
     expect(find.text('Del grupo prod'), findsWidgets);
     await tester.tap(find.text('Guardar'));
@@ -1591,6 +1592,52 @@ done
     await _settle(tester);
     expect(field('setting.agent'), findsNothing);
     expect(app.host(id: app.hosts().single.id).spec.settings.port, 2222);
+
+    // Deleted from its menu, and back from the notice: the same host, in
+    // its group and with its tunnel.
+    final web = app.hosts().single;
+    final tunnel = await app.createTunnel(
+      spec: TunnelSpec(
+        label: 'Postgres',
+        hostId: web.id,
+        kind: TunnelKind.local,
+        listenPort: 15432,
+        destHost: 'localhost',
+        destPort: 5432,
+        autostart: false,
+      ),
+    );
+    final board = container.read(tunnelBoardProvider)..refresh();
+    await tester.tap(field('hosts.row.web'), buttons: kSecondaryButton);
+    await _settle(tester);
+    await tester.tap(find.text('Eliminar…'));
+    await _settle(tester);
+    expect(find.text('Desaparece de la lista, con su túnel.'), findsOneWidget);
+    await tester.tap(field('host.delete.confirm'));
+    await _until(
+      tester,
+      () => field('hosts.row.web').evaluate().isEmpty,
+      'the host gone',
+    );
+    expect(app.hosts(), isEmpty);
+    expect(board.tunnels, isEmpty);
+    final undo = find.widgetWithText(SnackBarAction, 'Deshacer');
+    await _until(
+      tester,
+      () => undo.hitTestable().evaluate().isNotEmpty,
+      'the undo action to be interactive',
+    );
+    expect(find.text('Host «web» eliminado'), findsOneWidget);
+    await tester.tap(undo);
+    await _until(
+      tester,
+      () => field('hosts.row.web').evaluate().isNotEmpty,
+      'the host back',
+    );
+    expect(app.hosts().single.id, web.id);
+    expect(app.hosts().single.groupId, web.groupId);
+    expect(board.tunnels.single.id, tunnel);
+    await _settle(tester);
   });
 
   testWidgets('telnet and serial: a Telnet host from its editor, a switch '
@@ -2665,7 +2712,8 @@ Host db
     expect(find.widgetWithText(TextField, 'admin'), findsOneWidget);
     expect(find.widgetWithText(TextField, '2222'), findsOneWidget);
     await _shot(tester, '93-save-as-host');
-    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    // A new host's main button connects too: this one only saves.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Guardar'));
     await _settle(tester);
     expect(
       app.hosts().any(
@@ -2847,7 +2895,14 @@ Host db
     await _settle(tester);
     expect(key('palette.query'), findsNothing);
 
+    // A click only chooses the card: it is the second that connects.
+    await tester.tap(key('start.favorite.lab'));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 100));
+    expect(container.read(tabsProvider).tabs, isEmpty);
+
     // Its tab and its terminal carry the mark.
+    await tester.tap(key('start.favorite.lab'));
+    await tester.pump(kDoubleTapMinTime);
     await tester.tap(key('start.favorite.lab'));
     await tester.pump(const Duration(milliseconds: 300));
     final c = container.read(tabsProvider).currentSession!;

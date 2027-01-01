@@ -140,6 +140,18 @@ abstract class AppLocalizations {
   /// **'Añadir clave…'**
   String get addKeyEllipsis;
 
+  /// No description provided for @addressInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe solo el nombre o la dirección del servidor, sin espacios.'**
+  String get addressInvalid;
+
+  /// No description provided for @addressWithPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'Quita la contraseña de la dirección: se pide al conectar.'**
+  String get addressWithPassword;
+
   /// No description provided for @addSavedHost.
   ///
   /// In es, this message translates to:
@@ -1520,6 +1532,18 @@ abstract class AppLocalizations {
   /// **'Lo que contiene pasa a su grupo padre.'**
   String get deleteGroupBody;
 
+  /// No description provided for @deleteGroupInherit.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 host dejará de heredar los ajustes de este grupo.} other{{count} hosts dejarán de heredar los ajustes de este grupo.}}'**
+  String deleteGroupInherit(int count);
+
+  /// No description provided for @deleteGroupMark.
+  ///
+  /// In es, this message translates to:
+  /// **'También pierden la marca «{name}», salvo los que tengan la suya.'**
+  String deleteGroupMark(String name);
+
   /// No description provided for @deleteGroupTitle.
   ///
   /// In es, this message translates to:
@@ -1529,8 +1553,8 @@ abstract class AppLocalizations {
   /// No description provided for @deleteHostBody.
   ///
   /// In es, this message translates to:
-  /// **'Desaparece de la lista. Esto no se puede deshacer.'**
-  String get deleteHostBody;
+  /// **'{tunnels, plural, =0{Desaparece de la lista.} =1{Desaparece de la lista, con su túnel.} other{Desaparece de la lista, con sus {tunnels} túneles.}}'**
+  String deleteHostBody(int tunnels);
 
   /// No description provided for @deleteHostTitle.
   ///
@@ -2090,6 +2114,12 @@ abstract class AppLocalizations {
   /// **'prod'**
   String get envProductionShort;
 
+  /// No description provided for @envSameName.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay un entorno «{name}» con otro color. El filtro de Hosts los junta.'**
+  String envSameName(String name);
+
   /// No description provided for @envShort.
   ///
   /// In es, this message translates to:
@@ -2581,6 +2611,54 @@ abstract class AppLocalizations {
   /// **'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: {path}'**
   String fileNotText(String path);
 
+  /// No description provided for @groupDeleted.
+  ///
+  /// In es, this message translates to:
+  /// **'Grupo «{name}» eliminado'**
+  String groupDeleted(String name);
+
+  /// No description provided for @hostDeleted.
+  ///
+  /// In es, this message translates to:
+  /// **'Host «{name}» eliminado'**
+  String hostDeleted(String name);
+
+  /// No description provided for @hostsFindTag.
+  ///
+  /// In es, this message translates to:
+  /// **'Buscar una etiqueta'**
+  String get hostsFindTag;
+
+  /// No description provided for @hostsMoreTags.
+  ///
+  /// In es, this message translates to:
+  /// **'+ {count} más'**
+  String hostsMoreTags(int count);
+
+  /// No description provided for @hostsNoTagMatches.
+  ///
+  /// In es, this message translates to:
+  /// **'Ninguna etiqueta coincide.'**
+  String get hostsNoTagMatches;
+
+  /// No description provided for @hostsPickTags.
+  ///
+  /// In es, this message translates to:
+  /// **'Filtrar por etiqueta'**
+  String get hostsPickTags;
+
+  /// No description provided for @jumpInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe el salto como usuario@host:puerto.'**
+  String get jumpInvalid;
+
+  /// No description provided for @logAddressUnclear.
+  ///
+  /// In es, this message translates to:
+  /// **'El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.'**
+  String get logAddressUnclear;
+
   /// No description provided for @nameNotText.
   ///
   /// In es, this message translates to:
@@ -2914,7 +2992,7 @@ abstract class AppLocalizations {
   /// No description provided for @fromNowhere.
   ///
   /// In es, this message translates to:
-  /// **'Sin valor: lo decide la conexión'**
+  /// **'Lo decide la conexión'**
   String get fromNowhere;
 
   /// No description provided for @fromSshConfig.
@@ -6325,6 +6403,12 @@ abstract class AppLocalizations {
   /// **'Sin grupo'**
   String get noGroup;
 
+  /// No description provided for @noGroupMatches.
+  ///
+  /// In es, this message translates to:
+  /// **'Ningún grupo coincide.'**
+  String get noGroupMatches;
+
   /// No description provided for @noHostsBody.
   ///
   /// In es, this message translates to:
@@ -8239,6 +8323,12 @@ abstract class AppLocalizations {
   /// **'Sin conexión.'**
   String get noConnection;
 
+  /// No description provided for @searchGroups.
+  ///
+  /// In es, this message translates to:
+  /// **'Buscar grupos'**
+  String get searchGroups;
+
   /// No description provided for @seeTerminal.
   ///
   /// In es, this message translates to:
@@ -8412,6 +8502,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ejecutar «{name}»'**
   String runSnippetTitle(String name);
+
+  /// No description provided for @settingsNotSaved.
+  ///
+  /// In es, this message translates to:
+  /// **'No se han podido guardar los ajustes. Los cambios valen hasta que cierres Vaelik.'**
+  String get settingsNotSaved;
 
   /// No description provided for @snippetReviewHelp.
   ///

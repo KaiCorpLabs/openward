@@ -4,6 +4,7 @@
 // before, found by typing a few letters. `>` first: only the actions.
 
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,7 @@ import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
 import '../tabs/tab_strip.dart' show pageIcon, tabTitle;
 import '../tabs/tabs.dart';
 import '../terminal/keys.dart';
+import '../ui/list_focus.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../welcome/whats_new.dart';
@@ -39,7 +41,7 @@ import '../window/sidebar_state.dart';
 import '../workspaces/workspaces.dart';
 import '../workspaces/workspaces_page.dart';
 
-/// In the order they are listed.
+/// In the order they are listed, among those that match as well.
 enum _Kind { tab, recent, host, snippet, history, workspace, action }
 
 /// One thing the palette can do.
@@ -570,10 +572,12 @@ class _PaletteState extends ConsumerState<_Palette> {
     ];
   }
 
-  /// With nothing typed, a few of each; otherwise what matches, best
-  /// first. `>` first keeps only the actions.
+  /// With nothing typed, a few of each; otherwise what matches, the
+  /// strongest first ([matchTier]) and, among those, by kind. `>` first
+  /// keeps only the actions.
   List<_Entry> _shown(List<_Entry> all) {
     var q = _query.text.trim().toLowerCase();
+    QuickTarget? target;
     final onlyActions = q.startsWith('>');
     if (onlyActions) {
       q = q.substring(1).trim();
@@ -588,19 +592,7 @@ class _PaletteState extends ConsumerState<_Palette> {
         for (final e in all)
           if (e.kind != _Kind.recent || e.subtitle == null) e,
       ];
-      final target = QuickTarget.parse(_query.text.trim());
-      if (target != null && RegExp(r'[@.:]').hasMatch(_query.text)) {
-        final tabs = ref.read(tabsProvider.notifier);
-        all = [
-          ...all,
-          _Entry(
-            kind: _Kind.action,
-            title: context.l10n.connectToAddress(target.label),
-            icon: Icons.terminal,
-            run: (_) async => tabs.openAddress(target),
-          ),
-        ];
-      }
+      target = QuickTarget.parse(_query.text);
     }
     if (q.isEmpty) {
       final counts = <_Kind, int>{};
@@ -630,35 +622,69 @@ class _PaletteState extends ConsumerState<_Palette> {
             : order[a]! - order[b]!,
       );
     }
-    final scored = <(_Entry, int)>[];
+    final scored = <({_Entry entry, int tier, int score})>[];
     final hosts = HostMatcher(q, ref.read(libraryProvider));
     for (final e in all) {
       if (e.host case final h?) {
-        if (hosts.score(h) case final s?) scored.add((e, s));
+        if ((hosts.tier(h), hosts.score(h)) case (final tier?, final score?)) {
+          scored.add((entry: e, tier: tier, score: score));
+        }
         continue;
       }
-      final s = [
-        matchScore(e.title, q),
-        if (e.subtitle != null) matchScore(e.subtitle!, q).let((v) => v + 1),
-        if (e.pill != null) matchScore(e.pill!, q).let((v) => v + 2),
-      ].nonNulls;
-      if (s.isNotEmpty) scored.add((e, s.reduce((a, b) => a < b ? a : b)));
+      // The title counts for more than what goes with it.
+      final found = [
+        for (final (i, text) in [e.title, e.subtitle, e.pill].indexed)
+          if (text != null)
+            if (matchScore(text, q) case final s?)
+              (tier: matchTier(s), score: s + i),
+      ];
+      if (found.isEmpty) continue;
+      scored.add((
+        entry: e,
+        tier: found.map((f) => f.tier).reduce(min),
+        score: found.map((f) => f.score).reduce(min),
+      ));
     }
-    // Stable: within a score, the order of the kinds.
+    // It looks like an address, and not only like a name.
+    final address = target != null && RegExp(r'[@.:]').hasMatch(_query.text);
+    // Letters scattered here and there are for when there is nothing else.
+    if (address || scored.any((s) => s.tier < 2)) {
+      scored.removeWhere((s) => s.tier >= 2);
+    }
+    // Stable: what is the same keeps its order.
     final order = {for (final (i, e) in all.indexed) e: i};
     scored.sort((a, b) {
-      final kind = a.$1.kind.index - b.$1.kind.index;
-      if (kind != 0) return kind;
-      final score = a.$2 - b.$2;
-      if (score != 0) return score;
-      final rank = a.$1.rank - b.$1.rank;
-      return rank != 0 ? rank : order[a.$1]! - order[b.$1]!;
+      for (final by in [
+        a.tier - b.tier,
+        a.entry.kind.index - b.entry.kind.index,
+        a.score - b.score,
+        a.entry.rank - b.entry.rank,
+      ]) {
+        if (by != 0) return by;
+      }
+      return order[a.entry]! - order[b.entry]!;
     });
     final counts = <_Kind, int>{};
-    return [
-      for (final (e, _) in scored)
-        if ((counts[e.kind] = (counts[e.kind] ?? 0) + 1) <= 30) e,
+    final shown = [
+      for (final (:entry, tier: _, score: _) in scored)
+        if ((counts[entry.kind] = (counts[entry.kind] ?? 0) + 1) <= 30) entry,
     ];
+    // A name alone may be a server too, when no saved host has it.
+    if (target != null && (address || !shown.any((e) => e.host != null))) {
+      final to = target;
+      final tabs = ref.read(tabsProvider.notifier);
+      final saved = [for (final e in all) ?e.host];
+      shown.insert(
+        typedFirst(to, saved, hosts) ? 0 : shown.length,
+        _Entry(
+          kind: _Kind.action,
+          title: context.l10n.connectToAddress(to.label),
+          icon: Icons.terminal,
+          run: (_) async => tabs.openAddress(to),
+        ),
+      );
+    }
+    return shown;
   }
 
   KeyEventResult _key(KeyEvent e, List<_Entry> shown) {
@@ -677,7 +703,7 @@ class _PaletteState extends ConsumerState<_Palette> {
       setState(
         () => _selected = (_selected + step + shown.length) % shown.length,
       );
-      _reveal(shown);
+      _reveal();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
@@ -700,30 +726,24 @@ class _PaletteState extends ConsumerState<_Palette> {
       if (h != null) {
         ref.read(historyProvider.notifier).remove(h);
         setState(() => _entries = _shownNow = null);
+        _reveal();
         return KeyEventResult.handled;
       }
     }
     return KeyEventResult.ignored;
   }
 
-  /// Keeps the selected row on view: rows are 40 high, the headings
-  /// before them about 26.
-  void _reveal(List<_Entry> shown) {
-    if (!_scroll.hasClients) return;
-    var headings = 0;
-    for (var i = 0; i <= _selected && i < shown.length; i++) {
-      if (i == 0 || shown[i].kind != shown[i - 1].kind) headings++;
-    }
-    final target = _selected * 40.0 + headings * 26;
-    final view = _scroll.position.viewportDimension;
-    if (target < _scroll.offset) {
-      _scroll.jumpTo(target);
-    } else if (target + 80 > _scroll.offset + view) {
-      _scroll.jumpTo(
-        (target + 80 - view).clamp(0, _scroll.position.maxScrollExtent),
-      );
-    }
-  }
+  /// Keeps the selected row in view, once it is laid out; with the first,
+  /// its heading too.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !_scroll.hasClients) return;
+    final shown = _visible;
+    if (shown.isEmpty) return;
+    final at = _selected.clamp(0, shown.length - 1);
+    if (at == 0) return _scroll.jumpTo(0);
+    final row = GlobalObjectKey(shown[at]).currentContext;
+    if (row != null) revealRow(row);
+  });
 
   String _heading(AppLocalizations l, _Kind k) => switch (k) {
     _Kind.tab => l.paletteTabs,
@@ -772,7 +792,12 @@ class _PaletteState extends ConsumerState<_Palette> {
           ),
         );
       }
-      rows.add(_item(context, e, i == selected));
+      rows.add(
+        KeyedSubtree(
+          key: GlobalObjectKey(e),
+          child: _item(context, e, i == selected),
+        ),
+      );
     }
     final current = selected < 0 ? null : shown[selected];
     return Padding(
@@ -801,7 +826,10 @@ class _PaletteState extends ConsumerState<_Palette> {
                       key: const ValueKey('palette.query'),
                       controller: _query,
                       autofocus: true,
-                      onChanged: (_) => setState(() => _selected = 0),
+                      onChanged: (_) {
+                        setState(() => _selected = 0);
+                        _reveal();
+                      },
                       decoration: InputDecoration(
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
@@ -829,11 +857,15 @@ class _PaletteState extends ConsumerState<_Palette> {
                     Flexible(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxHeight: 420),
-                        child: ListView(
+                        // All the rows built, and not only those in view:
+                        // the arrows go round from one end to the other.
+                        child: SingleChildScrollView(
                           controller: _scroll,
-                          shrinkWrap: true,
                           padding: const EdgeInsets.only(bottom: OwSpace.s2),
-                          children: rows,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: rows,
+                          ),
                         ),
                       ),
                     ),
@@ -952,13 +984,6 @@ class _PaletteState extends ConsumerState<_Palette> {
         ),
       ),
     );
-  }
-}
-
-extension<T extends Object> on T? {
-  R? let<R>(R Function(T) f) {
-    final v = this;
-    return v == null ? null : f(v);
   }
 }
 

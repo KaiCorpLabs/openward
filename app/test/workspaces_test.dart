@@ -6,9 +6,12 @@ import 'package:vaelik/src/rust/api/workspaces.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/workspaces/workspaces.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
 void main() {
+  setUpAll(initAddresses);
+
   testWidgets('the open tabs, laid out as they are, and opened again', (
     tester,
   ) async {

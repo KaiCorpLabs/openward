@@ -1,4 +1,4 @@
-// What quitting the app does with what is open.
+// What quitting the app, and closing a tab, does with what is open.
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
@@ -277,6 +277,62 @@ void main() {
       expect(ref.read(recentProvider).connections.single.ended, isNull);
       ref.read(tabsProvider.notifier).close(0);
       await endPhone(tester);
+    });
+  });
+
+  group('two sessions to the same host', () {
+    late FakeVaelik core;
+    late ProviderContainer ref;
+    late TabsNotifier tabs;
+
+    int? ended() => ref.read(recentProvider).connections.single.ended;
+
+    /// After the frame that lets go of a closed tab, which no widget here
+    /// asks for.
+    Future<void> frame(WidgetTester tester) async {
+      await tester.pump();
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> open(WidgetTester tester) async {
+      core = FakeVaelik()..hostList = [phoneHost('h', 'web-1')];
+      ref = fakeContainer(core);
+      tabs = ref.read(tabsProvider.notifier);
+      for (var i = 0; i < 2; i++) {
+        tabs.openHost(core.hostList.single);
+        core.lastEvents.add(sftpConnected);
+        await tester.pump();
+      }
+      expect(ended(), isNull);
+    }
+
+    testWidgets('closing one tab leaves the other open in the recent '
+        'connections', (tester) async {
+      await open(tester);
+      tabs.close(0);
+      await frame(tester);
+      expect(ended(), isNull);
+      tabs.close(0);
+      await frame(tester);
+      expect(ended(), isNotNull);
+    });
+
+    testWidgets('so does one that ends by itself', (tester) async {
+      await open(tester);
+      // With an error: its tab stays.
+      final over = event(
+        SessionEventKind.closed,
+        closed: const ClosedView(exitCode: 1),
+      );
+      core.events[core.sessions.first]!.add(over);
+      await frame(tester);
+      expect(ref.read(tabsProvider).tabs, hasLength(2));
+      expect(ended(), isNull);
+      core.events[core.sessions.last]!.add(over);
+      await frame(tester);
+      expect(ended(), isNotNull);
     });
   });
 }

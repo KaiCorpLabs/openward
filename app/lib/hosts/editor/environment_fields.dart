@@ -3,48 +3,107 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/environment.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
 
-/// The marks to choose from: none, the four of every install, the one in
-/// use if it is another, and «Other…» to make one. A preview below.
-class EnvPicker extends StatelessWidget {
-  const EnvPicker({super.key, required this.chosen, required this.onChanged});
+/// The user's own marks, those that hosts and groups have besides the four
+/// of every install: each once, by name. Without the ones that only
+/// `except`, a host or a group with all that is in it, has.
+List<EnvironmentView> ownMarks(
+  Library library,
+  AppLocalizations l, {
+  String? except,
+}) {
+  bool within(String? group) {
+    final seen = <String>{};
+    while (group != null && seen.add(group)) {
+      if (group == except) return true;
+      group = library.group(group)?.parentId;
+    }
+    return false;
+  }
+
+  bool counts(String id, String? group) =>
+      except == null || (id != except && !within(group));
+  // Most are the same few: told apart before looking at what each one is.
+  final used = {
+    for (final h in library.hosts)
+      if (h.environment case final env? when counts(h.id, h.groupId)) env,
+    for (final g in library.groups)
+      if (g.environment case final env? when counts(g.id, g.parentId)) env,
+  };
+  final presets = envPresets(l);
+  return {
+    for (final env in used)
+      if (shownEnv(l, env) case final shown when !presets.contains(shown))
+        shown,
+  }.toList()..sort((a, b) {
+    String order(EnvironmentView e) =>
+        '${e.name.toLowerCase()}\u0000${e.name}\u0000${e.short}'
+        '\u0000${e.color}';
+    return order(a).compareTo(order(b));
+  });
+}
+
+/// The marks to choose from: none, the four of every install, the user's
+/// own, and «Other…» to make one. A preview below.
+class EnvPicker extends ConsumerWidget {
+  const EnvPicker({
+    super.key,
+    required this.chosen,
+    required this.onChanged,
+    this.itemId,
+  });
 
   /// Null: no mark.
   final EnvironmentView? chosen;
   final ValueChanged<EnvironmentView?> onChanged;
 
+  /// The host or the group it is the mark of; null for a new one.
+  final String? itemId;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
+    final library = ref.watch(libraryProvider);
     final presets = envPresets(l);
     // One of the four made in another language is that one here.
     final mark = switch (chosen) {
       final m? => shownEnv(l, m),
       null => null,
     };
-    final options = <EnvironmentView?>[
+    final options = <EnvironmentView?>{
       null,
       ...presets,
-      if (mark != null && !presets.contains(mark)) mark,
-    ];
+      ...ownMarks(library, l),
+      // Just made.
+      ?mark,
+    };
     Widget option(EnvironmentView? env) {
       final on = env == mark;
       final colors = env == null ? null : envColors(c, env.color);
+      final own = env != null && !presets.contains(env);
       return Semantics(
         inMutuallyExclusiveGroup: true,
         checked: on,
+        // Two of one's own may differ in nothing else.
+        value: own ? envColorName(l, env.color) : null,
         child: FocusOutline(
           radius: ow.shape.radius,
           child: InkWell(
-            key: ValueKey('env.${env?.short ?? 'none'}'),
+            key: ValueKey(
+              own
+                  ? 'env.${env.name}.${env.short}.${env.color}'
+                  : 'env.${env?.short ?? 'none'}',
+            ),
             borderRadius: BorderRadius.circular(ow.shape.radius),
             onTap: () => onChanged(env),
             child: Container(
@@ -117,7 +176,12 @@ class EnvPicker extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                     ),
                     onPressed: () async {
-                      final made = await showEnvDialog(context, mark);
+                      final made = await showEnvDialog(
+                        context,
+                        mark,
+                        // Changing the only one of its name is no clash.
+                        marks: ownMarks(library, l, except: itemId),
+                      );
                       if (made != null) onChanged(made);
                     },
                     icon: const Icon(Icons.add, size: 16),
@@ -232,19 +296,23 @@ class _EnvPreview extends StatelessWidget {
   }
 }
 
-/// A mark of one's own: its name, short name and color.
+/// A mark of one's own: its name, short name and color. It says so when one
+/// of `marks`, or of the four of every install, has its name and another
+/// color.
 Future<EnvironmentView?> showEnvDialog(
   BuildContext context,
-  EnvironmentView? from,
-) => showDialog<EnvironmentView>(
+  EnvironmentView? from, {
+  List<EnvironmentView> marks = const [],
+}) => showDialog<EnvironmentView>(
   context: context,
-  builder: (_) => _EnvDialog(from: from),
+  builder: (_) => _EnvDialog(from: from, marks: marks),
 );
 
 class _EnvDialog extends StatefulWidget {
-  const _EnvDialog({this.from});
+  const _EnvDialog({this.from, required this.marks});
 
   final EnvironmentView? from;
+  final List<EnvironmentView> marks;
 
   @override
   State<_EnvDialog> createState() => _EnvDialogState();
@@ -281,6 +349,12 @@ class _EnvDialogState extends State<_EnvDialog> {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
+    final name = _name.text.trim();
+    // To the letter, as the filter compares them.
+    final clash = [
+      ...envPresets(l),
+      ...widget.marks,
+    ].any((m) => m.name == name && m.color != _color);
     // Esc also from a field, which would keep it otherwise.
     return CallbackShortcuts(
       bindings: {
@@ -289,6 +363,7 @@ class _EnvDialogState extends State<_EnvDialog> {
       },
       child: AlertDialog(
         title: Text(l.envDialogTitle),
+        scrollable: true,
         content: SizedBox(
           width: 380,
           child: Column(
@@ -302,6 +377,19 @@ class _EnvDialogState extends State<_EnvDialog> {
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(labelText: l.envName),
               ),
+              if (clash)
+                Padding(
+                  padding: const EdgeInsets.only(top: OwSpace.s2),
+                  // Said as it appears: the color brings it too.
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l.envSameName(name),
+                      key: const ValueKey('envDialog.sameName'),
+                      style: TextStyle(fontSize: OwText.small, color: c.warn),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('envDialog.short'),

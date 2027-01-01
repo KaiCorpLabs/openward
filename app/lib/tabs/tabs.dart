@@ -10,6 +10,7 @@ import '../core/local_documents.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../history/history.dart' show historyPlace;
 import '../home/recent.dart';
 import '../l10n/l10n.dart';
 import '../security/state.dart' show vaultVisible;
@@ -203,15 +204,24 @@ class TabsNotifier extends Notifier<TabsState> {
   final Set<ConnectionController> _up = {};
 
   /// A session that comes up goes first in the recent connections; when
-  /// it closes, its entry says when.
+  /// the last one to its place closes, its entry says when.
   void _keepRecent(ConnectionController c) {
     if (_leaving != null) return;
     final up = c.phase == Phase.connected || c.phase == Phase.running;
     if (up && _up.add(c)) {
       ref.read(recentProvider.notifier).connected(c);
-    } else if (c.phase == Phase.closed && _up.remove(c)) {
-      ref.read(recentProvider.notifier).ended(c);
+    } else if (c.phase == Phase.closed) {
+      _wentDown(c);
     }
+  }
+
+  /// There is one entry for each place: while another session to it is up,
+  /// it goes on.
+  void _wentDown(ConnectionController c) {
+    if (!_up.remove(c)) return;
+    final where = historyPlace(c);
+    if (_up.any((o) => historyPlace(o) == where)) return;
+    ref.read(recentProvider.notifier).ended(c);
   }
 
   /// When a shell ends by itself, its pane (or tab) closes, as the user's
@@ -708,7 +718,7 @@ class TabsNotifier extends Notifier<TabsState> {
       _unmounting.add(c);
     }
     _live.remove(c);
-    if (_up.remove(c)) ref.read(recentProvider.notifier).ended(c);
+    _wentDown(c);
     // After the frame that unmounts its pane, which may still poll it.
     SchedulerBinding.instance.addPostFrameCallback((_) async {
       if (ended != null) await ended;

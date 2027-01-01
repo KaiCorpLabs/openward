@@ -19,12 +19,14 @@ import '../../settings/appearance_page.dart' show themeName;
 import '../../snippets/snippets.dart' show asksNothing, snippetsProvider;
 import '../../src/rust/api/snippets.dart' show SnippetView;
 import '../../terminal/schemes.dart';
+import '../../ui/list_focus.dart' show revealRow;
 import '../../ui/themes.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
 
 import 'form.dart';
 import 'environment_fields.dart';
+import 'pickers.dart';
 import 'rows.dart';
 import 'serial_fields.dart';
 
@@ -37,6 +39,7 @@ class SettingsFields extends ConsumerStatefulWidget {
     required this.hosts,
     required this.groupId,
     required this.connectionTitle,
+    this.itemId,
     this.system,
     this.inheritors,
     this.show,
@@ -57,11 +60,15 @@ class SettingsFields extends ConsumerStatefulWidget {
   /// How many hosts a group's settings reach, when it has any.
   final int? inheritors;
 
-  /// Hosts that can be jumped through: (id, label).
-  final List<(String, String)> hosts;
+  /// Hosts that can be jumped through. Only gone over when one is asked
+  /// for: there may be thousands.
+  final Iterable<HostView> hosts;
 
   /// Where the item inherits from: its group, or a group's parent.
   final String? groupId;
+
+  /// The host or the group these are of; null for a new one.
+  final String? itemId;
 
   @override
   ConsumerState<SettingsFields> createState() => _SettingsFieldsState();
@@ -78,8 +85,8 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   /// the user's keys is not left folded. Nor is why a snippet is not typed.
   late bool _more;
 
-  /// The row of [SettingsFields.show], to bring it into view.
-  final _shown = GlobalKey();
+  /// The row of each setting, to bring it into view.
+  final _rows = <String, GlobalKey>{};
 
   @override
   void initState() {
@@ -96,7 +103,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     widget.form.addListener(_onForm);
     if (widget.show != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final row = _shown.currentContext;
+        final row = _rows[widget.show]?.currentContext;
         if (mounted && row != null) {
           Scrollable.ensureVisible(row, alignment: 0.3);
         }
@@ -131,18 +138,19 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   void _onForm() => setState(_unfold);
 
   /// A problem on a field: shown on it, «Advanced» opened if the field is
-  /// under it, and the focus there.
+  /// under it, its row in view, and the focus there.
   void _onProblem() {
-    final field = widget.form.problem.value?.field;
+    final field = f.problem.value?.field;
+    final row = SettingsForm.rowOf(field);
     setState(() {
-      if (const {'proxy', 'socket', 'env'}.contains(field)) _more = true;
+      if (_advanced.contains(row)) _more = true;
     });
-    final node = widget.form.focus[field];
-    if (node != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) node.requestFocus();
-      });
-    }
+    if (field == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_rows[row]?.currentContext case final shown?) revealRow(shown);
+      f.focus[field]?.requestFocus();
+    });
   }
 
   /// Fields under «Advanced», folded unless one is set here: those the
@@ -325,12 +333,20 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     if (mounted) setState(() {});
   }
 
-  String _hostLabel(String id) {
-    for (final (hid, label) in widget.hosts) {
-      if (hid == id) return label;
-    }
-    return ref.read(libraryProvider).host(id)?.label ??
-        context.l10n.deletedHost;
+  String _hostLabel(String id) =>
+      ref.read(libraryProvider).host(id)?.label ?? context.l10n.deletedHost;
+
+  Future<void> _addJumpHost() async {
+    final id = await pickHost(
+      context,
+      ref.read(libraryProvider),
+      hosts: widget.hosts,
+      title: context.l10n.addSavedHost,
+    );
+    if (id == null || !mounted) return;
+    f
+      ..settled('route')
+      ..update(() => f.jumps.add(JumpSpec(hostId: id)));
   }
 
   String _jumpLabel(JumpSpec j) {
@@ -516,7 +532,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     final set = f.setHere.contains(field);
     final fromIdentity = _originOf(field)?.origin == OriginKind.identity;
     return SettingRow(
-      key: field == widget.show ? _shown : null,
+      key: _rows.putIfAbsent(field, GlobalKey.new),
       field: field,
       label: label,
       isSet: set,
@@ -587,6 +603,8 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     return DropdownButtonFormField<String>(
       key: ValueKey('settings.identity.$value'),
       style: fieldTextStyle(context),
+      focusNode: f.focus['identity'],
+      decoration: InputDecoration(errorText: f.errorOn('identity')),
       isExpanded: true,
       itemHeight: null,
       initialValue: value,
@@ -606,6 +624,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
         if (v == create) {
           unawaited(_newIdentity());
         } else {
+          f.edited('identity');
           f.update(() {
             f.identity = v == none ? IdentityChoice.none : IdentityChoice.use;
             f.identityId = v ?? '';
@@ -640,6 +659,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
           field: 'environment',
           label: l.environment,
           editor: EnvPicker(
+            itemId: widget.itemId,
             chosen: f.envKind == EnvironmentKind.mark
                 ? EnvironmentView(
                     name: f.envName,
@@ -702,8 +722,12 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
             label: l.serialLine,
             editor: SerialLineFields(
               line: f.serial ?? defaultSerialLine,
+              focusNode: f.focus['serial'],
               autofocus: focusFor('serial'),
-              onChanged: (v) => f.update(() => f.serial = v),
+              onChanged: (v) {
+                f.edited('serial');
+                f.update(() => f.serial = v);
+              },
             ),
           ),
         if (_protocol == ProtocolKind.ssh) ...[
@@ -788,8 +812,14 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                 DropdownButtonFormField<RouteKind>(
                   style: fieldTextStyle(context),
                   key: const ValueKey('settings.route'),
+                  focusNode: f.focus['route'],
                   autofocus: focusFor('route'),
+                  decoration: InputDecoration(
+                    errorText: f.errorOn('route'),
+                    errorMaxLines: 3,
+                  ),
                   initialValue: f.route ?? RouteKind.direct,
+                  isExpanded: true,
                   items: [
                     DropdownMenuItem(
                       value: RouteKind.direct,
@@ -807,16 +837,17 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                         child: Text('ProxyCommand'),
                       ),
                   ],
-                  onChanged: (v) => f.update(() => f.route = v),
+                  onChanged: (v) {
+                    f.settled('route');
+                    f.update(() => f.route = v);
+                  },
                 ),
                 if (f.route == RouteKind.jump) ...[
                   const SizedBox(height: 10),
                   JumpChain(
-                    jumps: f.jumps,
-                    hosts: widget.hosts,
-                    address: f.jumpAddress,
+                    form: f,
                     label: _jumpLabel,
-                    onChanged: () => setState(() {}),
+                    onPickHost: _addJumpHost,
                   ),
                 ],
                 if (f.route == RouteKind.command) ...[
@@ -904,7 +935,10 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                           child: TextField(
                             key: const ValueKey('settings.proxyPort'),
                             controller: f.proxyPort,
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) {
+                              f.edited('proxy');
+                              setState(() {});
+                            },
                             keyboardType: TextInputType.number,
                             inputFormatters: [
                               FilteringTextInputFormatter.digitsOnly,

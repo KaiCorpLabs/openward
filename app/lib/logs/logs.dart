@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import '../core/address.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../home/start_page.dart' show durationText;
@@ -142,10 +143,40 @@ LogEntry? latestLog(List<LogEntry> entries, String where) {
   bool at(LogEntry e) => switch (e.place) {
     LogPlace.host => where == 'host:${e.hostId}',
     LogPlace.address =>
-      where == 'address:${e.label}' || where == 'address:${e.address}',
+      // Its label has no brackets around an IPv6 address; a recent
+      // connection does.
+      where == 'address:${hostAndPort(e.label, 22)}' ||
+          where == 'address:${e.address}',
     LogPlace.local => where == 'local',
   };
   return entries.where((e) => e.recorded && at(e)).firstOrNull;
+}
+
+/// Where to connect to go again where a log says; null if it does not tell.
+///
+/// Older logs have IPv6 addresses without brackets, with the port behind:
+/// `ops@2001:db8::1:2222` reads as another address. Only what was typed by
+/// hand tells them apart, as its label is the address alone.
+QuickTarget? logTarget(LogEntry e) {
+  final text = e.address;
+  final scheme = text.indexOf('://');
+  // A serial port's own colons are none of this.
+  if (text.toLowerCase().startsWith('serial://')) {
+    return QuickTarget.parse(text);
+  }
+  final user = text.lastIndexOf('@');
+  final at = user >= 0
+      ? user + 1
+      : scheme >= 0
+      ? scheme + 3
+      : 0;
+  final place = text.substring(at);
+  if (place.startsWith('[') || ':'.allMatches(place).length < 2) {
+    return QuickTarget.parse(text);
+  }
+  if (e.place != LogPlace.address || !place.startsWith(e.label)) return null;
+  final port = place.substring(e.label.length);
+  return QuickTarget.parse('${text.substring(0, at)}[${e.label}]$port');
 }
 
 /// The id of [latestLog]: who offers to open it need not hear of each command

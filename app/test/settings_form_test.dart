@@ -4,7 +4,11 @@ import 'package:vaelik/hosts/editor/form.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 
+import 'address_fake.dart';
+
 void main() {
+  setUpAll(initAddresses);
+
   final l = stringsFor(Language.en);
 
   test('set here or inherited: taken from what it would inherit, and '
@@ -331,6 +335,68 @@ void main() {
     expect(f.errorOn('environment'), isNull);
   });
 
+  test('a jump typed and not added goes with the rest', () {
+    final f = SettingsForm(const SettingsSpec(route: RouteKind.jump));
+    addTearDown(f.dispose);
+    expect(f.takeJump(), isTrue, reason: 'nothing typed');
+    expect(f.validate(l)?.field, 'route');
+    f.point(f.validate(l));
+
+    f.jumpAddress.text = 'bastion:port';
+    expect(f.takeJump(), isFalse);
+    expect(f.jumpAddress.text, 'bastion:port');
+    expect(f.validate(l), (field: 'jump', text: l.jumpInvalid));
+    expect(
+      f.validate(l, protocol: ProtocolKind.serial),
+      isNull,
+      reason: 'it has no row there',
+    );
+
+    f.jumpAddress.text = 'ops@bastion:2222';
+    expect(f.takeJump(), isTrue);
+    expect(f.jumpAddress.text, isEmpty);
+    expect(f.errorOn('route'), isNull, reason: 'it has one now');
+    expect(f.validate(l), isNull);
+    expect(f.toSpec().jumps, const [
+      JumpSpec(address: 'bastion', user: 'ops', port: 2222),
+    ]);
+
+    // Nor is it kept for when the route is set here again.
+    f.jumpAddress.text = 'bastion:port';
+    f.drop('route');
+    expect(f.jumpAddress.text, isEmpty);
+    expect(f.validate(l), isNull);
+  });
+
+  test('a problem goes with its setting, and can be shown again', () {
+    final f = SettingsForm(const SettingsSpec(route: RouteKind.command));
+    addTearDown(f.dispose);
+    final found = f.validate(l);
+    expect(found?.field, 'command');
+    var shown = 0;
+    f.problem.addListener(() {
+      if (f.problem.value != null) shown++;
+    });
+    f
+      ..point(found)
+      ..point(found);
+    expect(shown, 2);
+    f.drop('route');
+    expect(f.problem.value, isNull);
+  });
+
+  test('a port is written with digits only', () {
+    final f = SettingsForm(const SettingsSpec(port: 22));
+    addTearDown(f.dispose);
+    for (final text in ['0x16', '+22', '0', '65536']) {
+      f.port.text = text;
+      expect(f.validate(l)?.field, 'port', reason: text);
+    }
+    f.port.text = ' 2222 ';
+    expect(f.validate(l), isNull);
+    expect(f.toSpec().port, 2222);
+  });
+
   /// The protocol was changed, and with it went the rows they are in.
   test('what has no row does not stop it, and is saved as it was', () {
     const was = SettingsSpec(
@@ -363,6 +429,8 @@ void main() {
       s.proxyPort,
       s.env,
       s.serial?.baud,
+      s.identity,
+      s.identityId,
     ];
     final wrong = <String, (void Function(SettingsForm), Set<ProtocolKind>)>{
       'port': (
@@ -383,6 +451,12 @@ void main() {
       ),
       'socket': ((f) => f.socket.text = ' ', {ProtocolKind.ssh}),
       'env': ((f) => f.env.text = 'LANG', {ProtocolKind.ssh}),
+      'identity': (
+        (f) => f
+          ..setHere.add('identity')
+          ..identity = IdentityChoice.use,
+        {ProtocolKind.ssh},
+      ),
       'serial': (
         (f) => f.serial = const SerialLineSpec(
           baud: 0,
@@ -405,6 +479,7 @@ void main() {
           reason: '$field, $p',
         );
       }
+      expect(f.focus, contains(field), reason: 'it takes the focus');
       expect(kept(f.toSpec()), kept(was), reason: field);
     }
   });

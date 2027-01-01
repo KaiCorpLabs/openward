@@ -1,10 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/welcome/whats_new.dart';
+import 'package:vaelik/core/errors.dart' show appMessenger;
 import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/terminal/highlight.dart';
 import 'package:vaelik/terminal/schemes.dart';
+import 'package:vaelik/welcome/whats_new.dart';
 
 void main() {
   test('settings go to JSON and back', () {
@@ -167,5 +172,58 @@ void main() {
       ],
     });
     expect(odd.highlightRules, [defaultHighlights.first]);
+  });
+
+  testWidgets('settings that cannot be saved say so once, until they are '
+      'saved again', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('vaelik-test-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    // A file where their folder should be.
+    final inTheWay = File('${dir.path}/data')..writeAsStringSync('');
+    final file = File('${inTheWay.path}/settings.json');
+    final container = ProviderContainer(
+      overrides: [settingsFileProvider.overrideWithValue(file)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        scaffoldMessengerKey: appMessenger,
+        locale: const Locale('es'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(),
+      ),
+    );
+    final l = lookupAppLocalizations(const Locale('es'));
+    final notice = find.text(l.settingsNotSaved);
+    Future<void> change(Settings Function(Settings) to) async {
+      container.read(settingsProvider.notifier).update(to);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> dismiss() async {
+      appMessenger.currentState!.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+    }
+
+    await change((s) => s.copyWith(fontSize: 15));
+    expect(notice, findsOneWidget);
+    await change((s) => s.copyWith(copyOnSelect: true));
+    await dismiss();
+    expect(notice, findsNothing, reason: 'another one was waiting');
+    final now = container.read(settingsProvider);
+    expect((now.fontSize, now.copyOnSelect), (15, true));
+
+    inTheWay.deleteSync();
+    await change((s) => s.copyWith(welcomed: true));
+    expect(notice, findsNothing);
+    expect(readSettings(file), container.read(settingsProvider));
+    expect(readSettings(file).fontSize, 15);
+
+    file.parent.deleteSync(recursive: true);
+    inTheWay.writeAsStringSync('');
+    await change((s) => s.copyWith(fontSize: 16));
+    expect(notice, findsOneWidget);
+    await dismiss();
   });
 }

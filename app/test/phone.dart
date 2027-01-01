@@ -20,6 +20,7 @@ import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart' show OwSize, OwTheme;
 import 'package:vaelik/welcome/whats_new.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
 /// A phone upright, on its side, and a tablet.
@@ -27,7 +28,7 @@ const portrait = Size(360, 800);
 const landscape = Size(800, 360);
 const tablet = Size(1024, 768);
 
-class PhoneApi extends Fake implements RustLibApi {
+class PhoneApi extends Fake with CoreAddresses implements RustLibApi {
   @override
   String crateApiAppCoreVersion() => '0.1.0-test';
 }

@@ -20,11 +20,12 @@ import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
 const lockedError = VaultError(kind: VaultErrorKind.locked, message: 'locked');
 
-class LockApi extends Fake implements RustLibApi {
+class LockApi extends Fake with CoreAddresses implements RustLibApi {
   @override
   String crateApiAppCoreVersion() => '0.4.0-test';
 }
@@ -226,8 +227,10 @@ class LockCore extends FakeVaelik {
   Stream<String?> watchLogs() => logEvents.stream;
   @override
   Stream<bool> watchTunnels() => const Stream.empty();
+
+  List<TunnelView> tunnelList = [];
   @override
-  List<TunnelView> tunnels() => const [];
+  List<TunnelView> tunnels() => locked ? const [] : tunnelList;
   @override
   Future<List<SshKey>> keys() async => locked ? const [] : keyList;
   @override
@@ -453,6 +456,127 @@ class LockCore extends FakeVaelik {
     );
   }
 
+  /// What each group sets, by its id; nothing by default.
+  final groupSettings = <String, SettingsSpec>{};
+  @override
+  GroupDetail group({required String id}) {
+    _gate();
+    final g = groupList.firstWhere((g) => g.id == id);
+    return GroupDetail(
+      id: id,
+      rev: BigInt.one,
+      spec: GroupSpec(
+        name: g.name,
+        parentId: g.parentId,
+        // Its lists are new ones, as those that come from the core.
+        settings: groupSettings[id] ?? SettingsSpec(jumps: List.of(const [])),
+      ),
+    );
+  }
+
+  /// What there was before the last host or group was deleted.
+  ({
+    String id,
+    List<HostView> hosts,
+    List<GroupView> groups,
+    List<TunnelView> tunnels,
+  })?
+  _lastDeleted;
+
+  /// A host goes with its tunnels; what is in a group, to the one above it.
+  @override
+  Future<void> delete({required String id}) async {
+    _gate();
+    calls.add('delete $id');
+    _lastDeleted = (
+      id: id,
+      hosts: hostList,
+      groups: groupList,
+      tunnels: tunnelList,
+    );
+    final parent = groupList.where((g) => g.id == id).firstOrNull?.parentId;
+    hostList = [
+      for (final h in hostList)
+        if (h.id != id) h.groupId == id ? _placed(h, parent, h.favorite) : h,
+    ];
+    groupList = [
+      for (final g in groupList)
+        if (g.id != id)
+          g.parentId == id
+              ? GroupView(id: g.id, name: g.name, parentId: parent)
+              : g,
+    ];
+    tunnelList = [
+      for (final t in tunnelList)
+        if (t.spec.hostId != id) t,
+    ];
+  }
+
+  @override
+  Future<void> undoDelete({required String id}) async {
+    calls.add('undo delete $id');
+    final last = _lastDeleted;
+    if (locked || last == null || last.id != id) {
+      throw const VaultError(
+        kind: VaultErrorKind.notFound,
+        message: 'not found',
+      );
+    }
+    _lastDeleted = null;
+    hostList = last.hosts;
+    groupList = last.groups;
+    tunnelList = last.tunnels;
+  }
+
+  @override
+  Future<void> setFavorite({required String id, required bool favorite}) async {
+    _gate();
+    hostList = [
+      for (final h in hostList)
+        h.id == id ? _placed(h, h.groupId, favorite ? 9 : null) : h,
+    ];
+  }
+
+  static HostView _placed(HostView h, String? groupId, int? favorite) =>
+      HostView(
+        id: h.id,
+        label: h.label,
+        address: h.address,
+        groupId: groupId,
+        tags: h.tags,
+        user: h.user,
+        port: h.port,
+        importedAlias: h.importedAlias,
+        environment: h.environment,
+        system: h.system,
+        favorite: favorite,
+        protocol: h.protocol,
+        serial: h.serial,
+        terminalScheme: h.terminalScheme,
+        startupSnippet: h.startupSnippet,
+      );
+
+  @override
+  Future<String> createHost({required HostSpec spec}) async {
+    _gate();
+    final id = 'new${hostList.length}';
+    hostList = [...hostList, _ofSpec(id, spec)];
+    return id;
+  }
+
+  static HostView _ofSpec(String id, HostSpec spec) => HostView(
+    id: id,
+    label: spec.label,
+    address: spec.address,
+    groupId: spec.groupId,
+    tags: const [],
+    user: 'deploy',
+    port: 22,
+    protocol: ProtocolKind.ssh,
+    terminalScheme: '',
+    startupSnippet: '',
+  );
+
   @override
   InheritedView inherited({
     String? groupId,
@@ -473,24 +597,7 @@ class LockCore extends FakeVaelik {
   }) async {
     _gate();
     saved++;
-    hostList = [
-      for (final h in hostList)
-        if (h.id != id)
-          h
-        else
-          HostView(
-            id: id,
-            label: spec.label,
-            address: spec.address,
-            groupId: spec.groupId,
-            tags: const [],
-            user: 'deploy',
-            port: 22,
-            protocol: ProtocolKind.ssh,
-            terminalScheme: '',
-            startupSnippet: '',
-          ),
-    ];
+    hostList = [for (final h in hostList) h.id == id ? _ofSpec(id, spec) : h];
     return BigInt.two;
   }
 

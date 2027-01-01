@@ -5,11 +5,14 @@
 
 import 'package:flutter/material.dart';
 
+import '../core/systems.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import 'svg_path.dart';
 import 'system_logos.dart';
 import 'tokens.dart';
+
+export '../core/systems.dart';
 
 /// The colors a mark can take, by the name the vault keeps.
 const envColorNames = [
@@ -102,75 +105,9 @@ EnvironmentView shownEnv(AppLocalizations l, EnvironmentView env) {
   return env;
 }
 
-/// The systems there are, in the picker's order (families together);
-/// «?» is unknown.
-const systemCodes = [
-  'deb',
-  'ubu',
-  'mint',
-  'pop',
-  'elem',
-  'zor',
-  'kali',
-  'rpi',
-  'fed',
-  'rhel',
-  'cent',
-  'rock',
-  'alma',
-  'arch',
-  'manj',
-  'endv',
-  'alp',
-  'suse',
-  'nix',
-  'gent',
-  'void',
-  'owrt',
-  'bsd',
-  'obsd',
-  'nbsd',
-  'mac',
-  'win',
-  'lnx',
-  '?',
-];
-
 /// What a system's code stands for.
-String systemName(AppLocalizations l, String code) => switch (code) {
-  'deb' => 'Debian',
-  'ubu' => 'Ubuntu',
-  'mint' => 'Linux Mint',
-  'pop' => 'Pop!_OS',
-  'elem' => 'elementary OS',
-  'zor' => 'Zorin OS',
-  'kali' => 'Kali Linux',
-  'rpi' => 'Raspberry Pi OS',
-  'fed' => 'Fedora',
-  'rhel' => 'Red Hat',
-  'cent' => 'CentOS',
-  'rock' => 'Rocky Linux',
-  'alma' => 'AlmaLinux',
-  'arch' => 'Arch',
-  'manj' => 'Manjaro',
-  'endv' => 'EndeavourOS',
-  'alp' => 'Alpine',
-  'suse' => 'openSUSE',
-  'nix' => 'NixOS',
-  'gent' => 'Gentoo',
-  'void' => 'Void Linux',
-  'owrt' => 'OpenWrt',
-  'bsd' => 'FreeBSD',
-  'obsd' => 'OpenBSD',
-  'nbsd' => 'NetBSD',
-  'mac' => 'macOS',
-  'win' => 'Windows',
-  'lnx' => 'Linux',
-  _ => l.systemUnknown,
-};
-
-/// Whether a host's system is told: «?» is as unknown as none.
-bool systemKnown(String? code) => code != null && code != '?';
+String systemName(AppLocalizations l, String code) =>
+    systemBrand(code) ?? l.systemUnknown;
 
 final _logoPaths = <String, Path>{};
 

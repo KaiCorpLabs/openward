@@ -13,7 +13,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
-import '../core/address.dart';
 import '../core/errors.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
@@ -423,7 +422,8 @@ Future<void> openLogById(BuildContext context, WidgetRef ref, String id) async {
   await runAction(context, () => ref.read(logViewerProvider.notifier).open(e));
 }
 
-/// Connects again to where a session went.
+/// Connects again to where a session went, or says that its log does not
+/// tell where.
 void connectAgain(WidgetRef ref, LogEntry e) {
   final tabs = ref.read(tabsProvider.notifier);
   switch (e.place) {
@@ -435,14 +435,22 @@ void connectAgain(WidgetRef ref, LogEntry e) {
           .firstOrNull;
       if (host != null) {
         tabs.openHost(host);
-      } else if (QuickTarget.parse(e.address) case final t?) {
-        tabs.openAddress(t);
+      } else {
+        _connectTo(tabs, e);
       }
     case LogPlace.address:
-      if (QuickTarget.parse(e.address) case final t?) tabs.openAddress(t);
+      _connectTo(tabs, e);
     case LogPlace.local:
       tabs.openLocal();
   }
+}
+
+void _connectTo(TabsNotifier tabs, LogEntry e) {
+  if (logTarget(e) case final t?) return tabs.openAddress(t);
+  final messenger = appMessenger.currentState;
+  messenger?.showSnackBar(
+    SnackBar(content: Text(messenger.context.l10n.logAddressUnclear)),
+  );
 }
 
 /// Saves a session with a note, or changes its note.

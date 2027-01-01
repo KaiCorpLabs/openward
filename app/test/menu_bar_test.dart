@@ -13,6 +13,7 @@ import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/window/menu_bar.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
 
 List<PlatformMenuItem> _flatten(List<PlatformMenuItem> items) => [
@@ -59,6 +60,8 @@ class _SecurityCore extends FakeVaelik {
 }
 
 void main() {
+  setUpAll(initAddresses);
+
   Widget wrap(
     ProviderContainer container,
     Widget child, {

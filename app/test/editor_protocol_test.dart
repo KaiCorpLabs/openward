@@ -6,14 +6,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/hosts/editor/settings_fields.dart';
 import 'package:vaelik/hosts/editors.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/snippets.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/ui/themes.dart';
 
+import 'address_fake.dart';
 import 'fakes.dart';
+import 'host_address_test.dart' show EditedHost, openEditor, saveEditor;
 import 'lock_fakes.dart';
+import 'phone.dart' show endPhone;
 
 const _env = [EnvVar(name: 'LANG', value: 'C')];
 
@@ -54,6 +58,8 @@ class _Core extends LockCore {
 }
 
 void main() {
+  setUpAll(initAddresses);
+
   final es = lookupAppLocalizations(const Locale('es'));
 
   /// The editor of an SSH host, with a variable written wrong.
@@ -171,5 +177,72 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  group('what stops it is in view, with the focus', () {
+    final route = find.byKey(const ValueKey('settings.route'));
+    final jump = find.byKey(const ValueKey('jump.address'));
+    Finder on(Finder field, String text) =>
+        find.descendant(of: field, matching: find.text(text));
+    bool focused(WidgetTester tester, String field) => tester
+        .widget<SettingsFields>(find.byType(SettingsFields))
+        .form
+        .focus[field]!
+        .hasFocus;
+
+    testWidgets('a route with no jumps, in a small window', (tester) async {
+      final core = EditedHost(
+        settings: const SettingsSpec(route: RouteKind.jump),
+      );
+      await openEditor(tester, core, size: const Size(900, 420));
+      expect(route.hitTestable(), findsNothing);
+      await saveEditor(tester);
+      expect(core.kept, isNull);
+      expect(on(route, es.missingJump), findsOneWidget);
+      expect(route.hitTestable(), findsOneWidget);
+      expect(focused(tester, 'route'), isTrue);
+      await endPhone(tester);
+    });
+
+    testWidgets('a jump that is not an address', (tester) async {
+      final core = EditedHost(
+        settings: const SettingsSpec(route: RouteKind.jump),
+      );
+      await openEditor(tester, core);
+      await tester.enterText(jump, 'bastion:port');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(on(jump, es.jumpInvalid), findsOneWidget);
+      expect(focused(tester, 'jump'), isTrue);
+      await tester.enterText(jump, 'bastion');
+      await tester.pumpAndSettle();
+      expect(on(jump, es.jumpInvalid), findsNothing);
+      // Saved with no Enter: it was meant to go.
+      await saveEditor(tester);
+      expect(core.kept?.settings.jumps, const [JumpSpec(address: 'bastion')]);
+      await endPhone(tester);
+    });
+
+    testWidgets('a proxy, until its port is typed', (tester) async {
+      final core = EditedHost(
+        settings: const SettingsSpec(
+          proxy: ProxyKind.socks5,
+          proxyHost: 'proxy.example.com',
+        ),
+      );
+      await openEditor(tester, core);
+      final server = find.byKey(const ValueKey('settings.proxyHost'));
+      await saveEditor(tester);
+      expect(on(server, es.missingProxy), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('settings.proxyPort')),
+        '1080',
+      );
+      await tester.pumpAndSettle();
+      expect(on(server, es.missingProxy), findsNothing);
+      await saveEditor(tester);
+      expect(core.kept?.settings.proxyPort, 1080);
+      await endPhone(tester);
+    });
   });
 }

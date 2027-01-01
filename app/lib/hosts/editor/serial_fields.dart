@@ -75,11 +75,15 @@ class SerialLineFields extends StatelessWidget {
     super.key,
     required this.line,
     required this.onChanged,
+    this.focusNode,
     this.autofocus = false,
   });
 
   final SerialLineSpec line;
   final ValueChanged<SerialLineSpec> onChanged;
+
+  /// The speed's, the first of them, as [autofocus].
+  final FocusNode? focusNode;
   final bool autofocus;
 
   @override
@@ -92,10 +96,12 @@ class SerialLineFields extends StatelessWidget {
       T value,
       List<(T, String)> choices,
       ValueChanged<T> changed, {
+      FocusNode? node,
       bool focus = false,
     }) => DropdownButtonFormField<T>(
       key: ValueKey('serial.$key'),
       style: style,
+      focusNode: node,
       autofocus: focus,
       isExpanded: true,
       initialValue: value,
@@ -120,6 +126,7 @@ class SerialLineFields extends StatelessWidget {
               (b, l.serialBaudUnit(b)),
           ],
           (b) => onChanged(line.copyWith(baud: b)),
+          node: focusNode,
           focus: autofocus,
         ),
         const SizedBox(height: OwSpace.s5),

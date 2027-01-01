@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/address.dart' show parsePort;
 import '../core/errors.dart';
 import '../core/providers.dart';
 import '../hosts/editors.dart';
@@ -144,10 +145,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     super.dispose();
   }
 
-  int? _port(TextEditingController c) {
-    final n = int.tryParse(c.text.trim());
-    return n == null || n < 1 || n > 65535 ? null : n;
-  }
+  int? _port(TextEditingController c) => parsePort(c.text);
 
   String? _validate(AppLocalizations l) {
     if (_label.text.trim().isEmpty) return l.tunnelNeedsName;
@@ -282,6 +280,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       onSave: _save,
       onSaveAndConnect: () => _save(open: true),
       saveAndConnectLabel: l.saveAndOpen,
+      connectIsMain: widget.tunnel == null,
       onDelete: widget.tunnel == null ? null : _delete,
       snapshot: _snapshot,
       children: [

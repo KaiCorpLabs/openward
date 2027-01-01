@@ -4,9 +4,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n/l10n.dart';
 import '../terminal/highlight.dart';
 import '../terminal/keys.dart' as keys;
 import '../terminal/schemes.dart';
+import 'errors.dart' show appMessenger, showLateError;
 import 'json_file.dart';
 
 /// Light, dark, or as the system is.
@@ -568,6 +570,10 @@ class SettingsNotifier extends Notifier<Settings> {
     return s;
   }
 
+  /// The user knows that they are not being saved: said once, until they
+  /// are again.
+  bool _told = false;
+
   void update(Settings Function(Settings) change) {
     final next = change(state);
     if (next == state) return;
@@ -578,8 +584,13 @@ class SettingsNotifier extends Notifier<Settings> {
         file,
         const JsonEncoder.withIndent('  ').convert(next.toJson()),
       );
-    } catch (_) {
-      // Kept for this run even if it cannot be saved.
+      _told = false;
+    } catch (e) {
+      // Kept for this run, and written with the next change.
+      final l = appMessenger.currentContext?.l10n;
+      if (_told || l == null) return;
+      _told = true;
+      showLateError(l.settingsNotSaved, e);
     }
   }
 }

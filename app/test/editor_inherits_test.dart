@@ -4,12 +4,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/hosts/editor/form.dart' show SettingsForm;
 import 'package:vaelik/hosts/editor/settings_fields.dart';
 import 'package:vaelik/hosts/editors.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 
@@ -39,7 +41,14 @@ class _Core extends LockCore {
           : groupId == 'prod'
           ? prod
           : const SettingsSpec(),
-      origins: const [],
+      origins: [
+        if (groupId == 'prod' && prod.user != null)
+          const FieldOrigin(
+            field: 'user',
+            origin: OriginKind.group,
+            groupId: 'prod',
+          ),
+      ],
     );
   }
 }
@@ -126,6 +135,43 @@ void main() {
     form.update(() {});
     await tester.pump();
     expect(telnet, findsOneWidget);
+    await endPhone(tester);
+  });
+
+  final l = AppLocalizationsEs();
+
+  /// The row of the user that the group gives, the group being [name].
+  Future<RenderParagraph> originFrom(WidgetTester tester, String name) async {
+    core
+      ..prod = const SettingsSpec(user: 'deploy')
+      ..groupList = [GroupView(id: 'prod', name: name)];
+    await open(tester, 'web');
+    return tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.byKey(const ValueKey('setting.user')),
+        matching: find.text(l.fromGroup(name)),
+      ),
+    );
+  }
+
+  testWidgets('where a value comes from is read whole, in two lines', (
+    tester,
+  ) async {
+    final origin = await originFrom(tester, 'Producción Europa Occidental');
+    expect(origin.didExceedMaxLines, isFalse);
+    await endPhone(tester);
+  });
+
+  testWidgets('a longer origin is whole in the hint of its row', (
+    tester,
+  ) async {
+    final name = 'Producción de ${'Europa Occidental ' * 6}y más';
+    final origin = await originFrom(tester, name);
+    expect(origin.didExceedMaxLines, isTrue);
+    expect(
+      find.byTooltip('${l.fromGroup(name)}. ${l.setHereHint}'),
+      findsOneWidget,
+    );
     await endPhone(tester);
   });
 }

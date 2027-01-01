@@ -138,6 +138,7 @@ Future<_Core> _edit(
   String? address,
   TunnelScope scope, {
   TunnelView? tunnel,
+  bool create = false,
   void Function(_Core)? before,
 }) async {
   tester.view.physicalSize = const Size(1000, 1000);
@@ -150,7 +151,11 @@ Future<_Core> _edit(
       fakeContainer(core),
       Consumer(
         builder: (context, ref, _) => TextButton(
-          onPressed: () => showTunnelEditor(context, ref, tunnel: core.saved),
+          onPressed: () => showTunnelEditor(
+            context,
+            ref,
+            tunnel: create ? null : core.saved,
+          ),
           child: const Text('edit'),
         ),
       ),
@@ -184,6 +189,21 @@ Future<void> _pick(WidgetTester tester, String scope) async {
 
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
+
+  testWidgets('a new tunnel is saved to open it; one there was, only saved', (
+    tester,
+  ) async {
+    await _edit(tester, null, TunnelScope.loopback, create: true);
+    expect(find.widgetWithText(FilledButton, es.saveAndOpen), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, es.save), findsOneWidget);
+    expect(find.text(es.delete), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    await _edit(tester, null, TunnelScope.loopback);
+    expect(find.widgetWithText(FilledButton, es.save), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, es.saveAndOpen), findsOneWidget);
+    expect(find.text(es.delete), findsOneWidget);
+  });
 
   /// SG-101: whatever address it came with, a new name saves the same one.
   for (final (address, scope) in [

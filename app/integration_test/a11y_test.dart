@@ -30,6 +30,7 @@ import 'package:vaelik/core/rust_init.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/home/recent.dart';
+import 'package:vaelik/hosts/editor/pickers.dart';
 import 'package:vaelik/hosts/sidebar.dart';
 import 'package:vaelik/import/program_preview.dart';
 import 'package:vaelik/import/termius_consent.dart';
@@ -46,6 +47,7 @@ import 'package:vaelik/src/rust/api/workspaces.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/ui/search_picker.dart';
 import 'package:vaelik/window/sidebar_state.dart';
 
 import '../test/core_folder.dart';
@@ -543,6 +545,17 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       await tapText('web', secondary: true);
       await tapText(l.editEllipsis);
       await audit('host editor');
+      // Its group, from a list with a search: all of them, and none found.
+      await tapOn(find.byKey(const ValueKey('host.group')));
+      await tester.pump(const Duration(milliseconds: 400));
+      final pickerQuery = find.byKey(const ValueKey('picker.query'));
+      expect(pickerQuery, findsOneWidget);
+      await audit('a group to choose');
+      await tester.enterText(pickerQuery, 'zzzz');
+      await tester.pump();
+      expect(find.text(l.noGroupMatches), findsOneWidget);
+      await audit('a group to choose: none found');
+      await close();
       await tapOn(find.byKey(const ValueKey('settings.advanced')));
       await audit('host editor: advanced');
       await close();
@@ -666,6 +679,33 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       final preview = await app.previewProgram(data: termius.data!);
       unawaited(showProgramPreview(sidebar, preview));
       await audit('import: what comes');
+      await close();
+
+      // The same list with an address in each row, and to tick several.
+      final library = container.read(libraryProvider);
+      unawaited(
+        pickHost(sidebar, library, hosts: library.hosts, title: l.addSavedHost),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(pickerQuery, findsWidgets);
+      await audit('a host to choose');
+      await close();
+      unawaited(
+        pickSeveral<String>(
+          sidebar,
+          title: l.hostsPickTags,
+          hint: l.hostsFindTag,
+          nothing: l.hostsNoTagMatches,
+          items: const [
+            PickerItem(value: 'nginx', title: 'nginx', trailing: '12'),
+            PickerItem(value: 'postgres', title: 'postgres', trailing: '3'),
+          ],
+          chosen: const {'nginx'},
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const ValueKey('picker.done')), findsOneWidget);
+      await audit('tags to choose');
       await close();
 
       tabs.openPage(PageKind.knownHosts);

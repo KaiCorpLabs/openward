@@ -33,6 +33,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get addKeyEllipsis => 'Añadir clave…';
 
   @override
+  String get addressInvalid =>
+      'Escribe solo el nombre o la dirección del servidor, sin espacios.';
+
+  @override
+  String get addressWithPassword =>
+      'Quita la contraseña de la dirección: se pide al conectar.';
+
+  @override
   String get addSavedHost => 'Añadir un host guardado';
 
   @override
@@ -986,13 +994,37 @@ class AppLocalizationsEs extends AppLocalizations {
   String get deleteGroupBody => 'Lo que contiene pasa a su grupo padre.';
 
   @override
+  String deleteGroupInherit(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts dejarán de heredar los ajustes de este grupo.',
+      one: '1 host dejará de heredar los ajustes de este grupo.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deleteGroupMark(String name) {
+    return 'También pierden la marca «$name», salvo los que tengan la suya.';
+  }
+
+  @override
   String deleteGroupTitle(String name) {
     return '¿Eliminar el grupo «$name»?';
   }
 
   @override
-  String get deleteHostBody =>
-      'Desaparece de la lista. Esto no se puede deshacer.';
+  String deleteHostBody(int tunnels) {
+    String _temp0 = intl.Intl.pluralLogic(
+      tunnels,
+      locale: localeName,
+      other: 'Desaparece de la lista, con sus $tunnels túneles.',
+      one: 'Desaparece de la lista, con su túnel.',
+      zero: 'Desaparece de la lista.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String deleteHostTitle(String name) {
@@ -1375,6 +1407,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get envProductionShort => 'prod';
 
   @override
+  String envSameName(String name) {
+    return 'Ya hay un entorno «$name» con otro color. El filtro de Hosts los junta.';
+  }
+
+  @override
   String get envShort => 'Nombre corto';
 
   @override
@@ -1696,6 +1733,37 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String groupDeleted(String name) {
+    return 'Grupo «$name» eliminado';
+  }
+
+  @override
+  String hostDeleted(String name) {
+    return 'Host «$name» eliminado';
+  }
+
+  @override
+  String get hostsFindTag => 'Buscar una etiqueta';
+
+  @override
+  String hostsMoreTags(int count) {
+    return '+ $count más';
+  }
+
+  @override
+  String get hostsNoTagMatches => 'Ninguna etiqueta coincide.';
+
+  @override
+  String get hostsPickTags => 'Filtrar por etiqueta';
+
+  @override
+  String get jumpInvalid => 'Escribe el salto como usuario@host:puerto.';
+
+  @override
+  String get logAddressUnclear =>
+      'El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.';
+
+  @override
   String get nameNotText =>
       'El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.';
 
@@ -1922,7 +1990,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get fromNowhere => 'Sin valor: lo decide la conexión';
+  String get fromNowhere => 'Lo decide la conexión';
 
   @override
   String get fromSshConfig => 'de ~/.ssh/config';
@@ -4198,6 +4266,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get noGroup => 'Sin grupo';
 
   @override
+  String get noGroupMatches => 'Ningún grupo coincide.';
+
+  @override
   String get noHostsBody => 'Añade uno o tráelos de tu ~/⁠.ssh/⁠config.';
 
   @override
@@ -5511,6 +5582,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get noConnection => 'Sin conexión.';
 
   @override
+  String get searchGroups => 'Buscar grupos';
+
+  @override
   String get seeTerminal => 'Ver el terminal';
 
   @override
@@ -5621,6 +5695,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String runSnippetTitle(String name) {
     return 'Ejecutar «$name»';
   }
+
+  @override
+  String get settingsNotSaved =>
+      'No se han podido guardar los ajustes. Los cambios valen hasta que cierres Vaelik.';
 
   @override
   String get snippetReviewHelp =>
