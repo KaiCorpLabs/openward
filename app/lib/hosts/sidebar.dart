@@ -520,6 +520,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                     key: ValueKey(key),
                     focusNode: node,
                     borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+                    onTapDown: (_) => _clicks.down(key),
+                    onTapCancel: _clicks.cancel,
                     onTap: clearAfter || touchFirst
                         ? connect
                         : () {
@@ -663,6 +665,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
         key: ValueKey('sidebar.host.${h.label}'),
         focusNode: node,
         borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+        onTapDown: (_) => _clicks.down(h.id),
+        onTapCancel: _clicks.cancel,
         // A tap connects on a phone, as a double click does here.
         onTap: touchFirst
             ? () {

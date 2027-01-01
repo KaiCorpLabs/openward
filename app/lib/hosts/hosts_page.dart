@@ -1354,6 +1354,8 @@ class _HostItemState extends State<_HostItem> {
         setState(() {});
         if (focused) widget.onSelect();
       },
+      onTapDown: (_) => _clicks.down(h.id),
+      onTapCancel: _clicks.cancel,
       // A tap connects on a phone, as a double click does here.
       onTap: touchFirst
           ? () {

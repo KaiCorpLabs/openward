@@ -330,6 +330,35 @@ void main() {
       await endPhone(tester);
     });
 
+    testWidgets('on a row connect, also with the second one held', (
+      tester,
+    ) async {
+      await show(tester);
+      await tester.tap(key('hosts.row.web'));
+      await tester.pump(const Duration(milliseconds: 250));
+      final press = await tester.startGesture(
+        tester.getCenter(key('hosts.row.web')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+      await press.up();
+      await tester.pump();
+      expect(core.done, ['connect web']);
+      await endPhone(tester);
+    });
+
+    testWidgets('of Space on a row are no double click', (tester) async {
+      await show(tester);
+      await tester.tap(key('hosts.row.web'));
+      await tester.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(core.done, isEmpty);
+      await endPhone(tester);
+    });
+
     testWidgets('on two rows do not', (tester) async {
       await show(tester);
       await tester.tap(key('hosts.row.web'));

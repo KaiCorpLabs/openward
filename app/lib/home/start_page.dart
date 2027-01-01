@@ -536,6 +536,8 @@ class _StartPageState extends ConsumerState<StartPage> {
         focusNode: node,
         borderRadius: BorderRadius.circular(ow.shape.radius + 2),
         excludeFromSemantics: true,
+        onTapDown: (_) => _clicks.down(r.where),
+        onTapCancel: _clicks.cancel,
         onTap: touchFirst
             ? connect
             : () {
@@ -1013,7 +1015,7 @@ class _Favorites extends ConsumerWidget {
                         marks: marks,
                         selected: selected == 'favorite:${h.id}',
                         onSelect: () => onSelect('favorite:${h.id}'),
-                        isSecond: () => clicks.second('favorite:${h.id}'),
+                        clicks: clicks,
                         sessions: [
                           for (final s in sessions)
                             if (s.hostId == h.id) s,
@@ -1043,7 +1045,7 @@ class _FavoriteCard extends StatelessWidget {
     required this.marks,
     required this.selected,
     required this.onSelect,
-    required this.isSecond,
+    required this.clicks,
     required this.sessions,
     required this.width,
     required this.onOpen,
@@ -1060,8 +1062,8 @@ class _FavoriteCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onSelect;
 
-  /// Whether the click being made is the second of two on it.
-  final ValueGetter<bool> isSecond;
+  /// The page's: a second click on it connects.
+  final DoubleClicks clicks;
 
   /// Its open sessions, to say how it is doing.
   final List<TerminalController> sessions;
@@ -1091,10 +1093,12 @@ class _FavoriteCard extends StatelessWidget {
         key: ValueKey('start.favorite.${h.label}'),
         focusNode: node,
         excludeFromSemantics: true,
+        onTapDown: (_) => clicks.down(host.id),
+        onTapCancel: clicks.cancel,
         onTap: touchFirst
             ? onOpen
             : () {
-                if (isSecond()) return onOpen();
+                if (clicks.second(host.id)) return onOpen();
                 node?.requestFocus();
                 onSelect();
               },

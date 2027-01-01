@@ -193,7 +193,16 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
 /// A right click on `row` and `entry` of the menu it opens. Without the
 /// entry, it fails saying what there was instead.
 Future<void> _menu(WidgetTester tester, Finder row, String entry) async {
-  await tester.tap(row, buttons: kSecondaryButton);
+  // The menu's route cancels the pointer that opened it. Here that is taken
+  // for a real mouse's and dropped, and the row would go on waiting for this
+  // click to end: it would hear no other.
+  final binding = tester.binding;
+  binding.shouldPropagateDevicePointerEvents = true;
+  try {
+    await tester.tap(row, buttons: kSecondaryButton);
+  } finally {
+    binding.shouldPropagateDevicePointerEvents = false;
+  }
   await _settle(tester);
   final found = find.text(entry);
   if (found.evaluate().isEmpty) {
@@ -1576,10 +1585,7 @@ done
     expect(detail.effective.user, 'deploy');
 
     // The editor says where inherited values come from.
-    await tester.tap(find.text('web'), buttons: kSecondaryButton);
-    await _settle(tester);
-    await tester.tap(find.text('Editar…'));
-    await _settle(tester);
+    await _menu(tester, find.text('web'), 'Editar…');
     expect(find.text('deploy'), findsOneWidget);
     expect(find.text('Del grupo prod'), findsWidgets);
     expect(find.text('Cambiado aquí; heredaría 22'), findsOneWidget);
