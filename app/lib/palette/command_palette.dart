@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
+import '../core/connection.dart' show Phase;
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
@@ -29,13 +30,16 @@ import '../snippets/palette.dart';
 import '../snippets/snippets.dart';
 import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
-import '../tabs/tab_strip.dart' show pageIcon, tabTitle;
+import '../tabs/close_guard.dart' as guard;
+import '../tabs/drag.dart' show paneTitle;
+import '../tabs/tab_strip.dart' show pageIcon, renameTab, tabTitle;
 import '../tabs/tabs.dart';
 import '../terminal/keys.dart';
 import '../ui/list_focus.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../welcome/whats_new.dart';
+import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart';
 import '../window/sidebar_state.dart';
 import '../workspaces/workspaces.dart';
@@ -167,7 +171,25 @@ class _PaletteState extends ConsumerState<_Palette> {
     final state = ref.read(tabsProvider);
     final session = state.currentSession;
     final terminal = session != null && !session.isDisposed;
-    final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
+    // The tab in front, and its active pane if it has others.
+    final tab = state.current;
+    final panes = tab is SessionTab ? tab.panes : null;
+    final split = tab is SessionTab && tab.panes.isSplit ? tab : null;
+    final pane = panes?.active;
+    final partner = split == null ? null : panes!.swapPartner(pane!);
+    final names = split == null
+        ? null
+        : paneNames(split.panes, (p) => paneTitle(window, p));
+    // For this tab, and this pane: with the palette open, a shell may end
+    // and take either away.
+    void onTab(void Function(int index) f) {
+      final at = home.read(tabsProvider).tabs.indexOf(tab!);
+      if (at >= 0) f(at);
+    }
+
+    void onPane(void Function(SessionTab tab, Pane pane) f) => onTab((_) {
+      if (panes!.leaves.contains(pane)) f(tab! as SessionTab, pane!);
+    });
     final container = ProviderScope.containerOf(window);
     final phase = ref.read(securityProvider).phase;
     final canLockVault =
@@ -177,13 +199,13 @@ class _PaletteState extends ConsumerState<_Palette> {
       String title,
       IconData icon,
       VoidCallback f, {
-      String? keys,
+      AppShortcut? shortcut,
     }) => _Entry(
       kind: _Kind.action,
       id: id,
       title: title,
       icon: icon,
-      keys: keys,
+      keys: shortcut?.label(l),
       run: (_) async => f(),
     );
     final out = <_Entry>[];
@@ -212,12 +234,10 @@ class _PaletteState extends ConsumerState<_Palette> {
             PageTab(:final page) => pageIcon(page),
           },
           pill: i == state.active ? l.paletteHere : null,
-          keys: !macShortcuts
-              ? null
-              : i < 8
-              ? '⌘${i + 1}'
+          keys: i < 8
+              ? AppShortcut.tabLabel(l, i + 1)
               : last
-              ? '⌘9'
+              ? AppShortcut.lastTab.label(l)
               : null,
           run: (_) async => tabs.select(i),
         ),
@@ -305,7 +325,7 @@ class _PaletteState extends ConsumerState<_Palette> {
           l.openLocal,
           Icons.terminal,
           tabs.openLocal,
-          keys: '${key}T',
+          shortcut: AppShortcut.openLocal,
         ),
       if (Device.serialPorts)
         action(
@@ -318,13 +338,13 @@ class _PaletteState extends ConsumerState<_Palette> {
         if (await showHostEditor(window, home)) {
           home.read(libraryProvider.notifier).refresh();
         }
-      }, keys: '${key}N'),
+      }, shortcut: AppShortcut.newHost),
       action(
         'sidebar',
         l.toggleSidebar,
         Icons.view_sidebar_outlined,
         home.read(sidebarProvider.notifier).toggle,
-        keys: sidebarKeys(l),
+        shortcut: AppShortcut.toggleSidebar,
       ),
       if (terminal) ...[
         action(
@@ -332,42 +352,35 @@ class _PaletteState extends ConsumerState<_Palette> {
           l.splitRight,
           Icons.vertical_split_outlined,
           () => tabs.split(Axis.horizontal),
-          keys: '${key}D',
+          shortcut: AppShortcut.splitRight,
         ),
         action(
           'splitDown',
           l.splitDown,
           Icons.horizontal_split_outlined,
           () => tabs.split(Axis.vertical),
-          keys: macShortcuts ? '⌘⇧D' : '${key}E',
-        ),
-        action(
-          'maximize',
-          l.maximizePane,
-          Icons.fullscreen,
-          tabs.toggleMaximize,
-          keys: macShortcuts ? '⌘⇧↩' : '$key↩',
+          shortcut: AppShortcut.splitDown,
         ),
         action(
           'broadcast',
           l.paletteBroadcast,
           Icons.cell_tower,
           tabs.toggleBroadcast,
-          keys: macShortcuts ? '⌘⇧B' : '${key}B',
+          shortcut: AppShortcut.broadcast,
         ),
         action(
           'find',
           l.findInTerminal,
           Icons.manage_search,
           () => home.read(tabsProvider).currentSession?.openFind(),
-          keys: macShortcuts ? '⌘F' : '${key}F',
+          shortcut: AppShortcut.find,
         ),
         action(
           'snippets',
           l.snippets,
           Icons.terminal,
           () => showSnippetPalette(window),
-          keys: macShortcuts ? '⌘⇧S' : '${key}S',
+          shortcut: AppShortcut.snippets,
         ),
         // A router's ROM monitor waits for one.
         if (session.connected?.protocol == ProtocolKind.serial)
@@ -383,7 +396,7 @@ class _PaletteState extends ConsumerState<_Palette> {
             l.openSftp,
             Icons.folder_outlined,
             tabs.openSftpHere,
-            keys: macShortcuts ? '⌘⇧O' : '${key}O',
+            shortcut: AppShortcut.openSftp,
           ),
         if (session.logGoesOn)
           session.log!.paused
@@ -406,18 +419,117 @@ class _PaletteState extends ConsumerState<_Palette> {
             Icons.subject,
             () => openLogById(window, home, id),
           ),
+        // Mosh keeps none.
+        if (session.phase != Phase.connected ||
+            !(session.connected?.mosh ?? false))
+          action(
+            'clearScrollback',
+            l.clearScrollback,
+            Icons.cleaning_services_outlined,
+            () {
+              if (!session.isDisposed) session.session.clearHistory();
+            },
+          ),
+        action(
+          'openOther',
+          l.openOtherHere,
+          Icons.find_replace,
+          () => onPane(tabs.openOtherHere),
+        ),
       ],
+      if (split != null) ...[
+        action(
+          'maximize',
+          split.panes.maximized == null ? l.maximizePane : l.restorePanes,
+          split.panes.maximized == null
+              ? Icons.fullscreen
+              : Icons.fullscreen_exit,
+          tabs.toggleMaximize,
+          shortcut: AppShortcut.maximizePane,
+        ),
+        action(
+          'equalize',
+          l.equalizePanes,
+          Icons.view_column_outlined,
+          tabs.equalize,
+          shortcut: AppShortcut.equalizePanes,
+        ),
+        // One shown alone has nothing to take from the others.
+        if (split.panes.maximized == null) ...[
+          action(
+            'growPane',
+            l.growPane,
+            Icons.open_in_full,
+            () => tabs.growPane(paneStep),
+            shortcut: AppShortcut.growPane,
+          ),
+          action(
+            'shrinkPane',
+            l.shrinkPane,
+            Icons.close_fullscreen,
+            () => tabs.growPane(-paneStep),
+            shortcut: AppShortcut.shrinkPane,
+          ),
+        ],
+        if (partner != null)
+          action(
+            'swapPane',
+            l.swapWith(names![partner] ?? ''),
+            Icons.swap_horiz,
+            () => onPane(tabs.swapPane),
+          ),
+        action(
+          'moveToNewTab',
+          l.moveToNewTab,
+          Icons.open_in_new,
+          () => onPane(tabs.moveToNewTab),
+        ),
+        action(
+          'separate',
+          l.separatePanes,
+          Icons.call_split,
+          () => onTab(tabs.separate),
+        ),
+      ],
+      if (terminal)
+        action(
+          'renameTab',
+          l.paletteRenameTab,
+          Icons.edit_outlined,
+          () => onTab((i) => unawaited(renameTab(window, i))),
+        ),
+      if (panes != null && panes.controllers.isNotEmpty)
+        action(
+          'duplicateTab',
+          l.paletteDuplicateTab,
+          Icons.copy_outlined,
+          () => onTab(tabs.duplicate),
+        ),
       if (captureTabs(state).isNotEmpty)
         action('saveTabs', l.saveOpenTabs, Icons.bookmark_add_outlined, () {
           unawaited(saveWorkspaceDialog(window, home));
         }),
-      if (state.current != null)
+      if (tab != null)
         action(
           'closeTab',
+          split == null ? l.closeTab : l.closePane,
+          Icons.close,
+          () => unawaited(guard.closeCurrent(window)),
+          shortcut: AppShortcut.closeTab,
+        ),
+      if (split != null)
+        action(
+          'closeWholeTab',
           l.closeTab,
           Icons.close,
-          tabs.closeCurrent,
-          keys: macShortcuts ? '⌘W' : '${key}W',
+          () => onTab((i) => unawaited(guard.closeTab(window, i))),
+        ),
+      if (tab != null && state.tabs.length > 1)
+        action(
+          'closeOtherTabs',
+          l.paletteCloseOtherTabs,
+          Icons.tab_unselected,
+          () => onTab((i) => unawaited(guard.closeOtherTabs(window, i))),
         ),
       action('newKey', l.newKeyAction, Icons.key_outlined, () async {
         if (await showNewKeyDialog(window) != null) {
@@ -435,14 +547,14 @@ class _PaletteState extends ConsumerState<_Palette> {
         l.goToPage(l.hosts),
         Icons.dns_outlined,
         () => tabs.openPage(PageKind.hosts),
-        keys: macShortcuts ? '⌘⇧H' : '${key}H',
+        shortcut: AppShortcut.hosts,
       ),
       action(
         'page.logs',
         l.goToPage(l.logs),
         Icons.history,
         () => tabs.openPage(PageKind.logs),
-        keys: macShortcuts ? '⌘⇧R' : '${key}R',
+        shortcut: AppShortcut.logs,
       ),
       for (final (page, title, icon) in [
         (PageKind.keys, l.keys, Icons.key_outlined),
@@ -463,7 +575,7 @@ class _PaletteState extends ConsumerState<_Palette> {
         l.settings,
         Icons.settings_outlined,
         () => tabs.openPage(PageKind.settings),
-        keys: macShortcuts ? '⌘,' : 'Ctrl+,',
+        shortcut: AppShortcut.settings,
       ),
       if (canLockVault)
         _Entry(
@@ -471,7 +583,7 @@ class _PaletteState extends ConsumerState<_Palette> {
           id: 'lockVault',
           title: l.paletteLockVault,
           icon: Icons.lock_outline,
-          keys: macShortcuts ? '⌘L' : 'Ctrl+Alt+L',
+          keys: AppShortcut.lockVault.label(l),
           run: (_) async {
             home.read(historyProvider.notifier).flush();
             await home.read(vaelikProvider).lockVault();
@@ -482,7 +594,7 @@ class _PaletteState extends ConsumerState<_Palette> {
         l.shortcutsTitle,
         Icons.keyboard_outlined,
         () => showShortcuts(window),
-        keys: '$key/',
+        shortcut: AppShortcut.shortcuts,
       ),
       action(
         'news',
@@ -988,10 +1100,11 @@ class _PaletteState extends ConsumerState<_Palette> {
                     padding: const EdgeInsets.only(left: OwSpace.s4),
                     child: Pill(e.pill!, tone: PillTone.neutral),
                   ),
-                if (e.keys != null)
+                // Empty: it has none in this profile.
+                if (e.keys case final keys? when keys.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(left: OwSpace.s4),
-                    child: KeyCap(e.keys!),
+                    child: KeyCap(keys),
                   ),
               ],
             ),

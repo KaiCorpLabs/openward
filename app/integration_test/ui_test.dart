@@ -3246,6 +3246,21 @@ Host db
     await tester.pump();
     expect(tab.panes.broadcast, isFalse);
 
+    // One pane alone (⌘⇧↩): going to the other shows that one instead.
+    Finder shown(TerminalController c) => find.byWidgetPredicate(
+      (w) => w is TerminalPane && identical(w.controller, c),
+    );
+    await keys(cmdShift, LogicalKeyboardKey.enter);
+    expect(shown(a), findsOneWidget);
+    expect(shown(b), findsNothing);
+    await keys(move, LogicalKeyboardKey.arrowRight);
+    expect(tab.panes.active.controller, same(b));
+    expect(shown(a), findsNothing);
+    expect(shown(b), findsOneWidget);
+    await keys(cmdShift, LogicalKeyboardKey.enter);
+    expect(shown(a), findsOneWidget);
+    expect(shown(b), findsOneWidget);
+
     // ⌘W closes the active pane; the other fills the tab.
     await keys(cmd, LogicalKeyboardKey.keyW);
     await tester.pump(const Duration(milliseconds: 100));

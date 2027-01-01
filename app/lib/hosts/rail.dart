@@ -7,12 +7,12 @@ import '../src/rust/api/vault.dart' show HostView;
 import '../tabs/tab_strip.dart' show tabTitle;
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
-import '../terminal/keys.dart';
 import '../tunnels/tunnels.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
+import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart';
 import '../window/sidebar_state.dart';
 import 'host_actions.dart';
@@ -63,14 +63,13 @@ class SidebarRail extends ConsumerWidget {
           const WindowButtonsSpace(),
           _RailButton(
             key: const ValueKey('rail.search'),
-            tooltip:
-                '${l.search} (${macShortcuts ? '⌘K' : '${l.ctrlShiftPrefix}K'})',
+            tooltip: withKeys(l.search, AppShortcut.palette.label(l)),
             onPressed: onSearch,
             child: Icon(Icons.search, size: 18, color: c.textMuted),
           ),
           _RailButton(
             key: const ValueKey('rail.hosts'),
-            tooltip: withKeys(l.hosts, hostsKeys(l)),
+            tooltip: withKeys(l.hosts, AppShortcut.hosts.label(l)),
             selected: here(PageKind.hosts),
             onPressed: () => tabs.openPage(PageKind.hosts),
             child: Icon(Icons.dns_outlined, size: 18, color: c.accentText),
@@ -110,7 +109,10 @@ class SidebarRail extends ConsumerWidget {
           const _LibraryButton(),
           _RailButton(
             key: const ValueKey('rail.expand'),
-            tooltip: withKeys(l.showSidebar, sidebarKeys(l)),
+            tooltip: withKeys(
+              l.showSidebar,
+              AppShortcut.toggleSidebar.label(l),
+            ),
             onPressed: ref.read(sidebarProvider.notifier).toggle,
             child: Icon(
               Icons.view_sidebar_outlined,

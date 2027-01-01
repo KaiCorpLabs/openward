@@ -33,7 +33,7 @@ import '../security/state.dart';
 import 'highlight_rules.dart';
 import 'report.dart';
 import 'setting_row.dart';
-import '../window/shortcuts.dart';
+import '../window/shortcut_table.dart';
 import '../window/sidebar_state.dart';
 
 /// Human-readable operating system name for display (e.g. `macOS`, `Linux`).
@@ -281,7 +281,7 @@ class _General extends ConsumerWidget {
         SectionLabel(l.settingsWindow),
         SettingRow(
           label: l.sidebarSetting,
-          help: '${sidebarKeys(l)} · ${l.sidebarHelp}',
+          help: '${AppShortcut.toggleSidebar.label(l)} · ${l.sidebarHelp}',
           control: SegmentedButton<SidebarMode>(
             key: const ValueKey('settings.sidebar'),
             showSelectedIcon: false,
@@ -335,10 +335,7 @@ class _General extends ConsumerWidget {
           control: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                l.pixels(s.sidebarWidth.round()),
-                style: monoStyle(context, size: 12, color: c.text),
-              ),
+              _SidebarSteps(width: s.sidebarWidth),
               const SizedBox(width: 8),
               TextButton(
                 key: const ValueKey('settings.sidebarWidthReset'),
@@ -644,7 +641,14 @@ class _Terminal extends ConsumerWidget {
           ),
         const SizedBox(height: 12),
         Text(
-          l.terminalShortcuts(macShortcuts ? '⌘' : l.ctrlShiftPrefix),
+          l.terminalShortcuts(
+            AppShortcut.find.label(l),
+            AppShortcut.textBigger.label(l),
+            AppShortcut.textSmaller.label(l),
+            AppShortcut.textReset.label(l),
+            // The system's key, whatever the profile.
+            isApple ? '⌘' : 'Ctrl',
+          ),
           style: TextStyle(
             fontSize: OwText.small,
             color: context.ow.colors.textMuted,
@@ -867,7 +871,7 @@ class _Logs extends ConsumerWidget {
         SectionLabel(l.logsAlsoHere),
         SettingRow(
           label: l.commandHistory,
-          help: l.commandHistoryHelp(keysFor('⌘K', '${l.ctrlShiftPrefix}K')),
+          help: l.commandHistoryHelp(AppShortcut.palette.label(l)),
           control: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1032,6 +1036,57 @@ class _SetIn extends ConsumerWidget {
                 ? '${everywhere ? l.logsNoneOff : l.logsNoneOn} ${l.logsWhereNote}'
                 : l.logsWhereNote,
             style: small,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The sidebar's width with a button on each side, to change it without
+/// dragging its edge.
+class _SidebarSteps extends ConsumerWidget {
+  const _SidebarSteps({required this.width});
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final sidebar = ref.read(sidebarProvider.notifier);
+    final narrower = width <= Settings.minSidebarWidth
+        ? null
+        : () => sidebar.resizeBy(-sidebarStep);
+    final wider = width >= Settings.maxSidebarWidth
+        ? null
+        : () => sidebar.resizeBy(sidebarStep);
+    // The row is a single thing to a screen reader, with room for one tap,
+    // which resets the width: these two go as a step down and a step up.
+    return Semantics(
+      value: l.pixels(width.round()),
+      decreasedValue: narrower == null ? null : sidebarAfter(l, width, -1),
+      increasedValue: wider == null ? null : sidebarAfter(l, width, 1),
+      onDecrease: narrower,
+      onIncrease: wider,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: const ValueKey('settings.sidebarNarrower'),
+            tooltip: l.sidebarNarrower,
+            icon: const Icon(Icons.remove, size: 16),
+            onPressed: narrower,
+          ),
+          Text(
+            l.pixels(width.round()),
+            style: monoStyle(context, size: 12, color: context.ow.colors.text),
+          ),
+          IconButton(
+            key: const ValueKey('settings.sidebarWider'),
+            tooltip: l.sidebarWider,
+            icon: const Icon(Icons.add, size: 16),
+            onPressed: wider,
           ),
         ],
       ),

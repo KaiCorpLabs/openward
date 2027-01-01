@@ -225,11 +225,13 @@ void main() {
     core.counts.clear();
     for (var i = 0; i < 3; i++) {
       await tester.tap(lines.at(i));
-      // It may be the first click of two.
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
+      // At once: it may be the first click of two, but it does not wait.
+      for (var frames = 0; frames < 3; frames++) {
+        await tester.pump();
+      }
       expect(find.text('around ${i + 1}.0 in a'), findsOneWidget);
     }
+    await tester.pumpAndSettle();
     final previews = core.counts['logPreview'] ?? 0;
     final around = core.counts['logLinesAround'] ?? 0;
     measured('RG-121', 'whole recordings read for 3 matches', previews);

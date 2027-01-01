@@ -644,6 +644,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await core.securityEvents.close();
   });
+  testWidgets('it locks with Shift too, and never with AltGr, which types', (
+    tester,
+  ) async {
+    final core = Core();
+    core.phase(VaultPhase.unlocked);
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    Future<void> press(List<LogicalKeyboardKey> held) async {
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      for (final key in held.reversed) {
+        await tester.sendKeyUpEvent(key);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    // As Windows says AltGr.
+    await press([LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altRight]);
+    expect(core.security.phase, VaultPhase.unlocked);
+    expect(find.text('private-content 0'), findsOneWidget);
+    await press([
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.shiftLeft,
+      LogicalKeyboardKey.altLeft,
+    ]);
+    expect(core.security.phase, VaultPhase.locked);
+    expect(find.text('private-content 0'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
   testWidgets('native sleep locks and hides the previous content', (
     tester,
   ) async {

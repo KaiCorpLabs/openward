@@ -9,19 +9,26 @@ import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../hosts/sidebar.dart' show tabStatus;
-import '../terminal/keys.dart';
-
 import '../l10n/l10n.dart';
 import '../logs/log_chip.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView, HostView;
 import '../terminal/controller.dart';
 import '../ui/environment.dart';
+import '../ui/list_focus.dart' show revealRow;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../window/shortcut_table.dart';
 import 'close_guard.dart' as guard;
 import 'drag.dart';
 import 'tab_strip.dart' show tabTitle;
 import 'tabs.dart';
+
+/// Says when the title of any of them changes: where two are alike, one's
+/// name depends on the others'.
+Listenable paneTitles(Panes panes) => Listenable.merge([
+  for (final c in panes.controllers)
+    if (!c.isDisposed) c,
+]);
 
 class PaneHeader extends ConsumerWidget {
   const PaneHeader({
@@ -44,7 +51,6 @@ class PaneHeader extends ConsumerWidget {
     final tabs = ref.read(tabsProvider.notifier);
     final receives = panes.receives(pane);
     final controller = pane.controller;
-    final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
     PopupMenuItem<VoidCallback> item(
       String text,
       String keys,
@@ -61,8 +67,7 @@ class PaneHeader extends ConsumerWidget {
       ),
     );
     // Numbered where two are alike: «Local 1», «Local 2».
-    final names = paneNames(panes, (p) => paneTitle(context, p));
-    final partner = panes.swapPartner(pane);
+    Map<Pane, String> names() => paneNames(panes, (p) => paneTitle(context, p));
     Widget title(TerminalController? s) => LayoutBuilder(
       builder: (context, box) => Row(
         children: [
@@ -82,7 +87,7 @@ class PaneHeader extends ConsumerWidget {
           Flexible(
             child: NameWithMark(
               name: Text(
-                names[pane] ?? l.newPane,
+                names()[pane] ?? l.newPane,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -123,12 +128,11 @@ class PaneHeader extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: controller == null
-                ? title(null)
-                : ListenableBuilder(
-                    listenable: controller,
-                    builder: (context, _) => title(controller),
-                  ),
+            // All of them: the title of another may be what numbers this one.
+            child: ListenableBuilder(
+              listenable: paneTitles(panes),
+              builder: (context, _) => title(controller),
+            ),
           ),
           // The box and its word, one target: a click on either.
           if (panes.broadcast && controller != null)
@@ -193,9 +197,9 @@ class PaneHeader extends ConsumerWidget {
             itemBuilder: (_) => [
               if (panes.isSplit) ...[
                 item(l.moveToNewTab, '', () => tabs.moveToNewTab(tab, pane)),
-                if (partner != null)
+                if (panes.swapPartner(pane) case final partner?)
                   item(
-                    l.swapWith(names[partner] ?? ''),
+                    l.swapWith(names()[partner] ?? ''),
                     '',
                     () => tabs.swapPane(tab, pane),
                   ),
@@ -203,23 +207,23 @@ class PaneHeader extends ConsumerWidget {
               if (controller != null)
                 item(l.openOtherHere, '', () => tabs.openOtherHere(tab, pane)),
               if (panes.isSplit || controller != null) const PopupMenuDivider(),
-              item(l.splitRight, macShortcuts ? '⌘D' : '${key}D', () {
+              item(l.splitRight, AppShortcut.splitRight.label(l), () {
                 panes.focus(pane);
                 tabs.split(Axis.horizontal);
               }),
-              item(l.splitDown, macShortcuts ? '⌘⇧D' : '${key}E', () {
+              item(l.splitDown, AppShortcut.splitDown.label(l), () {
                 panes.focus(pane);
                 tabs.split(Axis.vertical);
               }),
               if (panes.isSplit) ...[
                 item(
                   l.equalizePanes,
-                  macShortcuts ? '⌘⌥=' : '',
+                  AppShortcut.equalizePanes.label(l),
                   panes.equalize,
                 ),
                 item(
                   panes.maximized == null ? l.maximizePane : l.restorePanes,
-                  macShortcuts ? '⌘⇧↩' : '$key↩',
+                  AppShortcut.maximizePane.label(l),
                   () {
                     panes.focus(pane);
                     tabs.toggleMaximize();
@@ -230,12 +234,12 @@ class PaneHeader extends ConsumerWidget {
               if (panes.isSplit)
                 item(
                   panes.broadcast ? l.broadcastOff : l.broadcastOn,
-                  macShortcuts ? '⌘⇧B' : '${key}B',
+                  AppShortcut.broadcast.label(l),
                   tabs.toggleBroadcast,
                 ),
               item(
                 l.closePane,
-                macShortcuts ? '⌘W' : '${key}W',
+                AppShortcut.closeTab.label(l),
                 () => guard.closePane(context, tab, pane),
               ),
             ],
@@ -246,8 +250,6 @@ class PaneHeader extends ConsumerWidget {
   }
 }
 
-/// A new pane: what to open in it. Enter takes the highlighted choice,
-/// the arrows move, Esc closes the pane.
 /// One thing a new pane can open.
 class _Choice {
   const _Choice({
@@ -267,6 +269,8 @@ class _Choice {
   final VoidCallback open;
 }
 
+/// A new pane: what to open in it. Enter takes the highlighted choice,
+/// the arrows move, Esc closes the pane.
 class PanePicker extends ConsumerStatefulWidget {
   const PanePicker({super.key, required this.tab, required this.pane});
 
@@ -281,10 +285,22 @@ class _PanePickerState extends ConsumerState<PanePicker> {
   final _query = TextEditingController();
   int _at = 0;
 
+  /// One for each row in order, to bring the highlighted one into view.
+  final _rows = <GlobalKey>[];
+
   @override
   void dispose() {
     _query.dispose();
     super.dispose();
+  }
+
+  void _highlight(int at) {
+    setState(() => _at = at);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final row = _rows.elementAtOrNull(_at)?.currentContext;
+      if (row != null) revealRow(row);
+    });
   }
 
   @override
@@ -335,7 +351,9 @@ class _PanePickerState extends ConsumerState<PanePicker> {
           env: fromHost?.environment,
           open: () => tabs.fillSame(widget.tab, widget.pane),
         ),
-      for (final h in q.isEmpty ? library.hosts : hosts.filter(library.hosts))
+      // A part of a long list: typing finds the others.
+      for (final h
+          in (q.isEmpty ? library.hosts : hosts.filter(library.hosts)).take(50))
         if (q.isNotEmpty || h.id != from?.hostId)
           _Choice(
             section: l.paletteHosts,
@@ -353,6 +371,68 @@ class _PanePickerState extends ConsumerState<PanePicker> {
         ),
     ];
     final at = choices.isEmpty ? 0 : _at.clamp(0, choices.length - 1);
+    while (_rows.length < choices.length) {
+      _rows.add(GlobalKey());
+    }
+    void take() {
+      if (choices.isNotEmpty) choices[at].open();
+    }
+
+    // Round from one end to the other.
+    void move(int step) {
+      if (choices.isNotEmpty) _highlight((at + step) % choices.length);
+    }
+
+    Widget row(_Choice choice, {required bool chosen}) => Material(
+      color: chosen ? c.selected : Colors.transparent,
+      borderRadius: BorderRadius.circular(ow.shape.radius),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(ow.shape.radius),
+        key: ValueKey('pane.choice.${choice.title}'),
+        onTap: choice.open,
+        child: Container(
+          constraints: BoxConstraints(minHeight: OwSize.control(0)),
+          padding: const EdgeInsets.symmetric(
+            horizontal: OwSpace.s4,
+            vertical: OwSpace.s3,
+          ),
+          child: Row(
+            children: [
+              choice.lead,
+              const SizedBox(width: 10),
+              // The name and its mark together; the key at the end.
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text.rich(
+                        TextSpan(
+                          text: choice.title,
+                          children: [
+                            if (choice.detail != null)
+                              TextSpan(
+                                text: ' · ${choice.detail}',
+                                style: TextStyle(color: c.textMuted),
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (choice.env case final env?) ...[
+                      const SizedBox(width: 8),
+                      EnvChip(env),
+                    ],
+                  ],
+                ),
+              ),
+              if (chosen) const KeyCap('↩'),
+            ],
+          ),
+        ),
+      ),
+    );
     return ColoredBox(
       color: c.surface,
       child: Center(
@@ -362,13 +442,11 @@ class _PanePickerState extends ConsumerState<PanePicker> {
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () =>
                   tabs.closePane(widget.tab, widget.pane),
-              const SingleActivator(LogicalKeyboardKey.enter): () {
-                if (choices.isNotEmpty) choices[at].open();
-              },
+              const SingleActivator(LogicalKeyboardKey.enter): take,
+              const SingleActivator(LogicalKeyboardKey.numpadEnter): take,
               const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                  setState(() => _at = (at + 1).clamp(0, choices.length - 1)),
-              const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                  setState(() => _at = (at - 1).clamp(0, choices.length - 1)),
+                  move(1),
+              const SingleActivator(LogicalKeyboardKey.arrowUp): () => move(-1),
             },
             child: Container(
               constraints: const BoxConstraints(maxWidth: 380),
@@ -393,88 +471,50 @@ class _PanePickerState extends ConsumerState<PanePicker> {
                     autofocus: true,
                     style: fieldTextStyle(context),
                     decoration: InputDecoration(hintText: l.paneSearch),
-                    onChanged: (_) => setState(() => _at = 0),
+                    onChanged: (_) => _highlight(0),
                   ),
                   const SizedBox(height: 6),
-                  for (var i = 0; i < choices.length && i < 10; i++) ...[
-                    if (i == 0 || choices[i].section != choices[i - 1].section)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          OwSpace.s4,
-                          OwSpace.s5,
-                          OwSpace.s4,
-                          OwSpace.s2,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(child: SectionLabel(choices[i].section)),
-                            if (choices[i].section == l.paneOpenTabs)
-                              Text(
-                                l.paneOpenTabsNote,
-                                style: TextStyle(
-                                  fontSize: OwText.small,
-                                  color: c.textSubtle,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 320),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < choices.length; i++) ...[
+                            if (i == 0 ||
+                                choices[i].section != choices[i - 1].section)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  OwSpace.s4,
+                                  OwSpace.s5,
+                                  OwSpace.s4,
+                                  OwSpace.s2,
                                 ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    Material(
-                      color: i == at ? c.selected : Colors.transparent,
-                      borderRadius: BorderRadius.circular(ow.shape.radius),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(ow.shape.radius),
-                        key: ValueKey('pane.choice.${choices[i].title}'),
-                        onTap: choices[i].open,
-                        child: Container(
-                          constraints: BoxConstraints(
-                            minHeight: OwSize.control(0),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: OwSpace.s4,
-                            vertical: OwSpace.s3,
-                          ),
-                          child: Row(
-                            children: [
-                              choices[i].lead,
-                              const SizedBox(width: 10),
-                              // The name and its mark together; the key at
-                              // the end.
-                              Expanded(
                                 child: Row(
                                   children: [
-                                    Flexible(
-                                      child: Text.rich(
-                                        TextSpan(
-                                          text: choices[i].title,
-                                          children: [
-                                            if (choices[i].detail != null)
-                                              TextSpan(
-                                                text: ' · ${choices[i].detail}',
-                                                style: TextStyle(
-                                                  color: c.textMuted,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                    Expanded(
+                                      child: SectionLabel(choices[i].section),
                                     ),
-                                    if (choices[i].env case final env?) ...[
-                                      const SizedBox(width: 8),
-                                      EnvChip(env),
-                                    ],
+                                    if (choices[i].section == l.paneOpenTabs)
+                                      Text(
+                                        l.paneOpenTabsNote,
+                                        style: TextStyle(
+                                          fontSize: OwText.small,
+                                          color: c.textSubtle,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
-                              if (i == at) const KeyCap('↩'),
-                            ],
-                          ),
-                        ),
+                            KeyedSubtree(
+                              key: _rows[i],
+                              child: row(choices[i], chosen: i == at),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),

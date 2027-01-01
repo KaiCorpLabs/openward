@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
@@ -71,8 +73,11 @@ class Panes extends ChangeNotifier {
   bool broadcast = false;
   final Set<Pane> _left = {};
 
+  /// The split whose divider is being dragged, null for none.
+  PaneSplit? resizingSplit;
+
   /// A divider is being dragged: the panes show their size.
-  bool resizing = false;
+  bool get resizing => resizingSplit != null;
 
   /// Every pane, left to right and top to bottom.
   List<Pane> get leaves => [..._leaves(root)];
@@ -134,7 +139,10 @@ class Panes extends ChangeNotifier {
     _replace(parent, sibling);
     _left.remove(pane);
     if (identical(active, pane)) active = _leaves(sibling).first;
-    if (identical(maximized, pane)) maximized = null;
+    // The last one left fills the tab as it is: there is nothing to restore.
+    if (identical(maximized, pane) || !isSplit) maximized = null;
+    // A divider that goes while it is dragged never says that it was let go.
+    resizingSplit = null;
     if (leaves.length < 2) broadcast = false;
     notifyListeners();
     return true;
@@ -225,15 +233,28 @@ class Panes extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setResizing(bool on) {
-    if (resizing == on) return;
-    resizing = on;
+  /// The divider of `split` starts being dragged; null, it was let go.
+  void setResizing(PaneSplit? split) {
+    if (identical(resizingSplit, split)) return;
+    resizingSplit = split;
     notifyListeners();
   }
 
+  /// Gives `pane` the keyboard. While one is shown alone, this one is now:
+  /// what is typed never goes to a pane that is not seen.
   void focus(Pane pane) {
     if (identical(active, pane)) return;
     active = pane;
+    if (maximized != null) maximized = pane;
+    notifyListeners();
+  }
+
+  /// `pane` has no session any more and asks what to open, with the
+  /// keyboard.
+  void empty(Pane pane) {
+    pane.controller = null;
+    active = pane;
+    if (maximized != null) maximized = pane;
     notifyListeners();
   }
 
@@ -244,6 +265,7 @@ class Panes extends ChangeNotifier {
 
   void toggleMaximize() {
     maximized = maximized == null && isSplit ? active : null;
+    resizingSplit = null;
     notifyListeners();
   }
 
@@ -251,6 +273,28 @@ class Panes extends ChangeNotifier {
     split.ratio = ratio.clamp(0.15, 0.85);
     sizes.value++;
   }
+
+  /// Gives the active pane `by` more of the room that it shares with the
+  /// other half of its split, or less if negative. Nothing while one is
+  /// shown alone: it would not be seen.
+  void grow(double by) {
+    final split = _parent(active);
+    if (split == null || maximized != null) return;
+    resize(split, split.ratio + (identical(split.first, active) ? by : -by));
+  }
+
+  /// The room between the two parts of a split, where its divider is.
+  static const gap = 8.0;
+
+  /// The least that `node` needs along `axis` for each of its panes to be
+  /// of use.
+  static double minExtent(PaneNode node, Axis axis) => switch (node) {
+    Pane() => axis == Axis.horizontal ? 160 : 80,
+    PaneSplit(axis: final a, :final first, :final second) =>
+      a == axis
+          ? minExtent(first, axis) + gap + minExtent(second, axis)
+          : math.max(minExtent(first, axis), minExtent(second, axis)),
+  };
 
   /// Turns broadcast on (every pane receives) or off. Needs two panes.
   void setBroadcast(bool on) {

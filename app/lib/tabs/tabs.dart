@@ -829,10 +829,14 @@ class TabsNotifier extends Notifier<TabsState> {
     close(state.active);
   }
 
-  /// Closes one pane; with the last one, the tab goes.
+  /// Closes one pane; with the last one, the tab goes. Nothing if it is
+  /// closed already: its shell may end while a menu or a question waits.
   void closePane(SessionTab tab, Pane pane) {
+    final at = state.tabs.indexOf(tab);
+    if (at < 0 || !tab.panes.leaves.contains(pane)) return;
+    if (!tab.panes.isSplit) return close(at);
     final c = pane.controller;
-    if (!tab.panes.remove(pane)) return close(state.tabs.indexOf(tab));
+    tab.panes.remove(pane);
     // Opened again, it comes back in a tab of its own.
     if (c != null) _remember(_ClosedPane(c, active: true));
     if (c != null) _dispose(c);
@@ -998,6 +1002,8 @@ class TabsNotifier extends Notifier<TabsState> {
     final tab = state.current;
     if (tab is! SessionTab) return;
     tab.panes.toggleMaximize();
+    // The menu bar says which of the two it does.
+    _refresh();
   }
 
   /// ⌘⇧B: broadcast on or off in the front tab (it needs two panes).
@@ -1101,8 +1107,7 @@ class TabsNotifier extends Notifier<TabsState> {
     final c = pane.controller;
     final at = state.tabs.indexOf(tab);
     if (c == null || at < 0) return;
-    pane.controller = null;
-    tab.panes.focus(pane);
+    tab.panes.empty(pane);
     final moved = SessionTab.withPanes(Panes.of(Pane(c)));
     final tabs = [...state.tabs]..insert(at + 1, moved);
     state = TabsState(tabs, tabs.indexOf(tab));
@@ -1134,6 +1139,14 @@ class TabsNotifier extends Notifier<TabsState> {
     final tab = state.current;
     if (tab is! SessionTab || !tab.panes.isSplit) return;
     tab.panes.equalize();
+  }
+
+  /// Gives the front tab's active pane `by` more of its split's room, from
+  /// 0 to 1, or less if negative.
+  void growPane(double by) {
+    final tab = state.current;
+    if (tab is! SessionTab) return;
+    tab.panes.grow(by);
   }
 
   /// A host dropped on the `side` half of `at`: connected in a new pane.
@@ -1181,15 +1194,6 @@ class TabsNotifier extends Notifier<TabsState> {
     state = TabsState(tabs, index);
   }
 
-  /// Closes every tab but this one.
-  void closeOthers(int index) {
-    if (index < 0 || index >= state.tabs.length) return;
-    final keep = state.tabs[index];
-    for (var i = state.tabs.length - 1; i >= 0; i--) {
-      if (!identical(state.tabs[i], keep)) close(i);
-    }
-  }
-
   /// Moves a tab to index `to` of the resulting list.
   void move(int from, int to) {
     if (from == to || from < 0 || from >= state.tabs.length) return;
@@ -1206,6 +1210,7 @@ class TabsNotifier extends Notifier<TabsState> {
     final c = tab is SessionTab ? tab.controller : null;
     if (c == null) return;
     c.customTitle = title.trim().isEmpty ? null : title.trim();
+    c.notify();
     _refresh();
   }
 }

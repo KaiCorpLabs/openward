@@ -2,18 +2,24 @@
 // their page opens a terminal of this machine.
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/providers.dart' show libraryProvider;
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/hosts/hosts_page.dart';
 import 'package:vaelik/hosts/sidebar.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/src/rust/api/logs.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart' show GroupView;
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/keys.dart' show macShortcuts;
 import 'package:vaelik/ui/tokens.dart' show OwSize;
+import 'package:vaelik/ui/widgets.dart' show KeyCap;
 import 'package:vaelik/ui/wolf.dart';
 
 import 'lock_fakes.dart' show logEntry;
@@ -44,14 +50,21 @@ void main() {
     setUp(() => focus = FocusNode());
     tearDown(() => focus.dispose());
 
-    Future<void> show(WidgetTester tester, {Size size = tablet}) => startPhone(
+    Future<void> show(
+      WidgetTester tester, {
+      Size size = tablet,
+      double width = 260,
+    }) => startPhone(
       tester,
       ref,
       size: size,
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox(width: 260, child: Sidebar(searchFocus: focus)),
+          child: SizedBox(
+            width: width,
+            child: Sidebar(searchFocus: focus),
+          ),
         ),
       ),
     );
@@ -94,6 +107,60 @@ void main() {
       expect(hosts(), open);
       expect(ref.read(settingsProvider).libraryFolded, isFalse);
       semantics.dispose();
+      await endPhone(tester);
+    });
+
+    testWidgets('how many hosts there are goes before their shortcut', (
+      tester,
+    ) async {
+      // The long one: «Ctrl+Mayús+H».
+      final was = macShortcuts;
+      macShortcuts = false;
+      addTearDown(() => macShortcuts = was);
+      core
+        ..hostList = [for (var i = 0; i < 4; i++) phoneHost('h$i', 'web-$i')]
+        ..groupList = const [GroupView(id: 'g', name: 'prod')];
+      ref.read(libraryProvider.notifier).refresh();
+      Finder inEntry(Finder what) =>
+          find.descendant(of: key('sidebar.hosts'), matching: what);
+      for (final (width, shortcut) in [(260.0, false), (420.0, true)]) {
+        await show(tester, width: width);
+        final summary = tester.renderObject<RenderParagraph>(
+          inEntry(find.text(es.hostsSummary(4, 1))),
+        );
+        expect(summary.didExceedMaxLines, isFalse, reason: 'at $width');
+        expect(
+          inEntry(find.byType(KeyCap)),
+          shortcut ? findsOneWidget : findsNothing,
+          reason: 'at $width',
+        );
+        await endPhone(tester);
+      }
+    });
+
+    testWidgets('the menu of an open tab closes that one, though another '
+        'went meanwhile', (tester) async {
+      final tabs = ref.read(tabsProvider.notifier);
+      for (final (i, name) in ['a', 'b', 'c'].indexed) {
+        tabs
+          ..openLocal()
+          ..rename(i, name);
+      }
+      List<String> names() => [
+        for (final t in ref.read(tabsProvider).tabs)
+          (t as SessionTab).controller!.displayTitle,
+      ];
+      await show(tester);
+      // The last one: its row goes as the others move up.
+      await tester.tap(key('sidebar.open.c'), buttons: kSecondaryButton);
+      await tester.pump(const Duration(milliseconds: 400));
+      tabs.close(0);
+      await tester.pump();
+      await tester.tap(find.text(es.closeTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      expect(names(), ['b']);
+      tabs.close(0);
       await endPhone(tester);
     });
 

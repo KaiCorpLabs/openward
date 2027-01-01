@@ -1,9 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform.dart';
 import '../core/providers.dart';
-import '../terminal/keys.dart';
 import '../terminal/palette.dart';
 
 import '../l10n/l10n.dart';
@@ -13,6 +14,7 @@ import '../tunnels/tunnels_page.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../window/shortcut_table.dart';
 import 'close_guard.dart' as guard;
 import 'connection_motion.dart';
 import 'connection_panels.dart';
@@ -166,7 +168,6 @@ List<PopupMenuEntry<VoidCallback>> paneMenu(
 ) {
   final l = context.l10n;
   final tabs = ProviderScope.containerOf(context).read(tabsProvider.notifier);
-  final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
   void here(void Function() f) {
     tab.panes.focus(pane);
     f();
@@ -195,23 +196,23 @@ List<PopupMenuEntry<VoidCallback>> paneMenu(
         () => tabs.openOtherHere(tab, pane),
       ),
     const PopupMenuDivider(),
-    menuItem(context, l.splitRight, '${key}D', () {
+    menuItem(context, l.splitRight, AppShortcut.splitRight.label(l), () {
       here(() => tabs.split(Axis.horizontal));
     }),
-    menuItem(context, l.splitDown, macShortcuts ? '⌘⇧D' : '${key}E', () {
+    menuItem(context, l.splitDown, AppShortcut.splitDown.label(l), () {
       here(() => tabs.split(Axis.vertical));
     }),
     if (split) ...[
       menuItem(
         context,
         l.equalizePanes,
-        macShortcuts ? '⌘⌥=' : '',
+        AppShortcut.equalizePanes.label(l),
         () => here(tab.panes.equalize),
       ),
       menuItem(
         context,
         tab.panes.maximized == null ? l.maximizePane : l.restorePanes,
-        macShortcuts ? '⌘⇧↩' : '$key↩',
+        AppShortcut.maximizePane.label(l),
         () => here(tabs.toggleMaximize),
       ),
     ],
@@ -219,7 +220,7 @@ List<PopupMenuEntry<VoidCallback>> paneMenu(
     menuItem(
       context,
       tab.panes.isSplit ? l.closePane : l.closeTab,
-      '${key}W',
+      AppShortcut.closeTab.label(l),
       () => guard.closePane(context, tab, pane),
     ),
     menuHint(context, l.terminalMenuHint),
@@ -238,15 +239,25 @@ class _Layout extends ConsumerWidget {
     final n = node;
     if (n is Pane) return _PaneFrame(tab: tab, pane: n);
     final split = n as PaneSplit;
-    const gap = 8.0;
     final across = split.axis == Axis.horizontal;
     // Made again when the share changes: the same widget would not be.
     Widget layout() => LayoutBuilder(
       builder: (context, box) {
-        final total = (across ? box.maxWidth : box.maxHeight) - gap;
+        final extent = across ? box.maxWidth : box.maxHeight;
+        final gap = math.min(Panes.gap, extent);
+        final total = extent - gap;
+        final a = Panes.minExtent(split.first, split.axis);
+        final b = Panes.minExtent(split.second, split.axis);
+        // No pane is left too small to use; without room for that, each
+        // part gets what it would need, scaled down.
+        final (least, most) = total >= a + b
+            ? (a / total, math.max(a / total, 1 - b / total))
+            : (a / (a + b), a / (a + b));
         // On a whole pixel, so that the borders of both parts are sharp.
         final dpr = MediaQuery.devicePixelRatioOf(context);
-        final first = (total * split.ratio * dpr).roundToDouble() / dpr;
+        final first =
+            ((total * _share(split, least, most) * dpr).roundToDouble() / dpr)
+                .clamp(0.0, total);
         return Flex(
           direction: split.axis,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,6 +271,8 @@ class _Layout extends ConsumerWidget {
               panes: tab.panes,
               split: split,
               total: total,
+              least: least,
+              most: most,
               thickness: gap,
             ),
             Expanded(
@@ -276,19 +289,32 @@ class _Layout extends ConsumerWidget {
   }
 }
 
+/// The first part's share as it is drawn: what was asked for, as far as the
+/// room there is now allows.
+double _share(PaneSplit split, double least, double most) =>
+    split.ratio.clamp(least, most);
+
 /// The border between two parts: it lights up under the pointer, drags
-/// to share the room, and a double click shares it evenly.
+/// to share the room, and a double click shares it evenly. A screen reader
+/// moves it as a slider.
 class _Divider extends StatefulWidget {
   const _Divider({
     required this.panes,
     required this.split,
     required this.total,
+    required this.least,
+    required this.most,
     required this.thickness,
   });
 
   final Panes panes;
   final PaneSplit split;
   final double total;
+
+  /// Between which shares of the first part it moves; the same one twice
+  /// where there is no room to.
+  final double least;
+  final double most;
   final double thickness;
 
   @override
@@ -298,11 +324,55 @@ class _Divider extends StatefulWidget {
 class _DividerState extends State<_Divider> {
   bool _hover = false;
 
+  double get _now => _share(widget.split, widget.least, widget.most);
+
+  /// From what is drawn, not from what was asked for: otherwise the first
+  /// pixels of a drag would do nothing.
+  void _drag(double delta) {
+    if (widget.least >= widget.most) return;
+    widget.panes.resize(
+      widget.split,
+      (_now + delta / widget.total).clamp(widget.least, widget.most),
+    );
+  }
+
+  /// The share after a step of the slider, where it would stop included;
+  /// null if it does not move that way.
+  double? _step(double by) {
+    final to = (_now + by).clamp(0.15, 0.85).clamp(widget.least, widget.most);
+    return (to - _now) * by > 1e-9 ? to : null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
+    final more = _step(0.05);
+    final less = _step(-0.05);
+    String percent(double share) => l.percent((share * 100).round());
+    return Semantics(
+      container: true,
+      slider: true,
+      label: l.dividerLabel,
+      value: percent(_now),
+      increasedValue: more == null ? null : percent(more),
+      decreasedValue: less == null ? null : percent(less),
+      onIncrease: more == null
+          ? null
+          : () => widget.panes.resize(widget.split, more),
+      onDecrease: less == null
+          ? null
+          : () => widget.panes.resize(widget.split, less),
+      child: _handle(context),
+    );
+  }
+
+  Widget _handle(BuildContext context) {
     final c = context.ow.colors;
     final across = widget.split.axis == Axis.horizontal;
-    final lit = _hover || widget.panes.resizing;
+    // While one is dragged, no other that the pointer crosses.
+    final lit = widget.panes.resizing
+        ? identical(widget.panes.resizingSplit, widget.split)
+        : _hover;
     return Tooltip(
       message: context.l10n.dividerHint,
       waitDuration: OwMotion.hint,
@@ -315,14 +385,11 @@ class _DividerState extends State<_Divider> {
         child: GestureDetector(
           key: ValueKey('pane.divider.${identityHashCode(widget.split)}'),
           behavior: HitTestBehavior.opaque,
-          onPanStart: (_) => widget.panes.setResizing(true),
-          onPanEnd: (_) => widget.panes.setResizing(false),
-          onPanCancel: () => widget.panes.setResizing(false),
-          onPanUpdate: (d) => widget.panes.resize(
-            widget.split,
-            widget.split.ratio +
-                (across ? d.delta.dx : d.delta.dy) / widget.total,
-          ),
+          excludeFromSemantics: true,
+          onPanStart: (_) => widget.panes.setResizing(widget.split),
+          onPanEnd: (_) => widget.panes.setResizing(null),
+          onPanCancel: () => widget.panes.setResizing(null),
+          onPanUpdate: (d) => _drag(across ? d.delta.dx : d.delta.dy),
           onDoubleTap: () => widget.panes.equalizeSplit(widget.split),
           child: SizedBox(
             width: across ? widget.thickness : null,
@@ -431,11 +498,16 @@ class _PaneFrame extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // The header drags the pane: to another half, tab or the bar.
-          WindowDraggable(
-            data: PaneDrag(
-              tab,
-              pane,
-              controller?.displayTitle ?? context.l10n.newPane,
+          ListenableBuilder(
+            listenable: paneTitles(panes),
+            builder: (context, header) => WindowDraggable(
+              data: PaneDrag(
+                tab,
+                pane,
+                paneNames(panes, (p) => paneTitle(context, p))[pane] ??
+                    paneTitle(context, pane),
+              ),
+              child: header!,
             ),
             child: PaneHeader(tab: tab, pane: pane, active: active),
           ),
@@ -455,6 +527,7 @@ class _PaneFrame extends ConsumerWidget {
                             active: active,
                             mirrors: () => panes.mirrorsOf(controller),
                             menu: (context) => paneMenu(context, tab, pane),
+                            inSplit: () => panes.isSplit,
                           ),
                         ),
                         if (panes.resizing)
@@ -485,62 +558,69 @@ class _BroadcastBanner extends ConsumerWidget {
     final c = ow.colors;
     final l = context.l10n;
     final panes = tab.panes;
-    final names = [
-      for (final p in panes.leaves)
-        if (panes.receives(p)) p.controller!.displayTitle,
-    ];
+    String says() {
+      final names = paneNames(panes, (p) => paneTitle(context, p));
+      final receiving = [
+        for (final p in panes.leaves)
+          if (panes.receives(p)) names[p]!,
+      ];
+      return l.broadcastBanner(
+        receiving.length,
+        panes.leaves.length,
+        receiving.join(', '),
+      );
+    }
+
     // Ink on the warning color, whichever reads better.
     final ink =
         TermPalette.contrast(const Color(0xFF1E1408), c.warn) >=
             TermPalette.contrast(const Color(0xFFFFFFFF), c.warn)
         ? const Color(0xFF1E1408)
         : const Color(0xFFFFFFFF);
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(
-          OwSpace.s3,
-          OwSpace.s3,
-          OwSpace.s3,
-          0,
-        ),
-        padding: const EdgeInsets.fromLTRB(
-          OwSpace.s6,
-          OwSpace.s3,
-          OwSpace.s3,
-          OwSpace.s3,
-        ),
-        decoration: BoxDecoration(
-          color: c.warn,
-          borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.podcasts, size: 16, color: ink),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                l.broadcastBanner(
-                  names.length,
-                  panes.leaves.length,
-                  names.join(', '),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(OwSpace.s3, OwSpace.s3, OwSpace.s3, 0),
+      padding: const EdgeInsets.fromLTRB(
+        OwSpace.s6,
+        OwSpace.s3,
+        OwSpace.s3,
+        OwSpace.s3,
+      ),
+      decoration: BoxDecoration(
+        color: c.warn,
+        borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.podcasts, size: 16, color: ink),
+          const SizedBox(width: 10),
+          Expanded(
+            // Read aloud when the panes change, not at each title that a
+            // shell sets.
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: says(),
+              child: ExcludeSemantics(
+                child: ListenableBuilder(
+                  listenable: paneTitles(panes),
+                  builder: (context, _) => Text(
+                    says(),
+                    style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+                  ),
                 ),
-                style: TextStyle(color: ink, fontWeight: FontWeight.w600),
               ),
             ),
-            TextButton(
-              key: const ValueKey('broadcast.exit'),
-              onPressed: ref.read(tabsProvider.notifier).toggleBroadcast,
-              style: TextButton.styleFrom(
-                backgroundColor: ink,
-                foregroundColor: c.warn,
-              ),
-              child: Text(
-                l.broadcastExit(macShortcuts ? '⌘⇧B' : '${l.ctrlShiftPrefix}B'),
-              ),
+          ),
+          TextButton(
+            key: const ValueKey('broadcast.exit'),
+            onPressed: ref.read(tabsProvider.notifier).toggleBroadcast,
+            style: TextButton.styleFrom(
+              backgroundColor: ink,
+              foregroundColor: c.warn,
             ),
-          ],
-        ),
+            child: Text(l.broadcastExit(AppShortcut.broadcast.label(l))),
+          ),
+        ],
       ),
     );
   }
@@ -557,6 +637,7 @@ class PaneContent extends ConsumerWidget {
     this.tight = false,
     this.mirrors,
     this.menu,
+    this.inSplit,
   });
 
   final TerminalController controller;
@@ -575,6 +656,9 @@ class PaneContent extends ConsumerWidget {
 
   /// Other panes that get what is typed here (broadcast).
   final List<TerminalController> Function()? mirrors;
+
+  /// It shares its tab with others; null, it is alone.
+  final bool Function()? inSplit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -644,6 +728,7 @@ class PaneContent extends ConsumerWidget {
                     !(folded && touchFirst),
                 mirrors: mirrors,
                 paneMenu: menu,
+                inSplit: inSplit,
               ),
             ),
             Positioned.fill(child: BellFlash(controller: c)),
@@ -664,7 +749,16 @@ class PaneContent extends ConsumerWidget {
                 child: IgnorePointer(child: EnvChip(env, big: true)),
               ),
             if (c.findOpen && card == null)
-              Positioned(top: 8, right: 12, child: FindBar(controller: c)),
+              Positioned(
+                top: 8,
+                left: 12,
+                right: 12,
+                // Only the bar takes the pointer, not the room beside it.
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: FindBar(controller: c),
+                ),
+              ),
             // The words are in the status line, or in the pane's header.
             if (stalled)
               const Positioned(top: 0, left: 0, right: 0, child: StalledBar()),

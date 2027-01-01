@@ -18,7 +18,7 @@ import '../snippets/palette.dart';
 import '../tunnels/tunnels_page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
-import '../window/shortcuts.dart';
+import '../window/shortcut_table.dart';
 import 'connection_motion.dart';
 import 'connection_panels.dart';
 import 'latency.dart';
@@ -231,7 +231,7 @@ class StatusBar extends ConsumerWidget {
                   narrow: narrow,
                   icon: Icons.text_snippet_outlined,
                   label: l.snippets,
-                  keys: keysFor('⌘⇧S', '${l.ctrlShiftPrefix}S'),
+                  keys: AppShortcut.snippets.label(l),
                   onPressed: () => showSnippetPalette(context),
                 ),
               if (k != null && s.overSsh)
@@ -240,7 +240,7 @@ class StatusBar extends ConsumerWidget {
                   narrow: narrow,
                   icon: Icons.folder_outlined,
                   label: l.openSftp,
-                  keys: keysFor('⌘⇧O', '${l.ctrlShiftPrefix}O'),
+                  keys: AppShortcut.openSftp.label(l),
                   onPressed: () => ref
                       .read(tabsProvider.notifier)
                       .openSftp(

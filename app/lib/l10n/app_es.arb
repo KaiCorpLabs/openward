@@ -938,6 +938,7 @@
   "discardChangesBody": "Lo que has cambiado en este panel no se ha guardado.",
   "discardChangesTitle": "¿Descartar los cambios?",
   "dividerHint": "Arrastra para cambiar el tamaño · doble clic: mitad y mitad",
+  "dividerLabel": "Reparto entre paneles",
   "dontTrust": "No confiar",
   "download": "Descarga",
   "downloadArrow": "← Descargar",
@@ -1536,6 +1537,7 @@
       }
     }
   },
+  "growPane": "Agrandar el panel",
   "hostDeleted": "Host «{name}» eliminado",
   "@hostDeleted": {
     "placeholders": {
@@ -1556,7 +1558,9 @@
   "hostsNoTagMatches": "Ninguna etiqueta coincide.",
   "hostsPickTags": "Filtrar por etiqueta",
   "jumpInvalid": "Escribe el salto como usuario@host:puerto.",
+  "keyMenu": "Menú",
   "logAddressUnclear": "El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.",
+  "menuTab": "Pestaña",
   "nameNotText": "El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.",
   "namesNotText": "{count, plural, =1{Se deja 1 elemento: su nombre no es texto válido.} other{Se dejan {count} elementos: sus nombres no son texto válido.}}",
   "@namesNotText": {
@@ -3547,7 +3551,9 @@
   "paletteActions": "Acciones",
   "paletteBroadcast": "Broadcast en esta pestaña (encender o apagar)",
   "paletteChoose": "elegir",
+  "paletteCloseOtherTabs": "Cerrar las demás pestañas",
   "paletteDo": "hacer",
+  "paletteDuplicateTab": "Duplicar la pestaña",
   "paletteForget": "quitar del historial",
   "paletteHere": "aquí",
   "paletteHint": "Busca un host, una pestaña, una acción o un comando que ya usaste…",
@@ -3557,6 +3563,7 @@
   "paletteNothing": "Nada coincide.",
   "paletteOnlyActions": "solo acciones",
   "paletteRecent": "Recientes",
+  "paletteRenameTab": "Renombrar la pestaña…",
   "paletteRun": "ejecutar",
   "paletteTabs": "Pestañas abiertas",
   "paletteTypeOnly": "solo escribir",
@@ -4361,6 +4368,9 @@
   },
   "runSnippetTitle": "Ejecutar «{name}»",
   "settingsNotSaved": "No se han podido guardar los ajustes. Los cambios valen hasta que cierres Vaelik.",
+  "shrinkPane": "Encoger el panel",
+  "sidebarNarrower": "Más estrecha",
+  "sidebarWider": "Más ancha",
   "snippetReviewHelp": "Se enviará exactamente este texto. Revisa todas las líneas y el destino antes de continuar.",
   "snippetStartupReview": "Snippet al conectar",
   "@runSnippetTitle": {
@@ -4937,10 +4947,22 @@
   "terminalSchemeApp": "Los del tema de la app",
   "terminalSchemeLabel": "Colores del terminal",
   "terminalSchemeNote": "Otros colores para este host, sea cual sea el tema: para reconocer de un vistazo, por ejemplo, los de producción.",
-  "terminalShortcuts": "{key}F busca en el terminal y su historial. {key}+ y {key}− cambian el tamaño de la letra de la pestaña, y {key}0 lo devuelve. Con {key} pulsado, un clic abre un enlace.",
+  "terminalShortcuts": "{find} busca en el terminal y su historial. {bigger} y {smaller} cambian el tamaño de la letra de la pestaña, y {reset} lo devuelve. Con {link} pulsado, un clic abre un enlace.",
   "@terminalShortcuts": {
     "placeholders": {
-      "key": {
+      "find": {
+        "type": "String"
+      },
+      "bigger": {
+        "type": "String"
+      },
+      "smaller": {
+        "type": "String"
+      },
+      "reset": {
+        "type": "String"
+      },
+      "link": {
         "type": "String"
       }
     }

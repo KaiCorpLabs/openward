@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
 import '../tabs/tabs.dart';
 import '../terminal/keys.dart';
+import '../ui/list_focus.dart' show revealRow;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'snippets.dart';
@@ -42,6 +43,9 @@ class _PaletteState extends ConsumerState<_Palette> {
   final _query = TextEditingController();
   int _selected = 0;
 
+  /// One for each row in order, to bring the chosen one into view.
+  final _rows = <GlobalKey>[];
+
   @override
   void dispose() {
     _query.dispose();
@@ -60,6 +64,15 @@ class _PaletteState extends ConsumerState<_Palette> {
     ];
   }
 
+  void _choose(int at) {
+    setState(() => _selected = at);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final row = _rows.elementAtOrNull(_selected)?.currentContext;
+      if (row != null) revealRow(row);
+    });
+  }
+
   KeyEventResult _key(FocusNode _, KeyEvent e, List<SnippetView> shown) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -73,7 +86,8 @@ class _PaletteState extends ConsumerState<_Palette> {
     if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
       if (shown.isEmpty) return KeyEventResult.handled;
       final step = k == LogicalKeyboardKey.arrowDown ? 1 : -1;
-      setState(() => _selected = (_selected + step) % shown.length);
+      final at = _selected.clamp(0, shown.length - 1);
+      _choose((at + step) % shown.length);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
@@ -95,6 +109,9 @@ class _PaletteState extends ConsumerState<_Palette> {
     final c = ow.colors;
     final l = context.l10n;
     final shown = _shown();
+    while (_rows.length < shown.length) {
+      _rows.add(GlobalKey());
+    }
     final mono = monoStyle(context, size: 12);
     Widget hint(String keys, String text) => Padding(
       padding: const EdgeInsets.only(right: OwSpace.s7),
@@ -132,7 +149,7 @@ class _PaletteState extends ConsumerState<_Palette> {
                     key: const ValueKey('snippets.query'),
                     controller: _query,
                     autofocus: true,
-                    onChanged: (_) => setState(() => _selected = 0),
+                    onChanged: (_) => _choose(0),
                     decoration: InputDecoration(
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -163,21 +180,31 @@ class _PaletteState extends ConsumerState<_Palette> {
                           : l.noSnippetMatches,
                       style: TextStyle(color: c.textMuted),
                     ),
-                  ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final (i, s) in shown.indexed)
-                        _item(
-                          context,
-                          s,
-                          i == _selected.clamp(0, shown.length - 1),
+                  )
+                else
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      // All the rows built, and not only those in view: the
+                      // arrows go round from one end to the other.
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (i, s) in shown.indexed)
+                              KeyedSubtree(
+                                key: _rows[i],
+                                child: _item(
+                                  context,
+                                  s,
+                                  i == _selected.clamp(0, shown.length - 1),
+                                ),
+                              ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 4),
                 Divider(height: 1, color: c.border),
                 Padding(

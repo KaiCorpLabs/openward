@@ -1,8 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
-    show kMiddleMouseButton, kPrimaryMouseButton, kSecondaryMouseButton;
+    show
+        GestureBinding,
+        PointerScrollEvent,
+        PointerSignalEvent,
+        kDoubleTapTimeout,
+        kMiddleMouseButton,
+        kPrimaryMouseButton,
+        kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart' show hostAndPort;
@@ -13,14 +22,14 @@ import '../logs/log_viewer.dart';
 import '../logs/logs.dart' show logLabel, whenText;
 import '../sftp/queue_view.dart';
 import '../terminal/controller.dart';
-import '../terminal/keys.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 import '../ui/confirm.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
-import '../window/shortcuts.dart';
+import '../window/shortcut_table.dart';
+import '../window/shortcuts.dart' show withKeys;
 import '../workspaces/workspaces_page.dart';
 import 'close_guard.dart' as guard;
 import 'drag.dart';
@@ -29,9 +38,9 @@ import 'tabs.dart';
 
 /// The row of tabs at the top of the window: click to bring to front, drag
 /// to reorder (or onto a terminal, to split it), double-click to rename,
-/// right-click for a menu, middle-click or × to close. Panes and hosts
-/// dropped on it get a tab of their own. Its empty part moves the window,
-/// as a title bar does.
+/// right-click for a menu, middle-click or × to close; the wheel goes
+/// through those that do not fit. Panes and hosts dropped on it get a tab of
+/// their own. Its empty part moves the window, as a title bar does.
 class TabStrip extends ConsumerWidget {
   const TabStrip({super.key, this.leading});
 
@@ -90,11 +99,7 @@ class TabStrip extends ConsumerWidget {
                       ),
                       child: SizedBox(
                         height: height,
-                        child: _TabRow(
-                          state: state,
-                          gap: gap,
-                          onRename: (i) => _rename(context, ref, i),
-                        ),
+                        child: _TabRow(state: state, gap: gap),
                       ),
                     ),
                     // Somewhere to go: the hosts, where the local terminal
@@ -107,7 +112,10 @@ class TabStrip extends ConsumerWidget {
                       ),
                       child: IconButton(
                         key: const ValueKey('tabs.new'),
-                        tooltip: withKeys(l.openHosts, hostsKeys(l)),
+                        tooltip: withKeys(
+                          l.openHosts,
+                          AppShortcut.hosts.label(l),
+                        ),
                         icon: const Icon(Icons.add, size: 16),
                         onPressed: () => tabs.openPage(PageKind.hosts),
                       ),
@@ -135,39 +143,36 @@ class TabStrip extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _rename(BuildContext context, WidgetRef ref, int index) async {
-    final tab = ref.read(tabsProvider).tabs[index];
-    if (tab is! SessionTab) return;
-    final l = context.l10n;
-    final name = await askText(
-      context,
-      title: l.renameTabTitle,
-      action: l.rename,
-      initial: tab.controller?.displayTitle ?? '',
-      help: l.renameTabHelp,
-    );
-    if (name == null || !context.mounted) return;
-    // Where the tab is now: others may have closed or moved meanwhile.
-    final at = ref.read(tabsProvider).tabs.indexOf(tab);
-    if (at >= 0) {
-      ref.read(tabsProvider.notifier).rename(at, name);
-    }
-  }
+/// Asks for a name for the tab at `index`, and gives it to it. It is that of
+/// its active pane's session: a page has none, nor a pane that still asks
+/// what to open.
+Future<void> renameTab(BuildContext context, int index) async {
+  final app = ProviderScope.containerOf(context, listen: false);
+  final tab = app.read(tabsProvider).tabs.elementAtOrNull(index);
+  if (tab is! SessionTab || tab.controller == null) return;
+  final l = context.l10n;
+  final name = await askText(
+    context,
+    title: l.renameTabTitle,
+    action: l.rename,
+    initial: tab.controller?.displayTitle ?? '',
+    help: l.renameTabHelp,
+  );
+  if (name == null) return;
+  // Where the tab is now: others may have closed or moved meanwhile.
+  final at = app.read(tabsProvider).tabs.indexOf(tab);
+  if (at >= 0) app.read(tabsProvider.notifier).rename(at, name);
 }
 
 /// The tabs, each draggable, and where something dragged over them would
 /// land: a line in the gap.
 class _TabRow extends ConsumerStatefulWidget {
-  const _TabRow({
-    required this.state,
-    required this.gap,
-    required this.onRename,
-  });
+  const _TabRow({required this.state, required this.gap});
 
   final TabsState state;
   final double gap;
-  final ValueChanged<int> onRename;
 
   @override
   ConsumerState<_TabRow> createState() => _TabRowState();
@@ -183,6 +188,124 @@ class _TabRowState extends ConsumerState<_TabRow> {
   /// The tab in front before a press brought another: while that one is
   /// dragged, this one stays in view, to drop it on.
   OpenTab? _before;
+
+  final _scroll = ScrollController();
+
+  /// Whether there are more tabs out of view, before and after.
+  final _more = ValueNotifier((false, false));
+
+  /// The width of the view, the last time it was laid out.
+  double? _width;
+
+  /// The tab that a press brought to the front.
+  OpenTab? _pressed;
+
+  /// The one that a drag brought back to the front: the bar stays as it is
+  /// under what is dragged.
+  OpenTab? _kept;
+
+  Timer? _soon;
+
+  @override
+  void didUpdateWidget(_TabRow old) {
+    super.didUpdateWidget(old);
+    final pressed = _pressed;
+    final kept = _kept;
+    _pressed = _kept = null;
+    final now = widget.state.current;
+    if (identical(now, old.state.current)) return;
+    _soon?.cancel();
+    if (now == null || identical(now, kept)) return;
+    if (identical(now, pressed)) {
+      // Not under the pointer: the second click of a double one would fall
+      // on its ×.
+      _soon = Timer(kDoubleTapTimeout, _reveal);
+    } else {
+      // Once it is laid out: it may be new.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    _scroll.dispose();
+    _more.dispose();
+    super.dispose();
+  }
+
+  /// Brings the tab in front into view, as little as it takes, clear of
+  /// where the bar fades out.
+  void _reveal() {
+    if (!mounted) return;
+    final tab = _keys[widget.state.current]?.currentContext?.findRenderObject();
+    if (tab == null) return;
+    final view = RenderAbstractViewport.of(tab);
+    final most = view.getOffsetToReveal(tab, 0).offset - _fade;
+    final least = view.getOffsetToReveal(tab, 1).offset + _fade;
+    final at = _scroll.position;
+    // With no room for all of it, its start.
+    final to = (least < most ? at.pixels.clamp(least, most) : most).clamp(
+      at.minScrollExtent,
+      at.maxScrollExtent,
+    );
+    if (to != at.pixels) at.jumpTo(to);
+  }
+
+  bool _onScroll(Notification n) {
+    final ScrollMetrics at;
+    switch (n) {
+      case ScrollMetricsNotification(:final metrics):
+        at = metrics;
+      case ScrollUpdateNotification(:final metrics):
+        at = metrics;
+        // The user is already moving it.
+        _soon?.cancel();
+      default:
+        return false;
+    }
+    _more.value = (at.extentBefore > 0.5, at.extentAfter > 0.5);
+    // Also the first time, and when the window or the sidebar change.
+    if (at.viewportDimension != _width) {
+      _width = at.viewportDimension;
+      _reveal();
+    }
+    return false;
+  }
+
+  /// A mouse's wheel only goes up and down.
+  void _onWheel(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent) return;
+    final by = e.scrollDelta;
+    if (by.dx != 0 || by.dy == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(
+      e,
+      (_) => _scroll.position.pointerScroll(by.dy),
+    );
+  }
+
+  /// Runs `f` with where `t` is now, if it is still open: others may have
+  /// closed or moved since it was drawn.
+  void _at(OpenTab t, void Function(int index) f) {
+    final index = ref.read(tabsProvider).tabs.indexOf(t);
+    if (index >= 0) f(index);
+  }
+
+  void _press(OpenTab t) {
+    _before = ref.read(tabsProvider).current;
+    _pressed = t;
+    _at(t, ref.read(tabsProvider.notifier).select);
+  }
+
+  void _dragged(OpenTab t) {
+    _soon?.cancel();
+    final before = _before;
+    if (before == null || identical(before, t)) return;
+    _at(before, (i) {
+      _kept = before;
+      ref.read(tabsProvider.notifier).select(i);
+    });
+  }
 
   GlobalKey _key(OpenTab t) => _keys.putIfAbsent(t, GlobalKey.new);
 
@@ -209,7 +332,9 @@ class _TabRowState extends ConsumerState<_TabRow> {
     final edge = gap < tabs.length
         ? Offset.zero
         : Offset(box.size.width - widget.gap, 0);
-    return row.globalToLocal(box.localToGlobal(edge)).dx;
+    // That of a tab half out of view, at the edge.
+    final x = row.globalToLocal(box.localToGlobal(edge)).dx;
+    return x.clamp(0.0, row.size.width);
   }
 
   void _drop(WindowDrag d) {
@@ -234,7 +359,6 @@ class _TabRowState extends ConsumerState<_TabRow> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    final tabs = ref.read(tabsProvider.notifier);
     final c = context.ow.colors;
     _keys.removeWhere((t, _) => !state.tabs.contains(t));
     return DragTarget<WindowDrag>(
@@ -252,40 +376,45 @@ class _TabRowState extends ConsumerState<_TabRow> {
           key: _row,
           clipBehavior: Clip.none,
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, t) in state.tabs.indexed)
-                    WindowDraggable(
-                      key: ObjectKey(t),
-                      data: TabDrag(t, tabTitle(context, t)),
-                      onStarted: () {
-                        final before = _before;
-                        if (before == null || identical(before, t)) return;
-                        final at = ref.read(tabsProvider).tabs.indexOf(before);
-                        if (at >= 0) tabs.select(at);
-                      },
-                      child: Padding(
-                        key: _key(t),
-                        padding: EdgeInsets.only(right: widget.gap),
-                        child: _Tab(
-                          tab: t,
-                          active: i == state.active,
-                          onSelect: () {
-                            _before = ref.read(tabsProvider).current;
-                            tabs.select(i);
-                          },
-                          onClose: () => guard.closeTab(context, i),
-                          onRename: () => widget.onRename(i),
-                          onMenu: (at) => _menu(context, i, at),
+            NotificationListener<Notification>(
+              onNotification: _onScroll,
+              child: Listener(
+                onPointerSignal: _onWheel,
+                // For a later press on a ×, which brings no tab.
+                onPointerUp: (_) => _before = null,
+                onPointerCancel: (_) => _before = null,
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, t) in state.tabs.indexed)
+                        WindowDraggable(
+                          key: ObjectKey(t),
+                          data: TabDrag(t, tabTitle(context, t)),
+                          onStarted: () => _dragged(t),
+                          child: Padding(
+                            key: _key(t),
+                            padding: EdgeInsets.only(right: widget.gap),
+                            child: _Tab(
+                              tab: t,
+                              active: i == state.active,
+                              onSelect: () => _press(t),
+                              onClose: () => guard.closeTabs(context, [t]),
+                              onRename: () =>
+                                  _at(t, (i) => renameTab(context, i)),
+                              onMenu: (at) => _menu(context, t, at),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
+            for (final after in const [false, true])
+              _MoreTabs(more: _more, after: after),
             if (line != null)
               ValueListenableBuilder(
                 valueListenable: dragCancelled,
@@ -315,48 +444,69 @@ class _TabRowState extends ConsumerState<_TabRow> {
   }
 
   /// Right-click on a tab: what can be done with it, and that it drags.
-  Future<void> _menu(BuildContext context, int index, Offset at) async {
+  Future<void> _menu(BuildContext context, OpenTab tab, Offset at) async {
     final l = context.l10n;
     final tabs = ref.read(tabsProvider.notifier);
-    final tab = widget.state.tabs[index];
-    final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
-    final split = tab is SessionTab && tab.panes.isSplit;
+    // What is picked is for this tab, wherever it is by then.
+    VoidCallback here(void Function(int index) f) =>
+        () => _at(tab, f);
+    void split(int index, Axis axis) {
+      tabs.select(index);
+      tabs.split(axis);
+    }
+
+    final several = tab is SessionTab && tab.panes.isSplit;
     final many = widget.state.tabs.length > 1;
     final action = await showMenu<VoidCallback>(
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
       items: [
         if (tab is SessionTab) ...[
-          menuItem(context, l.renameTab, '', () => widget.onRename(index)),
-          menuItem(context, l.duplicateTab, '', () => tabs.duplicate(index)),
+          if (tab.controller != null)
+            menuItem(
+              context,
+              l.renameTab,
+              '',
+              here((i) => renameTab(context, i)),
+            ),
+          menuItem(context, l.duplicateTab, '', here(tabs.duplicate)),
           const PopupMenuDivider(),
-          menuItem(context, l.splitRight, '${key}D', () {
-            tabs.select(index);
-            tabs.split(Axis.horizontal);
-          }),
-          menuItem(context, l.splitDown, macShortcuts ? '⌘⇧D' : '${key}E', () {
-            tabs.select(index);
-            tabs.split(Axis.vertical);
-          }),
-          if (split)
-            menuItem(context, l.separatePanes, '', () => tabs.separate(index)),
+          menuItem(
+            context,
+            l.splitRight,
+            AppShortcut.splitRight.label(l),
+            here((i) => split(i, Axis.horizontal)),
+          ),
+          menuItem(
+            context,
+            l.splitDown,
+            AppShortcut.splitDown.label(l),
+            here((i) => split(i, Axis.vertical)),
+          ),
+          if (several)
+            menuItem(context, l.separatePanes, '', here(tabs.separate)),
           const PopupMenuDivider(),
         ],
         menuItem(
           context,
           l.closeTab,
-          '${key}W',
-          () => guard.closeTab(context, index),
+          AppShortcut.closeTab.label(l),
+          here((i) => guard.closeTab(context, i)),
         ),
         if (many)
           menuItem(
             context,
             l.closeOtherTabs,
             '',
-            () => guard.closeOtherTabs(context, index),
+            here((i) => guard.closeOtherTabs(context, i)),
           ),
         if (tabs.canReopen)
-          menuItem(context, l.reopenTab, reopenKeys(l), tabs.reopen),
+          menuItem(
+            context,
+            l.reopenTab,
+            AppShortcut.reopenTab.label(l),
+            tabs.reopen,
+          ),
         const PopupMenuDivider(),
         menuItem(
           context,
@@ -367,7 +517,50 @@ class _TabRowState extends ConsumerState<_TabRow> {
         menuHint(context, l.tabMenuHint),
       ],
     );
-    action?.call();
+    if (mounted) action?.call();
+  }
+}
+
+/// How wide the end of the bar that fades out is.
+const double _fade = OwSpace.s8;
+
+/// The bar fades out where there are more tabs than it shows.
+class _MoreTabs extends StatelessWidget {
+  const _MoreTabs({required this.more, required this.after});
+
+  /// Before and after what is in view.
+  final ValueNotifier<(bool, bool)> more;
+  final bool after;
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = context.ow.colors.window;
+    return Positioned(
+      left: after ? null : 0,
+      right: after ? 0 : null,
+      top: 0,
+      bottom: 0,
+      width: _fade,
+      child: IgnorePointer(
+        child: ValueListenableBuilder(
+          valueListenable: more,
+          builder: (context, more, _) => (after ? more.$2 : more.$1)
+              ? DecoratedBox(
+                  key: ValueKey(after ? 'tabs.moreAfter' : 'tabs.moreBefore'),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: after
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      end: after ? Alignment.centerLeft : Alignment.centerRight,
+                      colors: [bar, bar.withValues(alpha: 0)],
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ),
+    );
   }
 }
 
@@ -764,6 +957,8 @@ class _Tab extends ConsumerWidget {
             : null,
       ),
     };
+    // A press on the × only closes: this hears of it before the tab does.
+    var onCross = false;
     Widget tab = _Hover(
       builder: (hovered) => Semantics(
         selected: active,
@@ -775,89 +970,116 @@ class _Tab extends ConsumerWidget {
           // At once on press, without waiting to tell a click from a double
           // click; middle click closes, as in browsers.
           onPointerDown: (e) {
-            if (e.buttons == kPrimaryMouseButton) onSelect();
+            final cross = onCross;
+            onCross = false;
+            if (e.buttons == kPrimaryMouseButton && !cross) onSelect();
             if (e.buttons == kMiddleMouseButton) onClose();
             if (e.buttons == kSecondaryMouseButton) onMenu(e.position);
           },
-          child: GestureDetector(
-            onDoubleTap: onRename,
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 96, maxWidth: 220),
-              padding: const EdgeInsets.only(
-                left: OwSpace.s6,
-                right: OwSpace.s1,
-              ),
-              decoration: decoration,
-              child: IconTheme.merge(
-                data: IconThemeData(color: fg),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    leading,
-                    const SizedBox(width: 8),
-                    if (bell)
-                      Padding(
-                        padding: const EdgeInsets.only(right: OwSpace.s2),
-                        child: Tooltip(
-                          message: l.bellRang,
-                          child: Icon(
-                            Icons.notifications_active_outlined,
-                            size: 14,
-                            color: inverted ? fg : c.warn,
-                          ),
-                        ),
-                      ),
-                    if (waiting)
-                      Padding(
-                        padding: const EdgeInsets.only(right: OwSpace.s2),
-                        child: Tooltip(
-                          message: l.waitingForYou,
-                          child: Icon(
-                            Icons.help_outline,
-                            size: 14,
-                            color: inverted ? fg : c.warn,
-                          ),
-                        ),
-                      ),
-                    Flexible(
-                      child: ExcludeSemantics(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: OwText.body,
-                            color: fg,
-                            fontWeight: active
-                                ? FontWeight.w500
-                                : FontWeight.w400,
-                          ),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 96, maxWidth: 220),
+            padding: const EdgeInsets.only(right: OwSpace.s1),
+            decoration: decoration,
+            child: IconTheme.merge(
+              data: IconThemeData(color: fg),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Without the ×: waiting for a second click, it would be
+                  // slow to close, and two quick ones would rename.
+                  Flexible(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap: onRename,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: OwSpace.s6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            leading,
+                            const SizedBox(width: 8),
+                            if (bell)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  right: OwSpace.s2,
+                                ),
+                                child: Tooltip(
+                                  message: l.bellRang,
+                                  child: Icon(
+                                    Icons.notifications_active_outlined,
+                                    size: 14,
+                                    color: inverted ? fg : c.warn,
+                                  ),
+                                ),
+                              ),
+                            if (waiting)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  right: OwSpace.s2,
+                                ),
+                                child: Tooltip(
+                                  message: l.waitingForYou,
+                                  child: Icon(
+                                    Icons.help_outline,
+                                    size: 14,
+                                    color: inverted ? fg : c.warn,
+                                  ),
+                                ),
+                              ),
+                            Flexible(
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: OwText.body,
+                                    color: fg,
+                                    fontWeight: active
+                                        ? FontWeight.w500
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (env != null)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: OwSpace.s3,
+                                ),
+                                child: ExcludeSemantics(child: EnvChip(env)),
+                              ),
+                          ],
                         ),
                       ),
                     ),
-                    if (env != null)
-                      Padding(
-                        padding: const EdgeInsets.only(left: OwSpace.s3),
-                        child: ExcludeSemantics(child: EnvChip(env)),
-                      ),
-                    // On the active tab, and on the others under the pointer;
-                    // its room always kept, so the tabs do not move.
-                    Visibility(
+                  ),
+                  // On the active tab, and on the others under the pointer;
+                  // its room always kept, so the tabs do not move.
+                  Center(
+                    widthFactor: 1,
+                    child: Visibility(
                       visible: active || hovered,
                       maintainSize: true,
                       maintainAnimation: true,
                       maintainState: true,
-                      child: IconButton(
-                        tooltip: l.closeTab,
-                        visualDensity: OwSize.density,
-                        iconSize: 14,
-                        color: fg,
-                        icon: const Icon(Icons.close),
-                        onPressed: onClose,
+                      // Inside: while it is not seen, a press there is on
+                      // the tab.
+                      child: Listener(
+                        onPointerDown: (_) => onCross = true,
+                        child: IconButton(
+                          tooltip: l.closeTab,
+                          visualDensity: OwSize.density,
+                          iconSize: 14,
+                          color: fg,
+                          icon: const Icon(Icons.close),
+                          onPressed: onClose,
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

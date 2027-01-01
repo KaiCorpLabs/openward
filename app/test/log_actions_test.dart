@@ -153,6 +153,107 @@ void main() {
     expect(core.deleted, ['b']);
   });
 
+  testWidgets('a click chooses a log at once, and a second one opens it', (
+    tester,
+  ) async {
+    final core = LockCore()
+      ..logList = [logEntry('a'), logEntry('b', label: 'db-1')];
+    final container = await show(tester, core, PageKind.logs);
+    Finder preview(String text) =>
+        find.descendant(of: key('logs.preview'), matching: find.text(text));
+    Future<void> click(String id) async {
+      await tester.tap(key('logs.row.$id'));
+      await tester.pump();
+    }
+
+    await click('b');
+    expect(preview('db-1.example.com'), findsOneWidget);
+    await click('a');
+    expect(preview('web-1.example.com'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    await click('a');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(viewerOpen(container), isFalse, reason: 'two clicks far apart');
+    await click('b');
+    await tester.pump(const Duration(milliseconds: 100));
+    await click('b');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(viewerOpen(container), isTrue);
+    expect(container.read(logViewerProvider)?.entry.id, 'b');
+  });
+
+  testWidgets('a line found is chosen at once, and a second click opens the '
+      'log there', (tester) async {
+    final core = LockCore()..logList = [logEntry('a'), logEntry('b')];
+    final container = await show(tester, core, PageKind.logs);
+    await tester.enterText(key('logs.search'), 'uptime');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    Future<void> click() async {
+      await tester.tap(
+        find.descendant(
+          of: key('logs.row.b'),
+          matching: find.text('found uptime here'),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await click();
+    expect(find.text(l.logsOpenHere), findsOneWidget);
+    expect(viewerOpen(container), isFalse);
+    await tester.pump(const Duration(milliseconds: 100));
+    await click();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(container.read(logViewerProvider)?.entry.id, 'b');
+    expect(core.players.single.seeks, [1.5]);
+  });
+
+  testWidgets('the menu key and Shift+F10 open the menu of the row with the '
+      'keyboard', (tester) async {
+    final core = LockCore()..logList = [logEntry('a'), logEntry('b')];
+    await show(tester, core, PageKind.logs);
+    await tester.tap(key('logs.row.b'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    expect(key('logs.menu.delete'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(key('logs.menu.delete'), findsNothing);
+
+    // The keyboard is back on the row.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    await tester.tap(key('logs.menu.delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('log.delete.confirm'));
+    await tester.pumpAndSettle();
+    expect(core.deleted, ['b']);
+  });
+
+  testWidgets('a log deleted with Supr leaves the next Supr to no other', (
+    tester,
+  ) async {
+    final core = LockCore()
+      ..logList = [logEntry('a'), logEntry('b'), logEntry('c')];
+    await show(tester, core, PageKind.logs);
+    for (final id in ['a', 'b']) {
+      await tester.tap(key('logs.row.$id'));
+      await tester.pumpAndSettle();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    await tester.tap(key('log.delete.confirm'));
+    await tester.pumpAndSettle();
+    expect(core.deleted, ['b']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(find.text(l.logDeleteTitle), findsNothing);
+  });
+
   testWidgets('RG-110: a vault that locks with the question open does not '
       'answer it', (tester) async {
     final core = LockCore()..logList = [logEntry('a'), logEntry('b')];
@@ -266,8 +367,6 @@ void main() {
         matching: find.textContaining('found', findRichText: true),
       ),
     );
-    // It may be the first click of two.
-    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     Finder open(String text) =>
         find.descendant(of: key('logs.open'), matching: find.text(text));

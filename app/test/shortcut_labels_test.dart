@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/l10n/app_localizations_en.dart';
 import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/window/shortcut_table.dart';
 import 'package:vaelik/window/shortcuts.dart';
 
 List<String> _keys(List<ShortcutGroup> groups) => [
@@ -30,6 +31,22 @@ void main() {
     }
   });
 
+  test('every shortcut of the window is on the sheet', () {
+    final es = AppLocalizationsEs();
+    for (final mac in [true, false]) {
+      final sheet = _keys(shortcutGroups(es, apple: mac));
+      for (final shortcut in AppShortcut.values) {
+        // On one line, the four.
+        if (shortcut.name.startsWith('focus')) continue;
+        expect(
+          sheet,
+          containsAll(shortcut.labels(es, apple: mac)),
+          reason: '${shortcut.name}, mac: $mac',
+        );
+      }
+    }
+  });
+
   /// One model: no screen writes a shortcut of its own that skips it.
   test('no shortcut is written by hand outside the model', () {
     final banned = {
@@ -39,6 +56,15 @@ void main() {
       "'Del'": 'use l.keyDelete',
       '+⌫': 'use l.keyBackspace',
     };
+    // A whole label: «⌘» alone is a key to hold.
+    final byHand = RegExp(r"'(⌘[^'⌫]|Ctrl\+)");
+    // The table itself, and keys that only work in one place.
+    const own = [
+      '/window/shortcut_table.dart',
+      '/window/shortcuts.dart',
+      '/sftp/',
+      '/welcome/whats_new.dart',
+    ];
     final found = <String>[];
     for (final f in Directory('lib').listSync(recursive: true)) {
       // As the code writes paths: Windows lists `lib\l10n`.
@@ -51,6 +77,9 @@ void main() {
         if (line.trimLeft().startsWith('//')) continue;
         for (final MapEntry(key: bad, value: why) in banned.entries) {
           if (line.contains(bad)) found.add('$path:${i + 1}: $bad ($why)');
+        }
+        if (byHand.hasMatch(line) && !own.any(path.contains)) {
+          found.add('$path:${i + 1}: ${line.trim()} (use AppShortcut)');
         }
       }
     }

@@ -5,11 +5,11 @@ import '../core/platform.dart';
 import '../core/settings.dart';
 import '../core/version.dart';
 import '../l10n/l10n.dart';
-import '../terminal/keys.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
-import '../window/shortcuts.dart';
+import '../window/shortcut_table.dart';
+import '../window/shortcuts.dart' show keysFor;
 
 /// The edition of the news [showWhatsNew] tells, seen once per person. A
 /// new one shows them again to who saw an earlier one: 0.2.0-beta.2 added
@@ -58,8 +58,6 @@ class _WhatsNew extends StatelessWidget {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final cs = l.ctrlShiftPrefix;
-    String keys(String apple, String other) => macShortcuts ? apple : other;
     // Marked new: what came after who saw the news before.
     final items = [
       (Icons.badge_outlined, l.newsNameTitle, l.newsNameBody, true),
@@ -88,7 +86,8 @@ class _WhatsNew extends StatelessWidget {
         // A phone has neither the «+» nor a terminal of its own.
         [
           l.newsRoomBody,
-          if (Device.localTerminal) l.newsRoomLocal(localKeys(l)),
+          if (Device.localTerminal)
+            l.newsRoomLocal(AppShortcut.openLocal.label(l)),
         ].join(' '),
         false,
       ),
@@ -103,7 +102,7 @@ class _WhatsNew extends StatelessWidget {
         (
           Icons.keyboard_outlined,
           l.newsScrollTitle,
-          l.newsScrollBody(keys('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}')),
+          l.newsScrollBody(keysFor('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}')),
           false,
         ),
       (Icons.subject, l.newsLogGapsTitle, l.newsLogGapsBody, false),
@@ -117,7 +116,7 @@ class _WhatsNew extends StatelessWidget {
       (
         Icons.keyboard_outlined,
         l.newsSftpKeysTitle,
-        l.newsSftpKeysBody(keys('⌘⇧G', 'Ctrl+L')),
+        l.newsSftpKeysBody(keysFor('⌘⇧G', 'Ctrl+L')),
         false,
       ),
       (
@@ -149,7 +148,7 @@ class _WhatsNew extends StatelessWidget {
       (
         Icons.subject,
         l.newsLogsTitle,
-        l.newsLogsBody(keys('⌘⇧R', '${cs}R')),
+        l.newsLogsBody(AppShortcut.logs.label(l)),
         false,
       ),
       (Icons.dns_outlined, l.newsSystemTitle2, l.newsSystemBody2, false),
@@ -162,13 +161,15 @@ class _WhatsNew extends StatelessWidget {
       (
         Icons.dns_outlined,
         l.newsSidebarTitle,
-        l.newsSidebarBody(hostsKeys(l)),
+        l.newsSidebarBody(AppShortcut.hosts.label(l)),
         false,
       ),
       (
         Icons.vertical_split_outlined,
         l.newsPanesTitle2,
-        l.newsPanesBody2(keys('⌘⌥=', l.paneOptions)),
+        l.newsPanesBody2(
+          keysFor(AppShortcut.equalizePanes.label(l), l.paneOptions),
+        ),
         false,
       ),
       (Icons.label_important_outline, l.newsEnvTitle, l.newsEnvBody, false),
@@ -183,20 +184,20 @@ class _WhatsNew extends StatelessWidget {
       (
         Icons.keyboard_outlined,
         l.newsShortcutsTitle,
-        l.newsShortcutsBody(keys('⌘/', '$cs/')),
+        l.newsShortcutsBody(AppShortcut.shortcuts.label(l)),
         false,
       ),
       (Icons.route_outlined, l.newsHopsTitle, l.newsHopsBody, false),
       (
         Icons.view_sidebar_outlined,
         l.newsFocusTitle,
-        l.newsFocusBody(sidebarKeys(l)),
+        l.newsFocusBody(AppShortcut.toggleSidebar.label(l)),
         false,
       ),
       (
         Icons.keyboard_command_key,
         l.newsSearchTitle,
-        l.newsSearchBody(keys('⌘K', '${cs}K')),
+        l.newsSearchBody(AppShortcut.palette.label(l)),
         false,
       ),
       (Icons.network_ping, l.newsLatencyTitle, l.newsLatencyBody, false),
@@ -209,7 +210,7 @@ class _WhatsNew extends StatelessWidget {
       (
         Icons.history,
         l.newsPaletteTitle,
-        l.newsPaletteBody(keys('⌘K', '${cs}K')),
+        l.newsPaletteBody(AppShortcut.palette.label(l)),
         false,
       ),
       (
@@ -229,13 +230,16 @@ class _WhatsNew extends StatelessWidget {
       (
         Icons.vertical_split_outlined,
         l.newsPanesTitle,
-        l.newsPanesBody(keys('⌘D', '${cs}D'), keys('⌘⇧B', '${cs}B')),
+        l.newsPanesBody(
+          AppShortcut.splitRight.label(l),
+          AppShortcut.broadcast.label(l),
+        ),
         false,
       ),
       (
         Icons.folder_outlined,
         l.newsSftpTitle,
-        l.newsSftpBody(keys('⌘⇧O', '${cs}O')),
+        l.newsSftpBody(AppShortcut.openSftp.label(l)),
         false,
       ),
       (Icons.swap_horiz, l.newsTunnelsTitle, l.newsTunnelsBody, false),
@@ -248,7 +252,7 @@ class _WhatsNew extends StatelessWidget {
       (
         Icons.terminal,
         l.newsSnippetsTitle,
-        l.newsSnippetsBody(keys('⌘⇧S', '${cs}S')),
+        l.newsSnippetsBody(AppShortcut.snippets.label(l)),
         false,
       ),
     ];

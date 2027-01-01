@@ -14,12 +14,12 @@ import '../src/rust/api/programs.dart';
 import '../l10n/l10n.dart';
 import '../security/backups.dart';
 import '../src/rust/api/vault.dart';
-import '../terminal/keys.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
+import '../window/shortcut_table.dart';
 import 'whats_new.dart';
 
 /// The guide on the first run, with nothing saved yet: bring the hosts of
@@ -379,7 +379,6 @@ class _FirstRunState extends ConsumerState<FirstRun> {
   List<Widget> _readyStep(BuildContext context, ThemeData theme) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
     Widget shortcut(String keys, String text) => Padding(
       padding: const EdgeInsets.symmetric(vertical: OwSpace.s3),
       child: Row(
@@ -400,10 +399,10 @@ class _FirstRunState extends ConsumerState<FirstRun> {
       const SizedBox(height: 8),
       Text(l.readyBody, style: TextStyle(color: c.textMuted)),
       const SizedBox(height: 16),
-      shortcut('${key}T', l.shortcutLocal),
-      shortcut('${key}K', l.shortcutSearch),
-      shortcut('${key}N', l.shortcutNewHost),
-      shortcut(macShortcuts ? '⌘,' : 'Ctrl+,', l.shortcutSettings),
+      shortcut(AppShortcut.openLocal.label(l), l.shortcutLocal),
+      shortcut(AppShortcut.palette.label(l), l.shortcutSearch),
+      shortcut(AppShortcut.newHost.label(l), l.shortcutNewHost),
+      shortcut(AppShortcut.settings.label(l), l.shortcutSettings),
       const SizedBox(height: 24),
       Row(
         children: [

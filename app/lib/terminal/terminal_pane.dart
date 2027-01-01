@@ -25,6 +25,7 @@ import '../src/rust/api/session.dart';
 import '../tabs/connection_motion.dart' show comebackWords, moshFallbackWords;
 import '../ui/themes.dart' show hostTerminal;
 import '../ui/tokens.dart';
+import '../window/shortcut_table.dart';
 import 'controller.dart';
 import 'fling.dart';
 import 'highlight.dart';
@@ -45,6 +46,7 @@ class TerminalPane extends ConsumerStatefulWidget {
     this.autofocus = true,
     this.mirrors,
     this.paneMenu,
+    this.inSplit,
     this.readOnly = false,
   });
 
@@ -62,6 +64,10 @@ class TerminalPane extends ConsumerStatefulWidget {
   /// Other sessions that get what is typed here (broadcast), asked for at
   /// each key: panes join and leave while it is on.
   final List<TerminalController> Function()? mirrors;
+
+  /// It shares its tab with other panes, asked for at each key: only then
+  /// are the shortcuts to move between them the window's. Null, it is alone.
+  final bool Function()? inSplit;
 
   @override
   ConsumerState<TerminalPane> createState() => TerminalPaneState();
@@ -613,23 +619,27 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     }
     if (event is KeyDownEvent &&
         !widget.readOnly &&
-        _isPasteShortcut(event, mods, keypad)) {
+        AppShortcut.paste.matches(
+          keypad == Hid.insert ? LogicalKeyboardKey.insert : event.logicalKey,
+          mods,
+        )) {
       unawaited(_paste());
       return KeyEventResult.handled;
     }
-    if (event is KeyDownEvent && _isCopyShortcut(event, mods)) {
+    if (event is KeyDownEvent &&
+        AppShortcut.copy.matches(event.logicalKey, mods)) {
       _copy();
       return KeyEventResult.handled;
     }
     if (event is KeyDownEvent &&
-        macShortcuts &&
-        mods & Mods.superKey != 0 &&
-        event.logicalKey == LogicalKeyboardKey.keyA) {
+        AppShortcut.selectAll.matches(event.logicalKey, mods)) {
       _session.selectAll();
       return KeyEventResult.handled;
     }
     // Tabs, search and the like: the window's.
-    if (isAppShortcut(event, mods)) return KeyEventResult.ignored;
+    if (isAppShortcut(event, mods, split: widget.inSplit?.call() ?? false)) {
+      return KeyEventResult.ignored;
+    }
     if (route == KeyRoute.history) {
       _moveHistory(key);
       return KeyEventResult.handled;
@@ -677,12 +687,6 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     );
   }
 
-  bool _isCopyShortcut(KeyDownEvent e, int mods) {
-    final c = e.logicalKey == LogicalKeyboardKey.keyC;
-    if (macShortcuts) return c && mods & Mods.superKey != 0;
-    return c && mods & Mods.ctrl != 0 && mods & Mods.shift != 0;
-  }
-
   /// Copies the selection; false if there is none.
   bool _copy() {
     final text = _session.selectionText();
@@ -694,7 +698,6 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   Future<void> _contextMenu(Offset at) async {
     final hasSelection = _session.hasSelection();
     final l = context.l10n;
-    final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
     final action = await showMenu<VoidCallback>(
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
@@ -703,28 +706,25 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
           enabled: hasSelection,
           value: _copy,
           height: OwSize.control(34),
-          child: _MenuRow(l.copy, '${key}C'),
+          child: _MenuRow(l.copy, AppShortcut.copy.label(l)),
         ),
         if (!widget.readOnly)
           PopupMenuItem(
             value: _paste,
             height: OwSize.control(34),
-            child: _MenuRow(l.paste, '${key}V'),
+            child: _MenuRow(l.paste, AppShortcut.paste.label(l)),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(
           value: _c.openFind,
           height: OwSize.control(34),
-          child: _MenuRow(l.findEllipsis, '${key}F'),
+          child: _MenuRow(l.findEllipsis, AppShortcut.find.label(l)),
         ),
         if (!widget.readOnly) ...[
           PopupMenuItem(
             value: () => showSnippetPalette(context),
             height: OwSize.control(34),
-            child: _MenuRow(
-              l.snippetsEllipsis,
-              macShortcuts ? '⌘⇧S' : '${key}S',
-            ),
+            child: _MenuRow(l.snippetsEllipsis, AppShortcut.snippets.label(l)),
           ),
           // What scrolled away, forgotten here and where tmux or GNU Screen
           // keep it; the program is not told. Mosh keeps none.
@@ -741,7 +741,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         PopupMenuItem(
           value: _session.selectAll,
           height: OwSize.control(34),
-          child: _MenuRow(l.selectAllText, macShortcuts ? '⌘A' : ''),
+          child: _MenuRow(l.selectAllText, AppShortcut.selectAll.label(l)),
         ),
         PopupMenuItem(
           enabled: hasSelection,
@@ -754,16 +754,6 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     );
     action?.call();
     focusNode.requestFocus();
-  }
-
-  /// [keypad] is the movement key that the keypad's makes, if any.
-  bool _isPasteShortcut(KeyDownEvent e, int mods, int? keypad) {
-    final v = e.logicalKey == LogicalKeyboardKey.keyV;
-    if (macShortcuts) return v && mods & Mods.superKey != 0;
-    final insert =
-        e.logicalKey == LogicalKeyboardKey.insert || keypad == Hid.insert;
-    return (v && mods & Mods.ctrl != 0 && mods & Mods.shift != 0) ||
-        (insert && mods & Mods.shift != 0);
   }
 
   // ------------------------------------------------------------------ paste

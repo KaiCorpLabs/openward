@@ -1159,6 +1159,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Arrastra para cambiar el tamaño · doble clic: mitad y mitad';
 
   @override
+  String get dividerLabel => 'Reparto entre paneles';
+
+  @override
   String get dontTrust => 'No confiar';
 
   @override
@@ -1738,6 +1741,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get growPane => 'Agrandar el panel';
+
+  @override
   String hostDeleted(String name) {
     return 'Host «$name» eliminado';
   }
@@ -1760,8 +1766,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get jumpInvalid => 'Escribe el salto como usuario@host:puerto.';
 
   @override
+  String get keyMenu => 'Menú';
+
+  @override
   String get logAddressUnclear =>
       'El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.';
+
+  @override
+  String get menuTab => 'Pestaña';
 
   @override
   String get nameNotText =>
@@ -4593,7 +4605,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get paletteChoose => 'elegir';
 
   @override
+  String get paletteCloseOtherTabs => 'Cerrar las demás pestañas';
+
+  @override
   String get paletteDo => 'hacer';
+
+  @override
+  String get paletteDuplicateTab => 'Duplicar la pestaña';
 
   @override
   String get paletteForget => 'quitar del historial';
@@ -4622,6 +4640,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get paletteRecent => 'Recientes';
+
+  @override
+  String get paletteRenameTab => 'Renombrar la pestaña…';
 
   @override
   String get paletteRun => 'ejecutar';
@@ -5701,6 +5722,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se han podido guardar los ajustes. Los cambios valen hasta que cierres Vaelik.';
 
   @override
+  String get shrinkPane => 'Encoger el panel';
+
+  @override
+  String get sidebarNarrower => 'Más estrecha';
+
+  @override
+  String get sidebarWider => 'Más ancha';
+
+  @override
   String get snippetReviewHelp =>
       'Se enviará exactamente este texto. Revisa todas las líneas y el destino antes de continuar.';
 
@@ -6611,8 +6641,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Otros colores para este host, sea cual sea el tema: para reconocer de un vistazo, por ejemplo, los de producción.';
 
   @override
-  String terminalShortcuts(String key) {
-    return '${key}F busca en el terminal y su historial. $key+ y $key− cambian el tamaño de la letra de la pestaña, y ${key}0 lo devuelve. Con $key pulsado, un clic abre un enlace.';
+  String terminalShortcuts(
+    String find,
+    String bigger,
+    String smaller,
+    String reset,
+    String link,
+  ) {
+    return '$find busca en el terminal y su historial. $bigger y $smaller cambian el tamaño de la letra de la pestaña, y $reset lo devuelve. Con $link pulsado, un clic abre un enlace.';
   }
 
   @override

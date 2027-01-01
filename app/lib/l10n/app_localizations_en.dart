@@ -1158,6 +1158,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dividerHint => 'Drag to resize · double-click: half and half';
 
   @override
+  String get dividerLabel => 'Share between panes';
+
+  @override
   String get dontTrust => 'Don\'t trust';
 
   @override
@@ -1738,6 +1741,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get growPane => 'Make the pane larger';
+
+  @override
   String hostDeleted(String name) {
     return 'Host “$name” deleted';
   }
@@ -1760,8 +1766,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jumpInvalid => 'Type the jump as user@host:port.';
 
   @override
+  String get keyMenu => 'Menu';
+
+  @override
   String get logAddressUnclear =>
       'The log does not make clear which address it connected to. Type it yourself to connect.';
+
+  @override
+  String get menuTab => 'Tab';
 
   @override
   String get nameNotText =>
@@ -4579,7 +4591,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paletteChoose => 'choose';
 
   @override
+  String get paletteCloseOtherTabs => 'Close the other tabs';
+
+  @override
   String get paletteDo => 'do it';
+
+  @override
+  String get paletteDuplicateTab => 'Duplicate the tab';
 
   @override
   String get paletteForget => 'remove from history';
@@ -4608,6 +4626,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paletteRecent => 'Recent';
+
+  @override
+  String get paletteRenameTab => 'Rename the tab…';
 
   @override
   String get paletteRun => 'run';
@@ -5683,6 +5704,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'The settings could not be saved. The changes last until you quit Vaelik.';
 
   @override
+  String get shrinkPane => 'Make the pane smaller';
+
+  @override
+  String get sidebarNarrower => 'Narrower';
+
+  @override
+  String get sidebarWider => 'Wider';
+
+  @override
   String get snippetReviewHelp =>
       'Exactly this text will be sent. Review every line and destination before continuing.';
 
@@ -6592,8 +6622,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Other colors for this host, whatever the theme: to tell at a glance, say, the production ones.';
 
   @override
-  String terminalShortcuts(String key) {
-    return '${key}F searches the terminal and its history. $key+ and $key− size the tab\'s text, and ${key}0 resets it. Holding $key, a click opens a link.';
+  String terminalShortcuts(
+    String find,
+    String bigger,
+    String smaller,
+    String reset,
+    String link,
+  ) {
+    return '$find searches the terminal and its history. $bigger and $smaller size the tab\'s text, and $reset resets it. Holding $link, a click opens a link.';
   }
 
   @override

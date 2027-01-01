@@ -144,4 +144,141 @@ void main() {
     expect((everyone, layout), (0, 2));
     expect((panes.root as PaneSplit).ratio, 0.85, reason: 'kept in bounds');
   });
+
+  test('with one maximized, the pane that gets the keyboard is the one '
+      'shown', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    final b = panes.split(Axis.horizontal);
+    panes.focus(a);
+    expect(panes.maximized, isNull, reason: 'none was');
+    panes.toggleMaximize();
+    panes.focus(b);
+    expect(panes.active, same(b));
+    expect(panes.maximized, same(b));
+    panes.toggleMaximize();
+    expect(panes.maximized, isNull);
+  });
+
+  test('the last pane left is not a maximized one', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    final b = panes.split(Axis.horizontal);
+    final c = panes.split(Axis.horizontal);
+    panes.toggleMaximize();
+    panes.remove(a);
+    expect(panes.maximized, same(c), reason: 'there are two yet');
+    panes.remove(b);
+    expect(panes.maximized, isNull);
+  });
+
+  test('a pane that comes in is seen: none stays maximized', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    final b = panes.split(Axis.horizontal);
+    panes.toggleMaximize();
+    final c = panes.split(Axis.vertical);
+    expect(panes.maximized, isNull);
+
+    panes.toggleMaximize();
+    final d = Pane();
+    panes.insertBeside(a, d, DropSide.left);
+    expect(panes.maximized, isNull);
+    expect(panes.leaves, [d, a, b, c]);
+
+    panes.toggleMaximize();
+    final e = Pane();
+    panes.replace(c, e);
+    expect(panes.maximized, isNull);
+    expect(panes.leaves, [d, a, b, e]);
+  });
+
+  test('only the divider that is dragged is marked, until it is let go', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    panes
+      ..split(Axis.horizontal)
+      ..split(Axis.horizontal);
+    final root = panes.root as PaneSplit;
+    final inner = root.second as PaneSplit;
+    var told = 0;
+    panes.addListener(() => told++);
+    panes.setResizing(inner);
+    panes.setResizing(inner);
+    expect(told, 1);
+    expect(panes.resizing, isTrue);
+    expect(panes.resizingSplit, same(inner));
+    panes.setResizing(null);
+    expect(told, 2);
+    expect(panes.resizing, isFalse);
+
+    // Its divider goes while it is dragged.
+    panes.setResizing(root);
+    panes.remove(a);
+    expect(panes.resizing, isFalse);
+  });
+
+  test('the active pane grows at the expense of the other half of its '
+      'split', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    panes.grow(0.1);
+    expect(panes.isSplit, isFalse, reason: 'alone, it has all the room');
+
+    // a | (b over c)
+    final b = panes.split(Axis.horizontal);
+    final c = panes.split(Axis.vertical);
+    final root = panes.root as PaneSplit;
+    final inner = root.second as PaneSplit;
+    panes.grow(0.1);
+    expect(inner.ratio, closeTo(0.4, 1e-9), reason: 'c is the second');
+    expect(root.ratio, 0.5);
+    panes.focus(b);
+    panes.grow(0.2);
+    expect(inner.ratio, closeTo(0.6, 1e-9));
+    panes.grow(-0.1);
+    expect(inner.ratio, closeTo(0.5, 1e-9));
+    panes.focus(a);
+    panes.grow(0.1);
+    expect(root.ratio, closeTo(0.6, 1e-9));
+
+    panes.grow(1);
+    expect(root.ratio, 0.85);
+    panes.grow(-1);
+    expect(root.ratio, 0.15);
+
+    panes.focus(c);
+    panes.toggleMaximize();
+    panes.grow(0.1);
+    expect(inner.ratio, closeTo(0.5, 1e-9), reason: 'it would not be seen');
+  });
+
+  test('a layout needs the room of its panes and of what is between them', () {
+    final panes = Panes(null);
+    double wide() => Panes.minExtent(panes.root, Axis.horizontal);
+    double high() => Panes.minExtent(panes.root, Axis.vertical);
+    expect((wide(), high()), (160, 80));
+    panes.split(Axis.horizontal);
+    expect((wide(), high()), (160 + 8 + 160, 80));
+    // Across the split, what the larger part needs.
+    panes.split(Axis.vertical);
+    expect((wide(), high()), (160 + 8 + 160, 80 + 8 + 80));
+    panes.split(Axis.horizontal);
+    expect((wide(), high()), (160 * 3 + 8 * 2, 80 + 8 + 80));
+  });
+
+  test('a pane emptied tells it, also when it had the keyboard already', () {
+    final panes = Panes(null);
+    final a = panes.active;
+    final b = panes.split(Axis.horizontal);
+    var told = 0;
+    panes.addListener(() => told++);
+    panes.empty(b);
+    expect(told, 1);
+    expect(panes.active, same(b));
+    panes.toggleMaximize();
+    panes.empty(a);
+    expect(panes.active, same(a));
+    expect(panes.maximized, same(a));
+  });
 }

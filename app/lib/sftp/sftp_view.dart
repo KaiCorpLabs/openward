@@ -29,6 +29,7 @@ import '../terminal/visible_text.dart';
 import '../ui/announcer.dart';
 import '../ui/confirm.dart';
 import '../ui/move_draggable.dart';
+import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/shortcuts.dart';
@@ -832,20 +833,17 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   static bool _enters(LogicalKeyboardKey k) =>
       k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
 
-  /// The keyboard's right click.
-  static bool _opensMenu(LogicalKeyboardKey k) =>
-      k == LogicalKeyboardKey.contextMenu ||
-      k == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed;
-
   /// Keys of the pane's that mean something else to a text field.
-  static bool _writes(LogicalKeyboardKey k) =>
-      _enters(k) ||
-      _opensMenu(k) ||
-      k == LogicalKeyboardKey.tab ||
-      k == LogicalKeyboardKey.backspace ||
-      k == LogicalKeyboardKey.delete ||
-      _cmdHeld &&
-          (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+  static bool _writes(KeyEvent event) {
+    final k = event.logicalKey;
+    return _enters(k) ||
+        opensMenu(event) ||
+        k == LogicalKeyboardKey.tab ||
+        k == LogicalKeyboardKey.backspace ||
+        k == LogicalKeyboardKey.delete ||
+        _cmdHeld &&
+            (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+  }
 
   /// How far the keys that move the cursor take it.
   static final _steps = {
@@ -913,7 +911,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     // those that write, and leaves the rest: the arrows move among the
     // files it leaves.
     final inFilter = _filterFocus.hasPrimaryFocus;
-    if (inFilter ? _writes(k) : !_focus.hasPrimaryFocus) {
+    if (inFilter ? _writes(event) : !_focus.hasPrimaryFocus) {
       // From a button, wherever in the pane, the way back.
       final PaneFocus(:head, :body, :foot) = widget.focus;
       final back =
@@ -966,7 +964,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       if (!alone || shift) return null;
       return one == null ? _copySelection : () => _activate(one);
     }
-    if (_opensMenu(k)) return _menuByKey;
+    if (opensMenu(event)) return _menuByKey;
     if (k == LogicalKeyboardKey.tab) {
       if (!alone) return null;
       if (shift) return () => _enterRegion(widget.focus.head);

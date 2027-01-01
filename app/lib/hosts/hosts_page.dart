@@ -31,7 +31,8 @@ import '../ui/search_picker.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../ui/wolf.dart';
-import '../window/shortcuts.dart' show localKeys, withKeys;
+import '../window/shortcut_table.dart';
+import '../window/shortcuts.dart' show withKeys;
 import 'host_actions.dart';
 import 'sidebar.dart' show hostStatus, hostStatusText;
 
@@ -456,7 +457,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
               l.localTerminal,
               ref.read(tabsProvider.notifier).openLocal,
               label: showLocal,
-              hint: withKeys(l.openLocal, localKeys(l)),
+              hint: withKeys(l.openLocal, AppShortcut.openLocal.label(l)),
             ),
             const SizedBox(width: 8),
           ],
