@@ -109,7 +109,7 @@ class _FindBarState extends State<FindBar> {
         decoration: BoxDecoration(
           color: c.raised,
           borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-          border: Border.all(color: c.control),
+          border: Border.all(color: c.outline),
           boxShadow: OwElevation.raised,
         ),
         child: LayoutBuilder(

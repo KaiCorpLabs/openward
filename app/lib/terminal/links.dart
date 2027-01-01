@@ -154,7 +154,7 @@ class LinkTarget extends StatelessWidget {
           color: warn ? ow.colors.warnSoft : ow.colors.raised,
           borderRadius: BorderRadius.circular(ow.shape.radius),
           border: Border.all(
-            color: warn ? ow.colors.warnLine : ow.colors.control,
+            color: warn ? ow.colors.warnLine : ow.colors.outline,
           ),
         ),
         child: Text(

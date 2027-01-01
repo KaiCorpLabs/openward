@@ -10,6 +10,11 @@ import 'tokens.dart';
 /// The themes, by id. Grafito, Fósforo, Monitor, Búnker and Marino are
 /// dark, Papel is light; Nativo, Alto contraste, Berenjena and the famous
 /// palettes (Catppuccin, Dracula, Tokyo Night) come in both.
+///
+/// To add one: give it an [OwTheme] here, whose colors can come from a few
+/// with [OwColors.derive], and a terminal in `ThemePalettes`; then put it in
+/// [families], from where the settings, the gallery and the tests take it.
+/// `theme_test.dart` says which of its colors do not read.
 abstract final class OwThemes {
   /// Dark graphite with a teal accent.
   static final grafito = OwTheme(
@@ -23,7 +28,8 @@ abstract final class OwThemes {
       hover: Color(0xFF181D24),
       selected: Color(0xFF1B2129),
       border: Color(0xFF1E242D),
-      control: Color(0xFF2E3642),
+      outline: Color(0xFF2E3642),
+      control: Color(0xFF57677D),
       text: Color(0xFFE4E8EE),
       textMuted: Color(0xFF98A2B0),
       textSubtle: Color(0xFF8A94A3),
@@ -65,7 +71,8 @@ abstract final class OwThemes {
       hover: Color(0xFFEAE5DC),
       selected: Color(0xFFFFFFFF),
       border: Color(0xFFDDD6CA),
-      control: Color(0xFFCFC7B9),
+      outline: Color(0xFFCFC7B9),
+      control: Color(0xFF938265),
       text: Color(0xFF1F1D1A),
       textMuted: Color(0xFF5C564D),
       textSubtle: Color(0xFF6B645A),
@@ -116,7 +123,8 @@ abstract final class OwThemes {
       hover: Color(0xFF0F1A14),
       selected: Color(0xFF12221A),
       border: Color(0xFF1C2620),
-      control: Color(0xFF2E3D35),
+      outline: Color(0xFF2E3D35),
+      control: Color(0xFF4E685A),
       text: Color(0xFFC9D6CE),
       textMuted: Color(0xFF9FB3A8),
       textSubtle: Color(0xFF7D978A),
@@ -172,7 +180,8 @@ abstract final class OwThemes {
       hover: Color(0xFF323136),
       selected: Color(0xFF3A3940),
       border: Color(0xFF38373C),
-      control: Color(0xFF55545A),
+      outline: Color(0xFF55545A),
+      control: Color(0xFF74737B),
       text: Color(0xFFE5E5E7),
       textMuted: Color(0xFFB4B4B9),
       textSubtle: Color(0xFFADADB2),
@@ -210,7 +219,8 @@ abstract final class OwThemes {
       hover: Color(0xFFE3E3E6),
       selected: Color(0xFFDCDCE0),
       border: Color(0xFFD8D8DC),
-      control: Color(0xFFB8B8BE),
+      outline: Color(0xFFB8B8BE),
+      control: Color(0xFF858590),
       text: Color(0xFF1D1D1F),
       textMuted: Color(0xFF55555A),
       textSubtle: Color(0xFF616166),
@@ -219,13 +229,13 @@ abstract final class OwThemes {
       accent: Color(0xFF0071E3),
       accentText: Color(0xFF005AB5),
       accentSoft: Color(0xFFE1EEFC),
-      info: Color(0xFF0066CC),
+      info: Color(0xFF005FBF),
       infoSoft: Color(0xFFE8F1FC),
       infoLine: Color(0xFFB6D2F5),
-      warn: Color(0xFF9A5400),
+      warn: Color(0xFF935000),
       warnSoft: Color(0xFFFFF4E0),
       warnLine: Color(0xFFF0CF94),
-      danger: Color(0xFFC0302B),
+      danger: Color(0xFFBD2F2A),
       dangerSoft: Color(0xFFFDECEB),
       dangerLine: Color(0xFFF1B9B6),
       tagWarm: Color(0xFF8A4B00),
@@ -254,6 +264,7 @@ abstract final class OwThemes {
       hover: Color(0xFF1F1F1F),
       selected: Color(0xFF2E2E2E),
       border: Color(0xFF8C8C8C),
+      outline: Color(0xFFFFFFFF),
       control: Color(0xFFFFFFFF),
       text: Color(0xFFFFFFFF),
       textMuted: Color(0xFFEBEBEB),
@@ -293,6 +304,7 @@ abstract final class OwThemes {
       hover: Color(0xFFE6E6E6),
       selected: Color(0xFFD9D9D9),
       border: Color(0xFF595959),
+      outline: Color(0xFF000000),
       control: Color(0xFF000000),
       text: Color(0xFF000000),
       textMuted: Color(0xFF1A1A1A),
@@ -333,7 +345,8 @@ abstract final class OwThemes {
       hover: Color(0xFF0E1D11),
       selected: Color(0xFF122817),
       border: Color(0xFF163220),
-      control: Color(0xFF2B5636),
+      outline: Color(0xFF2B5636),
+      control: Color(0xFF376E45),
       text: Color(0xFF8CFFA6),
       textMuted: Color(0xFF68DB84),
       textSubtle: Color(0xFF55C270),
@@ -382,16 +395,17 @@ abstract final class OwThemes {
       hover: Color(0xFF363636),
       selected: Color(0xFF404040),
       border: Color(0xFF3A3A3A),
-      control: Color(0xFF5C5C5C),
+      outline: Color(0xFF5C5C5C),
+      control: Color(0xFF777777),
       text: Color(0xFFF6F5F4),
       textMuted: Color(0xFFCFCDCA),
       textSubtle: Color(0xFFB3B1AD),
       primary: Color(0xFFC13F14),
       onPrimary: Color(0xFFFFFFFF),
-      accent: Color(0xFFE95420),
+      accent: Color(0xFFEA5E2D),
       accentText: Color(0xFFFF8D5E),
       accentSoft: Color(0xFF47231A),
-      info: Color(0xFF78AEED),
+      info: Color(0xFF7AAFED),
       infoSoft: Color(0xFF1E2A38),
       infoLine: Color(0xFF33506F),
       warn: Color(0xFFF5A93A),
@@ -420,7 +434,8 @@ abstract final class OwThemes {
       hover: Color(0xFFE0E0E0),
       selected: Color(0xFFD9D9D9),
       border: Color(0xFFD4D4D4),
-      control: Color(0xFFB0B0B0),
+      outline: Color(0xFFB0B0B0),
+      control: Color(0xFF868686),
       text: Color(0xFF2B2B2B),
       textMuted: Color(0xFF4F4F4F),
       textSubtle: Color(0xFF5C5C5C),
@@ -429,10 +444,10 @@ abstract final class OwThemes {
       accent: Color(0xFFD9461A),
       accentText: Color(0xFFA9380F),
       accentSoft: Color(0xFFFBE3D8),
-      info: Color(0xFF1A65C2),
+      info: Color(0xFF185DB3),
       infoSoft: Color(0xFFE3EDFA),
       infoLine: Color(0xFFAFCBEF),
-      warn: Color(0xFFA05500),
+      warn: Color(0xFF924D00),
       warnSoft: Color(0xFFFCEFD9),
       warnLine: Color(0xFFEBC68A),
       danger: Color(0xFFB81D27),
@@ -460,7 +475,8 @@ abstract final class OwThemes {
       hover: Color(0xFF0E2C18),
       selected: Color(0xFF12381F),
       border: Color(0xFF174526),
-      control: Color(0xFF2A6E41),
+      outline: Color(0xFF2A6E41),
+      control: Color(0xFF2E7847),
       text: Color(0xFF8CFFB4),
       textMuted: Color(0xFF66DD94),
       textSubtle: Color(0xFF55C881),
@@ -510,7 +526,8 @@ abstract final class OwThemes {
       hover: Color(0xFF2A2D3F),
       selected: Color(0xFF30344A),
       border: Color(0xFF2A2D3E),
-      control: Color(0xFF40445B),
+      outline: Color(0xFF40445B),
+      control: Color(0xFF6A7197),
       text: Color(0xFFF2F3F6),
       textMuted: Color(0xFFBABECD),
       textSubtle: Color(0xFFA3A7BA),
@@ -571,7 +588,8 @@ abstract final class OwThemes {
       hover: Color(0xFFE1E4EB),
       selected: Color(0xFFDCE0E8),
       border: Color(0xFFD3D7E0),
-      control: Color(0xFFACB0BE),
+      outline: Color(0xFFACB0BE),
+      control: Color(0xFF787E95),
       text: Color(0xFF4C4F69),
       textMuted: Color(0xFF5C5F77),
       textSubtle: Color(0xFF5C5F77),
@@ -583,7 +601,7 @@ abstract final class OwThemes {
       info: Color(0xFF1D5BD6),
       infoSoft: Color(0xFFDFE7F8),
       infoLine: Color(0xFFA9C0F0),
-      warn: Color(0xFFA84C06),
+      warn: Color(0xFFA24906),
       warnSoft: Color(0xFFF7E4D6),
       warnLine: Color(0xFFE9B48F),
       danger: Color(0xFFB80D32),
@@ -611,7 +629,8 @@ abstract final class OwThemes {
       hover: Color(0xFF2A2B3C),
       selected: Color(0xFF42445A),
       border: Color(0xFF313244),
-      control: Color(0xFF585B70),
+      outline: Color(0xFF585B70),
+      control: Color(0xFF787B95),
       text: Color(0xFFCDD6F4),
       textMuted: Color(0xFFBAC2DE),
       textSubtle: Color(0xFFB4BBD6),
@@ -652,7 +671,8 @@ abstract final class OwThemes {
       hover: Color(0xFFECE6CE),
       selected: Color(0xFFE6E2D6),
       border: Color(0xFFE3DCC2),
-      control: Color(0xFFB5AE94),
+      outline: Color(0xFFB5AE94),
+      control: Color(0xFF8F8563),
       text: Color(0xFF1F1F1F),
       textMuted: Color(0xFF4A4636),
       textSubtle: Color(0xFF5C5640),
@@ -692,7 +712,8 @@ abstract final class OwThemes {
       hover: Color(0xFF2F3141),
       selected: Color(0xFF44475A),
       border: Color(0xFF2F3141),
-      control: Color(0xFF565B7A),
+      outline: Color(0xFF565B7A),
+      control: Color(0xFF7A80A1),
       text: Color(0xFFF8F8F2),
       textMuted: Color(0xFFCDD0E2),
       textSubtle: Color(0xFFB8BCD4),
@@ -733,7 +754,8 @@ abstract final class OwThemes {
       hover: Color(0xFFCED1DD),
       selected: Color(0xFFC8CCDB),
       border: Color(0xFFC8CBD8),
-      control: Color(0xFF9AA0BB),
+      outline: Color(0xFF9AA0BB),
+      control: Color(0xFF6D759D),
       text: Color(0xFF2C4C99),
       textMuted: Color(0xFF3A4F8A),
       textSubtle: Color(0xFF434D7D),
@@ -745,7 +767,7 @@ abstract final class OwThemes {
       info: Color(0xFF005E7E),
       infoSoft: Color(0xFFCBDDE5),
       infoLine: Color(0xFF86B3C6),
-      warn: Color(0xFF8A4700),
+      warn: Color(0xFF874500),
       warnSoft: Color(0xFFE6D6C8),
       warnLine: Color(0xFFC9A27E),
       danger: Color(0xFFB01242),
@@ -773,7 +795,8 @@ abstract final class OwThemes {
       hover: Color(0xFF222436),
       selected: Color(0xFF292E42),
       border: Color(0xFF232433),
-      control: Color(0xFF3B4261),
+      outline: Color(0xFF3B4261),
+      control: Color(0xFF606B9E),
       text: Color(0xFFC0CAF5),
       textMuted: Color(0xFFA9B1D6),
       textSubtle: Color(0xFF9AA2CC),
@@ -799,30 +822,6 @@ abstract final class OwThemes {
     fonts: _famousFonts,
     terminal: ThemePalettes.tokyoNight,
   );
-
-  static final all = {
-    for (final t in [
-      grafito,
-      papel,
-      fosforo,
-      nativoOscuro,
-      nativoClaro,
-      contrasteOscuro,
-      contrasteClaro,
-      monitor,
-      berenjenaOscuro,
-      berenjenaClaro,
-      bunker,
-      marino,
-      catppuccinLatte,
-      catppuccinMocha,
-      alucard,
-      dracula,
-      tokyoNightDay,
-      tokyoNight,
-    ])
-      t.id: t,
-  };
 
   /// The cards of the gallery: a family has a light theme, a dark one, or
   /// both.
@@ -860,6 +859,12 @@ abstract final class OwThemes {
       dark: tokyoNight,
     ),
   ];
+
+  /// Every theme by its id, in the gallery's order, light before dark.
+  static final all = {
+    for (final f in families)
+      for (final t in [?f.light, ?f.dark]) t.id: t,
+  };
 
   static ThemeFamily? family(String id) {
     for (final f in families) {
@@ -949,7 +954,7 @@ ThemeData materialTheme(OwTheme ow) {
     primaryContainer: c.accentSoft,
     onPrimaryContainer: c.accentText,
     secondary: c.accent,
-    onSecondary: c.onPrimary,
+    onSecondary: c.onAccent,
     secondaryContainer: c.accentSoft,
     onSecondaryContainer: c.accentText,
     tertiary: c.warn,
@@ -980,13 +985,19 @@ ThemeData materialTheme(OwTheme ow) {
   final control = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(shape.control),
   );
+  // Material's own styles for buttons, tooltips and snack bars replace the
+  // theme's text style instead of merging with it: they name the font too.
+  final font = ow.fonts.ui;
+  // Without a font of its own, the first of these would be the font.
+  final fallback = font == null ? null : ow.fonts.fallback;
   final base = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
     visualDensity: OwSize.density,
     // On a desktop, what Material picks for it.
     materialTapTargetSize: touchFirst ? MaterialTapTargetSize.padded : null,
-    fontFamily: ow.fonts.ui,
+    fontFamily: font,
+    fontFamilyFallback: fallback,
     scaffoldBackgroundColor: c.surface,
     canvasColor: c.raised,
     dividerColor: c.border,
@@ -999,41 +1010,40 @@ ThemeData materialTheme(OwTheme ow) {
   final text = base.textTheme
       .copyWith(
         headlineSmall: base.textTheme.headlineSmall?.copyWith(
-          fontSize: 24,
-          fontWeight: FontWeight.w600,
+          fontSize: OwText.display,
+          fontWeight: OwWeight.strong,
           fontFamily: ow.fonts.display ?? ow.fonts.ui,
         ),
         titleLarge: base.textTheme.titleLarge?.copyWith(
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
+          fontSize: OwText.page,
+          fontWeight: OwWeight.strong,
         ),
         titleMedium: base.textTheme.titleMedium?.copyWith(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
+          fontSize: OwText.title,
+          fontWeight: OwWeight.strong,
         ),
         titleSmall: base.textTheme.titleSmall?.copyWith(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontSize: OwText.body,
+          fontWeight: OwWeight.strong,
         ),
-        bodyLarge: base.textTheme.bodyLarge?.copyWith(fontSize: 14),
-        bodyMedium: base.textTheme.bodyMedium?.copyWith(fontSize: 13),
-        bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: 12),
+        bodyLarge: base.textTheme.bodyLarge?.copyWith(fontSize: OwText.lead),
+        bodyMedium: base.textTheme.bodyMedium?.copyWith(fontSize: OwText.body),
+        bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: OwText.small),
         labelLarge: base.textTheme.labelLarge?.copyWith(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontSize: OwText.body,
+          fontWeight: OwWeight.medium,
         ),
-        labelMedium: base.textTheme.labelMedium?.copyWith(fontSize: 12),
+        labelMedium: base.textTheme.labelMedium?.copyWith(
+          fontSize: OwText.small,
+        ),
         // Section labels: small capitals in spirit.
         labelSmall: base.textTheme.labelSmall?.copyWith(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontSize: OwText.small,
+          fontWeight: OwWeight.strong,
           letterSpacing: 0.6,
         ),
       )
       .apply(bodyColor: c.text, displayColor: c.text);
-  // Material's own styles for buttons, tooltips and snack bars replace the
-  // theme's text style instead of merging with it: they name the font too.
-  final font = ow.fonts.ui;
   OutlineInputBorder outline(Color color, [double width = 1]) =>
       OutlineInputBorder(
         borderRadius: radius,
@@ -1041,7 +1051,7 @@ ThemeData materialTheme(OwTheme ow) {
       );
   return base.copyWith(
     textTheme: text,
-    iconTheme: IconThemeData(color: c.textMuted, size: 18),
+    iconTheme: IconThemeData(color: c.textMuted, size: OwIcon.large),
     inputDecorationTheme: InputDecorationTheme(
       isDense: OwSize.dense,
       filled: true,
@@ -1055,7 +1065,7 @@ ThemeData materialTheme(OwTheme ow) {
       disabledBorder: outline(c.border),
       labelStyle: TextStyle(color: c.textMuted),
       floatingLabelStyle: TextStyle(color: c.textMuted),
-      helperStyle: TextStyle(color: c.textSubtle, fontSize: 12),
+      helperStyle: TextStyle(color: c.textSubtle, fontSize: OwText.small),
       hintStyle: TextStyle(color: c.textSubtle),
       prefixIconColor: c.textSubtle,
     ),
@@ -1064,14 +1074,17 @@ ThemeData materialTheme(OwTheme ow) {
       style: FilledButton.styleFrom(
         backgroundColor: c.primary,
         foregroundColor: c.onPrimary,
+        disabledBackgroundColor: c.disabledFill,
+        disabledForegroundColor: c.onDisabled,
         // On a desktop, 28 once the compact density takes its 8 off.
         minimumSize: Size(0, OwSize.control(36)),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: control,
         textStyle: TextStyle(
           fontFamily: font,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontFamilyFallback: fallback,
+          fontSize: OwText.body,
+          fontWeight: OwWeight.strong,
         ),
       ).copyWith(side: ringedSide(c, fill: c.primary)),
     ),
@@ -1079,17 +1092,23 @@ ThemeData materialTheme(OwTheme ow) {
       style:
           OutlinedButton.styleFrom(
             foregroundColor: c.text,
+            disabledForegroundColor: c.onDisabled,
             // On a desktop, 28 once the compact density takes its 8 off.
             minimumSize: Size(0, OwSize.control(36)),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             shape: control,
             textStyle: TextStyle(
               fontFamily: font,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+              fontFamilyFallback: fallback,
+              fontSize: OwText.body,
+              fontWeight: OwWeight.medium,
             ),
           ).copyWith(
-            side: ringedSide(c, side: BorderSide(color: c.control)),
+            side: ringedSide(
+              c,
+              side: BorderSide(color: c.control),
+              disabled: BorderSide(color: c.border),
+            ),
           ),
     ),
     // Links and secondary actions in the text's color, underlined on
@@ -1098,6 +1117,7 @@ ThemeData materialTheme(OwTheme ow) {
       style:
           TextButton.styleFrom(
             foregroundColor: c.text,
+            disabledForegroundColor: c.onDisabled,
             minimumSize: Size(0, OwSize.control(36)),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             shape: control,
@@ -1106,8 +1126,9 @@ ThemeData materialTheme(OwTheme ow) {
             textStyle: WidgetStateProperty.resolveWith(
               (states) => TextStyle(
                 fontFamily: font,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+                fontFamilyFallback: fallback,
+                fontSize: OwText.body,
+                fontWeight: OwWeight.medium,
                 decoration: states.contains(WidgetState.hovered)
                     ? TextDecoration.underline
                     : TextDecoration.none,
@@ -1127,7 +1148,7 @@ ThemeData materialTheme(OwTheme ow) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(shape.radiusLarge),
-        side: BorderSide(color: c.control),
+        side: BorderSide(color: c.outline),
       ),
       titleTextStyle: text.titleMedium,
       contentTextStyle: text.bodyMedium,
@@ -1137,7 +1158,7 @@ ThemeData materialTheme(OwTheme ow) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: BorderSide(color: c.control),
+        side: BorderSide(color: c.outline),
       ),
       textStyle: text.bodyMedium,
     ),
@@ -1148,7 +1169,7 @@ ThemeData materialTheme(OwTheme ow) {
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: radius,
-            side: BorderSide(color: c.control),
+            side: BorderSide(color: c.outline),
           ),
         ),
       ),
@@ -1164,48 +1185,97 @@ ThemeData materialTheme(OwTheme ow) {
         color: c.text,
         borderRadius: BorderRadius.circular(shape.radiusSmall),
       ),
-      textStyle: TextStyle(fontFamily: font, color: c.onInverse, fontSize: 12),
-      waitDuration: const Duration(milliseconds: 500),
+      textStyle: TextStyle(
+        fontFamily: font,
+        fontFamilyFallback: fallback,
+        color: c.onInverse,
+        fontSize: OwText.small,
+      ),
+      waitDuration: OwMotion.hint,
     ),
     dividerTheme: DividerThemeData(color: c.border, space: 1, thickness: 1),
     scrollbarTheme: ScrollbarThemeData(
       thumbColor: WidgetStatePropertyAll(c.control),
-      radius: const Radius.circular(4),
+      radius: Radius.circular(shape.radiusSmall),
       thickness: const WidgetStatePropertyAll(6),
     ),
+    // What is off limits says so whether it is on or off: without the
+    // accent, and fainter.
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? c.accent : null,
+        (s) => !s.contains(WidgetState.selected)
+            ? null
+            : s.contains(WidgetState.disabled)
+            ? c.disabledFill
+            : c.accent,
       ),
-      checkColor: WidgetStatePropertyAll(c.onPrimary),
-      side: BorderSide(color: c.control, width: 1.5),
+      checkColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.disabled) ? c.onDisabled : c.onAccent,
+      ),
+      side: WidgetStateBorderSide.resolveWith(
+        (s) => s.contains(WidgetState.disabled)
+            ? BorderSide(color: c.outline, width: 1.5)
+            : s.contains(WidgetState.selected)
+            ? null
+            : BorderSide(color: c.control, width: 1.5),
+      ),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? c.onPrimary : c.textMuted,
+        (s) => s.contains(WidgetState.disabled)
+            ? c.onDisabled
+            : s.contains(WidgetState.selected)
+            ? c.onAccent
+            : c.textMuted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? c.accent : c.sunken,
+        (s) => s.contains(WidgetState.disabled)
+            ? c.disabledFill
+            : s.contains(WidgetState.selected)
+            ? c.accent
+            : c.sunken,
       ),
-      trackOutlineColor: WidgetStatePropertyAll(c.control),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.disabled) ? c.border : c.control,
+      ),
     ),
-    radioTheme: RadioThemeData(fillColor: WidgetStatePropertyAll(c.accent)),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.disabled) ? c.onDisabled : c.accent,
+      ),
+    ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? c.hover : c.sunken,
+          (s) => s.contains(WidgetState.disabled)
+              ? (s.contains(WidgetState.selected) ? c.disabledFill : c.surface)
+              : s.contains(WidgetState.selected)
+              ? c.hover
+              : c.sunken,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? c.text : c.textMuted,
+          (s) => s.contains(WidgetState.disabled)
+              ? c.onDisabled
+              : s.contains(WidgetState.selected)
+              ? c.text
+              : c.textMuted,
         ),
-        side: WidgetStatePropertyAll(BorderSide(color: c.control)),
+        side: WidgetStateProperty.resolveWith(
+          (s) => BorderSide(
+            color: s.contains(WidgetState.disabled) ? c.border : c.control,
+          ),
+        ),
         shape: WidgetStatePropertyAll(control),
         visualDensity: OwSize.density,
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: c.text,
-      contentTextStyle: TextStyle(fontFamily: font, color: c.onInverse),
+      contentTextStyle: TextStyle(
+        fontFamily: font,
+        fontFamilyFallback: fallback,
+        color: c.onInverse,
+      ),
       // Not the accent: on the text's color it does not read in any theme.
       actionTextColor: c.onInverse,
       actionBackgroundColor: c.onInverse.withValues(alpha: 0.14),

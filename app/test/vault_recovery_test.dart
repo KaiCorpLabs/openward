@@ -161,7 +161,12 @@ Future<void> type(WidgetTester tester, String key, String text) async {
 /// The button that goes on; what it says, and whether it can be pressed.
 final next = find.byKey(const ValueKey('vault.setup.next'));
 bool can(WidgetTester tester) =>
-    tester.widget<FilledButton>(next).onPressed != null;
+    tester
+        .widget<FilledButton>(
+          find.descendant(of: next, matching: find.byType(FilledButton)),
+        )
+        .onPressed !=
+    null;
 Future<void> go(WidgetTester tester) async {
   await tester.tap(next);
   await tester.pumpAndSettle();

@@ -138,7 +138,12 @@ void main() {
       expect(core.saved, isEmpty);
       expect(
         t
-            .widget<FilledButton>(find.byKey(const ValueKey('newKey.make')))
+            .widget<FilledButton>(
+              find.descendant(
+                of: find.byKey(const ValueKey('newKey.make')),
+                matching: find.byType(FilledButton),
+              ),
+            )
             .onPressed,
         isNotNull,
       );

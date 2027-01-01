@@ -18,6 +18,7 @@ import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart' show GroupView;
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/keys.dart' show macShortcuts;
+import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart' show OwSize;
 import 'package:vaelik/ui/widgets.dart' show KeyCap;
 import 'package:vaelik/ui/wolf.dart';
@@ -68,6 +69,16 @@ void main() {
         ),
       ),
     );
+
+    testWidgets('the search over it has an edge to be seen', (tester) async {
+      await show(tester);
+      final field = tester.widget<TextField>(key('sidebar.search'));
+      expect(
+        field.decoration!.enabledBorder!.borderSide.color,
+        OwThemes.grafito.colors.control,
+      );
+      await endPhone(tester);
+    });
 
     testWidgets('folds to its title and leaves its room, also the next time', (
       tester,

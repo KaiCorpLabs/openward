@@ -37,6 +37,7 @@ import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart' show OwMotion;
 import 'package:vaelik/ui/wolf.dart';
 import 'package:vaelik/welcome/whats_new.dart';
@@ -67,25 +68,11 @@ String get _shotsPath {
 }
 
 /// Every theme in the gallery: (family, light?).
-const _themes = [
-  ('grafito', false),
-  ('papel', true),
-  ('fosforo', false),
-  ('nativo', true),
-  ('nativo', false),
-  ('contraste', true),
-  ('contraste', false),
-  ('monitor', false),
-  ('berenjena', true),
-  ('berenjena', false),
-  ('bunker', false),
-  ('marino', false),
-  ('catppuccin', true),
-  ('catppuccin', false),
-  ('dracula', true),
-  ('dracula', false),
-  ('tokyo-night', true),
-  ('tokyo-night', false),
+final _themes = [
+  for (final f in OwThemes.families) ...[
+    if (f.light != null) (f.id, true),
+    if (f.dark != null) (f.id, false),
+  ],
 ];
 
 void main() {

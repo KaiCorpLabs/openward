@@ -25,6 +25,7 @@ import '../src/rust/api/vault.dart' show EnvironmentView;
 import '../terminal/keys.dart';
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -390,26 +391,12 @@ class _LogsPageState extends ConsumerState<LogsPage> {
 
   Widget _empty(BuildContext context) {
     final l = context.l10n;
-    final c = context.ow.colors;
     return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.history, size: 32, color: c.textMuted),
-            const SizedBox(height: OwSpace.s6),
-            Text(
-              l.logsEmptyTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: OwSpace.s4),
-            Text(
-              l.logsEmptyBody,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.textMuted, height: 1.45),
-            ),
-          ],
+      child: SingleChildScrollView(
+        child: OwEmptyState(
+          icon: Icons.history,
+          title: l.logsEmptyTitle,
+          body: l.logsEmptyBody,
         ),
       ),
     );

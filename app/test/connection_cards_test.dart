@@ -24,6 +24,8 @@ import 'package:vaelik/tabs/status_bar.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/ui/confirm.dart';
+import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/wolf.dart';
 
 import 'fakes.dart';
@@ -196,6 +198,49 @@ void main() {
     c.dispose();
     await tester.pump(const Duration(minutes: 2));
   }
+
+  testWidgets('what floats has the soft edge, not the one of a control', (
+    tester,
+  ) async {
+    final colors = OwThemes.grafito.colors;
+    await startPhone(
+      tester,
+      ref,
+      home: const Scaffold(body: OverlayPanel(width: 300, child: Text('said'))),
+    );
+    final box =
+        tester
+                .widgetList<Container>(
+                  find.ancestor(
+                    of: find.text('said'),
+                    matching: find.byType(Container),
+                  ),
+                )
+                .first
+                .decoration!
+            as BoxDecoration;
+    expect(box.border, Border.all(color: colors.outline));
+    await end(tester);
+  });
+
+  testWidgets('the broadcast band is written in the ink of its warning', (
+    tester,
+  ) async {
+    final other = TerminalController(app: core, label: 'local');
+    final tab = SessionTab.withPanes(
+      Panes.of(PaneSplit(Axis.horizontal, Pane(c), Pane(other))),
+    );
+    tab.panes.setBroadcast(true);
+    await show(tester, tab: tab);
+    final exit = tester.widget<TextButton>(key('broadcast.exit'));
+    expect(
+      exit.style!.backgroundColor!.resolve({}),
+      OwThemes.grafito.colors.onWarn,
+    );
+    await tester.pumpWidget(const SizedBox());
+    other.dispose();
+    await end(tester);
+  });
 
   testWidgets('a password half typed outlives the redraws of its pane', (
     tester,
@@ -897,6 +942,10 @@ void main() {
         await tester.tap(find.text(from).first);
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
+        // The warning goes beside the title, not over it.
+        final title = tester.widget<OwDialogTitle>(find.byType(OwDialogTitle));
+        expect(title.icon, Icons.gpp_maybe_outlined);
+        expect(title.color, OwThemes.grafito.colors.danger);
         for (final i in [0, 1]) {
           expect(shown(tester, failure.at(i)), 0);
           expect(tester.getRect(failure.at(i)), places[i]);

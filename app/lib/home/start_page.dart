@@ -30,6 +30,7 @@ import '../tunnels/tunnels_page.dart' show forwardText;
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/list_focus.dart';
+import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
@@ -535,7 +536,7 @@ class _StartPageState extends ConsumerState<StartPage> {
       child: InkWell(
         key: ValueKey('recent.${r.where}'),
         focusNode: node,
-        borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+        borderRadius: BorderRadius.circular(ow.shape.row),
         excludeFromSemantics: true,
         onTapDown: (_) => _clicks.down(r.where),
         onTapCancel: _clicks.cancel,
@@ -612,10 +613,10 @@ class _StartPageState extends ConsumerState<StartPage> {
       key: ValueKey(('recent', r.where)),
       bindings: _connectKeys(connect),
       builder: (context, node) => FocusOutline(
-        radius: ow.shape.radius + 2,
+        radius: ow.shape.row,
         child: Material(
           color: selected ? c.selected : Colors.transparent,
-          borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+          borderRadius: BorderRadius.circular(ow.shape.row),
           child: Stack(
             children: [
               ink(node),
@@ -726,7 +727,7 @@ class _StartPageState extends ConsumerState<StartPage> {
         Container(
           padding: const EdgeInsets.all(OwSpace.s8),
           decoration: BoxDecoration(
-            border: Border.all(color: c.control),
+            border: Border.all(color: c.outline),
             borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
           ),
           child: Column(
@@ -977,7 +978,7 @@ class _Favorites extends ConsumerWidget {
             key: const ValueKey('start.favorites.empty'),
             padding: const EdgeInsets.all(OwSpace.s7),
             decoration: BoxDecoration(
-              border: Border.all(color: c.control),
+              border: Border.all(color: c.outline),
               borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
             ),
             child: Row(
@@ -1085,7 +1086,7 @@ class _FavoriteCard extends StatelessWidget {
       color: selected ? c.selected : c.raised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: over ? c.accent : c.control),
+        side: BorderSide(color: over ? c.accent : c.outline),
         borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
       ),
       child: InkWell(
@@ -1230,12 +1231,12 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final ow = context.ow;
     return FocusOutline(
-      radius: ow.shape.radius + 2,
+      radius: ow.shape.row,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+        borderRadius: BorderRadius.circular(ow.shape.row),
         child: InkWell(
-          borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+          borderRadius: BorderRadius.circular(ow.shape.row),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -1426,7 +1427,7 @@ class _SuggestionsState extends State<_Suggestions> {
         color: c.raised,
         elevation: 12,
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: c.control),
+          side: BorderSide(color: c.outline),
           borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
         ),
         child: SizedBox(
@@ -1486,10 +1487,7 @@ class _OpenTunnels extends ConsumerWidget {
                   trailing: OutlinedButton(
                     key: ValueKey('start.tunnel.stop.${t.spec.label}'),
                     onPressed: () => board.close(t.id),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size(0, OwSize.control(30)),
-                      foregroundColor: c.text,
-                    ),
+                    style: compactButtonStyle(context),
                     child: Text(l.stopAction),
                   ),
                   onTap: () => ref

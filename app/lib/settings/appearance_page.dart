@@ -154,162 +154,139 @@ class AppearanceSection extends ConsumerWidget {
   }
 }
 
-/// Light, dark or the system's, which theme for each, and the gallery.
-class _ThemeChoice extends ConsumerWidget {
+/// Light, dark or the system's, and the gallery: the themes for light or
+/// those for dark, as its selector says.
+class _ThemeChoice extends ConsumerStatefulWidget {
   const _ThemeChoice();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ThemeChoice> createState() => _ThemeChoiceState();
+}
+
+class _ThemeChoiceState extends ConsumerState<_ThemeChoice> {
+  /// Which theme the gallery chooses; null for the one on screen.
+  Brightness? _slot;
+
+  @override
+  Widget build(BuildContext context) {
     final s = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final l = context.l10n;
-    final c = context.ow.colors;
     final now = Theme.of(context).brightness;
-    final style = fieldTextStyle(context);
-    // The family of the theme in use: a setting may name one of its
-    // variants (an older one, or one written by hand).
-    String family(Brightness b) {
-      final id = resolveTheme(s, b).id;
-      return OwThemes.families
-          .firstWhere(
-            (f) => f.variant(b)?.id == id,
-            orElse: () => OwThemes.families.first,
-          )
-          .id;
-    }
+    final slot = _slot ?? now;
+    final light = slot == Brightness.light;
+    // With another mode the gallery goes back to what is on screen.
+    ref.listen(
+      settingsProvider.select((s) => s.theme),
+      (_, _) => setState(() => _slot = null),
+    );
+    // By the theme in use: a setting may name a family that is not here (an
+    // older one, or one written by hand).
+    final chosen = resolveTheme(s, slot).id;
 
-    DropdownButton<String> slot(Brightness b, {bool expanded = false}) =>
-        DropdownButton<String>(
-          key: ValueKey('theme.${b.name}'),
-          isExpanded: expanded,
-          style: style,
-          value: family(b),
-          items: [
-            for (final f in OwThemes.families)
-              if (f.variant(b) != null)
-                DropdownMenuItem(
-                  value: f.id,
-                  child: Text(
-                    f.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-          ],
-          onChanged: (id) => notifier.update(
-            (s) => b == Brightness.light
-                ? s.copyWith(lightTheme: id)
-                : s.copyWith(darkTheme: id),
-          ),
-        );
-
-    // A card sets the theme for the brightness it has; if it only comes in
-    // the other one and the mode is fixed, the mode follows.
+    // With a fixed mode only one of the two themes is ever seen: choosing
+    // the other changes the mode too.
     void pick(ThemeFamily f) => notifier.update((s) {
-      final b = f.variant(now) != null
-          ? now
-          : (now == Brightness.light ? Brightness.dark : Brightness.light);
-      var next = b == Brightness.light
+      final next = light
           ? s.copyWith(lightTheme: f.id)
           : s.copyWith(darkTheme: f.id);
-      if (b != now && s.theme != ThemeChoice.system) {
-        next = next.copyWith(
-          theme: b == Brightness.light ? ThemeChoice.light : ThemeChoice.dark,
-        );
-      }
-      return next;
+      return s.theme == ThemeChoice.system
+          ? next
+          : next.copyWith(theme: light ? ThemeChoice.light : ThemeChoice.dark);
     });
+
+    // Why choosing a theme here would change nothing on screen.
+    final notice = s.systemContrast && MediaQuery.highContrastOf(context)
+        ? l.themeSystemContrast
+        : slot == now || s.theme != ThemeChoice.system
+        ? null
+        : light
+        ? l.themeSlotHiddenLight
+        : l.themeSlotHiddenDark;
+
+    // Large text makes them wider than a narrow window.
+    Widget start(Widget selector) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: selector,
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SegmentedButton<ThemeChoice>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: ThemeChoice.system,
-                  label: Text(l.themeSystem),
-                ),
-                ButtonSegment(
-                  value: ThemeChoice.light,
-                  label: Text(l.themeLight),
-                ),
-                ButtonSegment(
-                  value: ThemeChoice.dark,
-                  label: Text(l.themeDark),
-                ),
-              ],
-              selected: {s.theme},
-              onSelectionChanged: (v) =>
-                  notifier.update((s) => s.copyWith(theme: v.single)),
-            ),
+        start(
+          SegmentedButton<ThemeChoice>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: ThemeChoice.system,
+                label: Text(l.themeSystem),
+              ),
+              ButtonSegment(
+                value: ThemeChoice.light,
+                label: Text(l.themeLight),
+              ),
+              ButtonSegment(value: ThemeChoice.dark, label: Text(l.themeDark)),
+            ],
+            selected: {s.theme},
+            onSelectionChanged: (v) =>
+                notifier.update((s) => s.copyWith(theme: v.single)),
           ),
         ),
-        const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, box) {
-            if (box.maxWidth < 460) {
-              Widget pair(String label, Brightness b) => Row(
-                children: [
-                  Text(label, style: TextStyle(color: c.textMuted)),
-                  const SizedBox(width: 8),
-                  Expanded(child: slot(b, expanded: true)),
-                ],
-              );
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  pair(l.inLight, Brightness.light),
-                  const SizedBox(height: 6),
-                  pair(l.inDark, Brightness.dark),
-                ],
-              );
-            }
-            return Wrap(
-              spacing: 20,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(l.inLight, style: TextStyle(color: c.textMuted)),
-                    const SizedBox(width: 8),
-                    slot(Brightness.light),
-                  ],
+        const SizedBox(height: OwSpace.s8),
+        start(
+          SegmentedButton<Brightness>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: Brightness.light,
+                label: Text(
+                  l.themeForLight,
+                  key: const ValueKey('theme.slot.light'),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(l.inDark, style: TextStyle(color: c.textMuted)),
-                    const SizedBox(width: 8),
-                    slot(Brightness.dark),
-                  ],
+              ),
+              ButtonSegment(
+                value: Brightness.dark,
+                label: Text(
+                  l.themeForDark,
+                  key: const ValueKey('theme.slot.dark'),
                 ),
-              ],
-            );
-          },
+              ),
+            ],
+            selected: {slot},
+            onSelectionChanged: (v) => setState(() => _slot = v.single),
+          ),
         ),
-        const SizedBox(height: 14),
+        if (notice != null)
+          Padding(
+            padding: const EdgeInsets.only(top: OwSpace.s3),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                notice,
+                key: const ValueKey('theme.notice'),
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  color: context.ow.colors.textMuted,
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: OwSpace.s6),
         Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: OwSpace.s5,
+          runSpacing: OwSpace.s5,
           children: [
             for (final f in OwThemes.families)
-              _FamilyCard(
-                family: f,
-                brightness: now,
-                current:
-                    (now == Brightness.light ? s.lightTheme : s.darkTheme) ==
-                    f.id,
-                inLight: s.lightTheme == f.id,
-                inDark: s.darkTheme == f.id,
-                onTap: () => pick(f),
-              ),
+              if (f.variant(slot) case final theme?)
+                _FamilyCard(
+                  family: f,
+                  theme: theme,
+                  current: theme.id == chosen,
+                  onTap: () => pick(f),
+                ),
           ],
         ),
       ],
@@ -320,32 +297,22 @@ class _ThemeChoice extends ConsumerWidget {
 class _FamilyCard extends StatelessWidget {
   const _FamilyCard({
     required this.family,
-    required this.brightness,
+    required this.theme,
     required this.current,
-    required this.inLight,
-    required this.inDark,
     required this.onTap,
   });
 
   final ThemeFamily family;
-  final Brightness brightness;
+
+  /// Its theme for the brightness being chosen.
+  final OwTheme theme;
   final bool current;
-  final bool inLight;
-  final bool inDark;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final ow = context.ow;
     final c = ow.colors;
-    final l = context.l10n;
-    final shown = family.variant(brightness) ?? (family.light ?? family.dark)!;
-    final badge = [if (inLight) l.inLight, if (inDark) l.inDark].join(' · ');
-    final kinds = family.light != null && family.dark != null
-        ? l.lightAndDark
-        : family.light != null
-        ? l.variantLightOnly
-        : l.variantDarkOnly;
     return Semantics(
       button: true,
       selected: current,
@@ -365,18 +332,11 @@ class _FamilyCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: 60, child: MiniWindow(theme: shown)),
-                const SizedBox(height: 6),
+                SizedBox(height: 60, child: MiniWindow(theme: theme)),
+                const SizedBox(height: OwSpace.s3),
                 Text(
                   family.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  badge.isEmpty ? kinds : badge,
-                  style: TextStyle(
-                    fontSize: OwText.small,
-                    color: badge.isEmpty ? c.textSubtle : c.accentText,
-                  ),
+                  style: const TextStyle(fontWeight: OwWeight.strong),
                 ),
               ],
             ),
@@ -415,7 +375,7 @@ class MiniWindow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(width: 26),
+            const SizedBox(width: OwSpace.s12),
             Expanded(
               child: Container(
                 margin: inset
@@ -424,7 +384,9 @@ class MiniWindow extends StatelessWidget {
                 padding: const EdgeInsets.all(OwSpace.s3),
                 decoration: BoxDecoration(
                   color: t.background,
-                  borderRadius: BorderRadius.circular(inset ? 4 : 0),
+                  borderRadius: BorderRadius.circular(
+                    inset ? theme.shape.radiusSmall : 0,
+                  ),
                   border: inset ? Border.all(color: c.border) : null,
                 ),
                 child: Column(
@@ -762,6 +724,16 @@ class _ContrastWarning extends StatelessWidget {
 class _Accessibility extends ConsumerWidget {
   const _Accessibility();
 
+  /// Where Flutter passes on that the system asks for more contrast: not on
+  /// macOS, and on Android from its version 14.
+  static bool _reportsContrast(TargetPlatform platform) => switch (platform) {
+    TargetPlatform.iOS ||
+    TargetPlatform.android ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    TargetPlatform.macOS || TargetPlatform.fuchsia => false,
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
@@ -813,6 +785,25 @@ class _Accessibility extends ConsumerWidget {
                   ),
           );
         }
+
+        // A switch is named by the label next to it.
+        Widget toggle(
+          String label,
+          bool value,
+          Settings Function(Settings s, bool on) change, {
+          Key? key,
+          String? help,
+        }) => MergeSemantics(
+          child: item(
+            label,
+            Switch(
+              key: key,
+              value: value,
+              onChanged: (v) => notifier.update((s) => change(s, v)),
+            ),
+            help: help,
+          ),
+        );
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -871,13 +862,18 @@ class _Accessibility extends ConsumerWidget {
                     notifier.update((s) => s.copyWith(lineHeight: v)),
               ),
             ),
-            item(
-              l.minimumContrast,
-              Switch(
-                value: s.minimumContrast,
-                onChanged: (v) =>
-                    notifier.update((s) => s.copyWith(minimumContrast: v)),
+            if (_reportsContrast(Theme.of(context).platform))
+              toggle(
+                l.systemContrast,
+                s.systemContrast,
+                (s, on) => s.copyWith(systemContrast: on),
+                key: const ValueKey('a11y.systemContrast'),
+                help: l.systemContrastHelp,
               ),
+            toggle(
+              l.minimumContrast,
+              s.minimumContrast,
+              (s, on) => s.copyWith(minimumContrast: on),
               help: l.minimumContrastHelp,
             ),
             item(
@@ -927,13 +923,10 @@ class _Accessibility extends ConsumerWidget {
               help: l.cursorHelp,
               stackWhenNarrow: true,
             ),
-            item(
+            toggle(
               l.cursorBlink,
-              Switch(
-                value: s.cursorBlink,
-                onChanged: (v) =>
-                    notifier.update((s) => s.copyWith(cursorBlink: v)),
-              ),
+              s.cursorBlink,
+              (s, on) => s.copyWith(cursorBlink: on),
             ),
           ],
         );

@@ -21,91 +21,235 @@ double _contrast(Color a, Color b) {
   return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
 }
 
+/// A color as the screen gets it, in 8 bits a channel: mixing two leaves
+/// fractions.
+Color _shown(Color c) => Color(c.toARGB32());
+
+Color _over(Color c, Color bg) => _shown(Color.alphaBlend(c, bg));
+
+/// The pairs of `pairs` that do not reach their ratio.
+List<String> _low(Map<String, (Color, Color, double)> pairs) => [
+  for (final MapEntry(key: name, value: (fg, bg, need)) in pairs.entries)
+    if (_contrast(_shown(fg), _shown(bg)) < need)
+      '$name ${_contrast(_shown(fg), _shown(bg)).toStringAsFixed(2)}',
+];
+
+/// What the interface paints on what, and the ratio it needs: 4.5 to be
+/// read, 3 to be seen.
+Map<String, (Color, Color, double)> _pairs(OwColors c) {
+  final backgrounds = {
+    'window': c.window,
+    'surface': c.surface,
+    'raised': c.raised,
+    'sunken': c.sunken,
+  };
+  final rows = {'hover': c.hover, 'selected': c.selected};
+  return {
+    for (final MapEntry(key: on, value: bg) in {
+      ...backgrounds,
+      ...rows,
+    }.entries) ...{
+      'text/$on': (c.text, bg, 4.5),
+      'muted/$on': (c.textMuted, bg, 4.5),
+      'subtle/$on': (c.textSubtle, bg, 4.5),
+      'accentText/$on': (c.accentText, bg, 4.5),
+      'warn/$on': (c.warn, bg, 4.5),
+      'info/$on': (c.info, bg, 4.5),
+      // On a chosen row it is only a mark.
+      'danger/$on': (c.danger, bg, on == 'selected' ? 3 : 4.5),
+      // Dots, rings and the logo.
+      'accent/$on': (c.accent, bg, 3),
+    },
+    // Where a field or a button is.
+    for (final MapEntry(key: on, value: bg) in backgrounds.entries)
+      'control/$on': (c.control, bg, 3),
+    'onPrimary/primary': (c.onPrimary, c.primary, 4.5),
+    'onAccent/accent': (c.onAccent, c.accent, 4.5),
+    'accentText/accentSoft': (c.accentText, c.accentSoft, 4.5),
+    'tagWarm/tagWarmSoft': (c.tagWarm, c.tagWarmSoft, 4.5),
+    'danger/dangerSoft': (c.danger, c.dangerSoft, 4.5),
+    'text/warnSoft': (c.text, c.warnSoft, 4.5),
+    'muted/warnSoft': (c.textMuted, c.warnSoft, 4.5),
+    'text/infoSoft': (c.text, c.infoSoft, 4.5),
+    // As the app uses them: the snack bar and its action, the buttons
+    // that delete or reach several panes.
+    'onInverse/text': (c.onInverse, c.text, 4.5),
+    'snack action': (
+      c.onInverse,
+      _over(c.onInverse.withValues(alpha: 0.14), c.text),
+      4.5,
+    ),
+    'onDanger/danger': (c.onDanger, c.danger, 4.5),
+    'onWarn/warn': (c.onWarn, c.warn, 4.5),
+    // Off limits: faint, and still there.
+    'onDisabled/disabledFill': (c.onDisabled, c.disabledFill, 3),
+    'onDisabled/surface': (c.onDisabled, c.surface, 3),
+    'onDisabled/raised': (c.onDisabled, c.raised, 3),
+    for (final name in envColorNames) ...{
+      'env $name/soft': (envColors(c, name).fg, envColors(c, name).soft, 4.5),
+      'env $name/window': (envColors(c, name).fg, c.window, 4.5),
+    },
+  };
+}
+
+/// `c` made again from the colors that [OwColors.derive] asks for.
+OwColors _derived(OwColors c) => OwColors.derive(
+  brightness: c.brightness,
+  window: c.window,
+  surface: c.surface,
+  raised: c.raised,
+  sunken: c.sunken,
+  text: c.text,
+  textMuted: c.textMuted,
+  textSubtle: c.textSubtle,
+  primary: c.primary,
+  onPrimary: c.onPrimary,
+  accent: c.accent,
+  info: c.info,
+  warn: c.warn,
+  danger: c.danger,
+  tagWarm: c.tagWarm,
+);
+
 void main() {
   for (final theme in OwThemes.all.values) {
-    test('${theme.id}: text reads at AA on every background it sits on', () {
-      final c = theme.colors;
-      final pairs = <String, (Color, Color)>{
-        'text/window': (c.text, c.window),
-        'text/surface': (c.text, c.surface),
-        'text/raised': (c.text, c.raised),
-        'muted/window': (c.textMuted, c.window),
-        'muted/raised': (c.textMuted, c.raised),
-        'muted/sunken': (c.textMuted, c.sunken),
-        'subtle/window': (c.textSubtle, c.window),
-        'subtle/surface': (c.textSubtle, c.surface),
-        'subtle/raised': (c.textSubtle, c.raised),
-        'subtle/selected': (c.textSubtle, c.selected),
-        'onPrimary/primary': (c.onPrimary, c.primary),
-        'accentText/surface': (c.accentText, c.surface),
-        'accentText/raised': (c.accentText, c.raised),
-        'accentText/accentSoft': (c.accentText, c.accentSoft),
-        'tagWarm/tagWarmSoft': (c.tagWarm, c.tagWarmSoft),
-        'danger/dangerSoft': (c.danger, c.dangerSoft),
-        'danger/raised': (c.danger, c.raised),
-        'text/warnSoft': (c.text, c.warnSoft),
-        'muted/warnSoft': (c.textMuted, c.warnSoft),
-        'text/infoSoft': (c.text, c.infoSoft),
-        'terminal': (theme.terminal.foreground, theme.terminal.background),
-        // As the app uses them: the snack bar and its action, the buttons
-        // that delete or reach several panes, a chosen row.
-        'onInverse/text': (c.onInverse, c.text),
-        'snack action': (
-          c.onInverse,
-          Color.alphaBlend(c.onInverse.withValues(alpha: 0.14), c.text),
-        ),
-        'onDanger/danger': (c.onDanger, c.danger),
-        'onWarn/warn': (c.onWarn, c.warn),
-        'text/selected': (c.text, c.selected),
-        'accentText/selected': (c.accentText, c.selected),
-        'muted/selected': (c.textMuted, c.selected),
-        'text/hover': (c.text, c.hover),
-        'muted/hover': (c.textMuted, c.hover),
-        'accentText/sunken': (c.accentText, c.sunken),
-        for (final name in envColorNames) ...{
-          'env $name/soft': (envColors(c, name).fg, envColors(c, name).soft),
-          'env $name/window': (envColors(c, name).fg, c.window),
-        },
-      };
-      final low = [
-        for (final MapEntry(key: name, value: (fg, bg)) in pairs.entries)
-          if (_contrast(fg, bg) < 4.5)
-            '$name ${_contrast(fg, bg).toStringAsFixed(2)}',
-      ];
-      expect(low, isEmpty);
+    test('${theme.id}: everything stands out from every background it sits '
+        'on', () {
+      expect(_low(_pairs(theme.colors)), isEmpty);
     });
 
-    test('${theme.id}: the logo, in the accent, stands out from every '
-        'background (3:1)', () {
-      final c = theme.colors;
-      for (final (name, bg) in [
-        ('window', c.window),
-        ('surface', c.surface),
-        ('raised', c.raised),
-        ('sunken', c.sunken),
-      ]) {
-        expect(_contrast(c.accent, bg), greaterThanOrEqualTo(3), reason: name);
+    test('${theme.id}: what a search finds still reads, and shows', () {
+      for (final t in [theme.terminal, ?theme.terminalDark]) {
+        Color under(Color fill, Color c) => _over(fill, c);
+        final low = _low({
+          'terminal': (t.foreground, t.background, 4.5),
+          'match': (
+            under(t.match, t.foreground),
+            under(t.match, t.background),
+            3,
+          ),
+          'the chosen match': (
+            under(t.matchChosen, t.foreground),
+            under(t.matchChosen, t.background),
+            3,
+          ),
+          'its ring': (t.matchRing, t.background, 3),
+        });
+        expect(low, isEmpty);
       }
     });
 
-    test('${theme.id}: status marks stand out from the window (3:1)', () {
+    test('${theme.id}: a control off limits is not painted as one in use', () {
       final c = theme.colors;
-      for (final (name, color) in [
-        ('accent', c.accent),
-        ('warn', c.warn),
-        ('danger', c.danger),
-        ('control', c.control),
+      final m = materialTheme(theme);
+      const on = {WidgetState.selected};
+      const off = {WidgetState.selected, WidgetState.disabled};
+      for (final (name, colors) in [
+        ('switch', m.switchTheme.trackColor!),
+        ('checkbox', m.checkboxTheme.fillColor!),
+        ('radio', m.radioTheme.fillColor!),
       ]) {
-        // Controls only need to be found, not read.
-        final need = name == 'control' ? 1.3 : 3.0;
-        expect(
-          _contrast(color, c.window),
-          greaterThanOrEqualTo(need),
-          reason: name,
-        );
+        expect(colors.resolve(on), c.accent, reason: name);
+        expect(colors.resolve(off), isNot(c.accent), reason: name);
+      }
+      expect(m.checkboxTheme.checkColor!.resolve(on), c.onAccent);
+      expect(m.switchTheme.thumbColor!.resolve(on), c.onAccent);
+      final filled = m.filledButtonTheme.style!;
+      expect(filled.backgroundColor!.resolve(off), c.disabledFill);
+      for (final style in [
+        filled,
+        m.outlinedButtonTheme.style!,
+        m.textButtonTheme.style!,
+        m.segmentedButtonTheme.style!,
+      ]) {
+        expect(style.foregroundColor!.resolve(off), c.onDisabled);
       }
     });
   }
+
+  test('a theme made from a few colors stands out as the others do', () {
+    for (final t in [OwThemes.grafito, OwThemes.papel]) {
+      expect(_low(_pairs(_derived(t.colors))), isEmpty, reason: t.id);
+    }
+  });
+
+  test('a theme made from a few colors keeps those given to it', () {
+    final c = OwThemes.grafito.colors;
+    const mine = Color(0xFF123456);
+    final made = OwColors.derive(
+      brightness: c.brightness,
+      window: c.window,
+      surface: c.surface,
+      raised: c.raised,
+      sunken: c.sunken,
+      text: c.text,
+      textMuted: c.textMuted,
+      textSubtle: c.textSubtle,
+      primary: c.primary,
+      onPrimary: c.onPrimary,
+      accent: c.accent,
+      info: c.info,
+      warn: c.warn,
+      danger: c.danger,
+      tagWarm: c.tagWarm,
+      selected: mine,
+    );
+    expect(made.selected, mine);
+    expect(made.window, c.window);
+  });
+
+  test('every variant of the gallery is a theme of its own', () {
+    final variants = [
+      for (final f in OwThemes.families) ...[?f.light, ?f.dark],
+    ];
+    expect(OwThemes.all.values, variants, reason: 'two with the same id');
+    for (final f in OwThemes.families) {
+      expect(f.light?.colors.dark, isNot(isTrue), reason: f.id);
+      expect(f.dark?.colors.dark, isNot(isFalse), reason: f.id);
+    }
+    for (final t in OwThemes.all.values) {
+      final family = OwThemes.familyOf(t);
+      expect(family.variant(t.colors.brightness), same(t), reason: t.id);
+    }
+  });
+
+  test('a theme of square corners has no round ones', () {
+    for (final t in [OwThemes.fosforo, OwThemes.bunker]) {
+      final s = t.shape;
+      expect([s.round, s.row, s.tab, s.panel], [0, 0, 0, 0], reason: t.id);
+      expect(materialTheme(t).scrollbarTheme.radius, Radius.zero, reason: t.id);
+    }
+    final soft = OwThemes.grafito.shape;
+    expect(soft.row, greaterThan(soft.radius));
+    expect(soft.panel, greaterThan(soft.radiusLarge));
+  });
+
+  test("what the theme's font lacks comes from one the app brings", () {
+    final bunker = materialTheme(OwThemes.bunker);
+    for (final style in [
+      bunker.textTheme.bodyMedium,
+      bunker.filledButtonTheme.style!.textStyle!.resolve({}),
+      bunker.textButtonTheme.style!.textStyle!.resolve({}),
+      bunker.tooltipTheme.textStyle,
+      bunker.snackBarTheme.contentTextStyle,
+    ]) {
+      expect(style!.fontFamilyFallback?.first, 'JetBrains Mono');
+    }
+    // With the system's font, the first of the list would take its place.
+    expect(
+      materialTheme(OwThemes.nativoOscuro).filledButtonTheme.style!.textStyle!
+          .resolve({})!
+          .fontFamilyFallback,
+      isNull,
+    );
+  });
+
+  test('a tooltip waits as long as the ones that say so themselves', () {
+    expect(
+      materialTheme(OwThemes.grafito).tooltipTheme.waitDuration,
+      OwMotion.hint,
+    );
+  });
 
   test('the theme reaches widgets through the context', () {
     expect(OwThemes.grafito.colors.dark, isTrue);

@@ -27,6 +27,7 @@ import '../snippets/snippets.dart';
 import '../tunnels/tunnels.dart';
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -511,7 +512,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
           builder: (context, node) => FocusOutline(
             child: Material(
               color: Colors.transparent,
-              borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+              borderRadius: BorderRadius.circular(ow.shape.row),
               child: MergeSemantics(
                 child: Semantics(
                   button: true,
@@ -526,7 +527,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   child: InkWell(
                     key: ValueKey(key),
                     focusNode: node,
-                    borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+                    borderRadius: BorderRadius.circular(ow.shape.row),
                     onTapDown: (_) => _clicks.down(key),
                     onTapCancel: _clicks.cancel,
                     onTap: clearAfter || touchFirst
@@ -614,7 +615,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
             color: selected ? ow.colors.selected : Colors.transparent,
             shadowColor: Colors.black26,
             elevation: selected && !ow.colors.dark ? 1 : 0,
-            borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+            borderRadius: BorderRadius.circular(ow.shape.row),
             // Enter connects, but not from the star; the row is named by its
             // status, label and address, with «connect» among its actions.
             child: RowKeys(
@@ -671,7 +672,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       builder: (hovered) => InkWell(
         key: ValueKey('sidebar.host.${h.label}'),
         focusNode: node,
-        borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+        borderRadius: BorderRadius.circular(ow.shape.row),
         onTapDown: (_) => _clicks.down(h.id),
         onTapCancel: _clicks.cancel,
         // A tap connects on a phone, as a double click does here.
@@ -829,13 +830,7 @@ class _SectionHeader extends StatelessWidget {
           borderRadius: BorderRadius.circular(ow.shape.radius),
           onTap: onToggle,
           // Inside, for the keyboard to stay on the title as it folds.
-          child: hint == null
-              ? title
-              : Tooltip(
-                  message: hint,
-                  waitDuration: OwMotion.hint,
-                  child: title,
-                ),
+          child: hint == null ? title : Tooltip(message: hint, child: title),
         ),
       ),
     );
@@ -970,7 +965,7 @@ class _OpenRow extends ConsumerWidget {
           builder: (context, node) => FocusOutline(
             child: Material(
               color: selected ? c.selected : Colors.transparent,
-              borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+              borderRadius: BorderRadius.circular(ow.shape.row),
               child: Semantics(
                 button: true,
                 selected: selected,
@@ -988,7 +983,7 @@ class _OpenRow extends ConsumerWidget {
                 child: InkWell(
                   key: ValueKey('sidebar.open.$title'),
                   focusNode: node,
-                  borderRadius: BorderRadius.circular(ow.shape.radius + 2),
+                  borderRadius: BorderRadius.circular(ow.shape.row),
                   onTap: open,
                   child: SizedBox(
                     height: OwSize.control(32),
@@ -999,7 +994,7 @@ class _OpenRow extends ConsumerWidget {
                       child: Row(
                         children: [
                           lead,
-                          const SizedBox(width: 9),
+                          const SizedBox(width: OwSpace.s5),
                           // The name and its mark together; the count and
                           // how it is doing, at the end.
                           Expanded(
@@ -1121,7 +1116,6 @@ class _HostsEntry extends ConsumerWidget {
       ),
       child: Tooltip(
         message: withKeys(l.shortcutHosts, AppShortcut.hosts.label(l)),
-        waitDuration: OwMotion.hint,
         child: Semantics(
           button: true,
           selected: here,
@@ -1299,7 +1293,6 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ow = context.ow;
     final l = context.l10n;
     return Consumer(
       builder: (context, ref, _) => CallbackShortcuts(
@@ -1309,34 +1302,17 @@ class _SearchField extends StatelessWidget {
             ref.read(searchProvider.notifier).set('');
           },
         },
-        child: TextField(
-          key: const ValueKey('sidebar.search'),
+        child: OwFilterField(
+          bar: true,
+          fieldKey: const ValueKey('sidebar.search'),
           controller: controller,
           focusNode: focusNode,
+          hint: l.sidebarSearchHint,
           onChanged: ref.read(searchProvider.notifier).set,
           textInputAction: TextInputAction.go,
           onSubmitted: (_) => onSubmitted(),
           // A phone's keyboard goes; a real one goes on here.
           onEditingComplete: touchFirst ? null : () {},
-          style: const TextStyle(fontSize: OwText.body),
-          decoration: InputDecoration(
-            hintText: l.sidebarSearchHint,
-            prefixIcon: const Icon(Icons.search, size: 16),
-            prefixIconConstraints: const BoxConstraints(minWidth: 34),
-            contentPadding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(ow.shape.control),
-              borderSide: BorderSide(color: ow.colors.control),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(ow.shape.control),
-              borderSide: BorderSide(color: ow.colors.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(ow.shape.control),
-              borderSide: BorderSide(color: ow.colors.accent, width: 1.5),
-            ),
-          ),
         ),
       ),
     );
@@ -1351,38 +1327,30 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ow = context.ow;
     final l = context.l10n;
-    final theme = Theme.of(context);
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(OwSpace.s12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.dns_outlined, size: 30, color: ow.colors.textSubtle),
-            const SizedBox(height: 10),
-            Text(l.noHostsTitle, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 6),
-            Text(
-              l.noHostsBody,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: ow.colors.textMuted, height: 1.45),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: 200,
-              child: FilledButton(onPressed: onNew, child: Text(l.newHost)),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: 200,
-              child: OutlinedButton(
-                onPressed: onImport,
-                child: Text(l.importEllipsis),
+        child: OwEmptyState(
+          compact: true,
+          icon: Icons.dns_outlined,
+          title: l.noHostsTitle,
+          body: l.noHostsBody,
+          action: Column(
+            children: [
+              SizedBox(
+                width: 200,
+                child: FilledButton(onPressed: onNew, child: Text(l.newHost)),
               ),
-            ),
-          ],
+              const SizedBox(height: OwSpace.s4),
+              SizedBox(
+                width: 200,
+                child: OutlinedButton(
+                  onPressed: onImport,
+                  child: Text(l.importEllipsis),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1610,7 +1578,7 @@ class _LibraryButton extends StatelessWidget {
     final c = ow.colors;
     final e = entry;
     final text = libraryEntryText(context, e);
-    final radius = BorderRadius.circular(ow.shape.radius + 2);
+    final radius = BorderRadius.circular(ow.shape.row);
     return Tooltip(
       message: text,
       waitDuration: OwMotion.hintSoon,
@@ -1621,7 +1589,7 @@ class _LibraryButton extends StatelessWidget {
         onTap: onPressed,
         excludeSemantics: true,
         child: FocusOutline(
-          radius: ow.shape.radius + 2,
+          radius: ow.shape.row,
           child: Material(
             color: selected ? c.selected : Colors.transparent,
             borderRadius: radius,

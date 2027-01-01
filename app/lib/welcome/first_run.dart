@@ -464,7 +464,7 @@ class _Stepper extends StatelessWidget {
                             '${i + 1}',
                             style: TextStyle(
                               fontSize: OwText.small,
-                              color: i == current ? c.onPrimary : c.textMuted,
+                              color: i == current ? c.onAccent : c.textMuted,
                             ),
                           ),
                   ),

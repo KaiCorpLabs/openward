@@ -491,11 +491,11 @@ class TerminalRenderer extends ChangeNotifier {
         ..restore();
     }
     if (search.isNotEmpty) {
-      // Amber, readable over light and dark backgrounds alike.
-      final other = Paint()..color = const Color(0x59FFC94D);
-      final chosen = Paint()..color = const Color(0x99FF9F1A);
+      final other = Paint()..color = palette.match;
+      final chosen = Paint()..color = palette.matchChosen;
+      final line = Paint()..color = palette.matchRing;
       final ring = Paint()
-        ..color = const Color(0xFFFF9F1A)
+        ..color = palette.matchRing
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5;
       for (final h in search) {
@@ -506,7 +506,14 @@ class TerminalRenderer extends ChangeNotifier {
           ch,
         );
         canvas.drawRect(rect, h.selected ? chosen : other);
-        if (h.selected) canvas.drawRect(rect.deflate(0.75), ring);
+        if (h.selected) {
+          canvas.drawRect(rect.deflate(0.75), ring);
+        } else {
+          canvas.drawRect(
+            Rect.fromLTRB(rect.left, rect.bottom - 1, rect.right, rect.bottom),
+            line,
+          );
+        }
       }
     }
     final l = link;

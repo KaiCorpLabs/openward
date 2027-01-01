@@ -336,7 +336,7 @@ class _PromptCardState extends State<PromptCard> {
                   ? ow.colors.warnLine
                   : hostKey
                   ? ow.colors.infoLine
-                  : ow.colors.control,
+                  : ow.colors.outline,
             ),
             boxShadow: OwElevation.overlay,
           ),

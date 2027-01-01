@@ -23,6 +23,7 @@ import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/widgets.dart';
 
 import 'address_fake.dart';
 import 'fakes.dart';
@@ -95,6 +96,9 @@ class Core extends FakeVaelik {
   List<SshKey> saved = [];
   SshKeyFailure? refuse;
 
+  /// What an import waits for.
+  Completer<void>? importing;
+
   /// Whether the volume keeps what is exported private.
   bool private = true;
   final server = SlowServer();
@@ -124,6 +128,7 @@ class Core extends FakeVaelik {
     required String text,
   }) async {
     calls.add('text $name');
+    await importing?.future;
     return _result(name);
   }
 
@@ -226,7 +231,12 @@ File fileIn(Directory dir, String name) =>
 
 Finder keyed(String key) => find.byKey(ValueKey(key));
 bool enabled(WidgetTester t, String key) =>
-    t.widget<FilledButton>(keyed(key)).onPressed != null;
+    t
+        .widget<FilledButton>(
+          find.descendant(of: keyed(key), matching: find.byType(FilledButton)),
+        )
+        .onPressed !=
+    null;
 
 void main() {
   setUpAll(initAddresses);
@@ -303,6 +313,29 @@ void main() {
       await tapAndRead(t, find.text('Choose…'));
       expect(text.text, 'key text');
       expect(find.text('That file is too big to be a key.'), findsNothing);
+    });
+
+    testWidgets('while it is brought in, its button says so', (t) async {
+      final core = await open(t);
+      final wait = core.importing = Completer();
+      await t.enterText(keyed('importKey.text'), 'key text');
+      await t.enterText(keyed('importKey.name'), 'deploy');
+      await t.pump();
+      expect(find.byType(OwSpinner), findsNothing);
+      await t.tap(keyed('importKey.save'));
+      await t.pump();
+      expect(enabled(t, 'importKey.save'), isFalse);
+      expect(
+        find.descendant(
+          of: keyed('importKey.save'),
+          matching: find.byType(OwSpinner),
+        ),
+        findsOneWidget,
+      );
+      wait.complete();
+      await t.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(core.calls, ['text deploy']);
     });
 
     testWidgets('a name taken in the vault is not said of ~/.ssh (DT-141)', (

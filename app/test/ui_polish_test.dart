@@ -9,6 +9,7 @@ import 'package:vaelik/hosts/rail.dart';
 import 'package:vaelik/hosts/sidebar.dart';
 import 'package:vaelik/keys/key_dialogs.dart';
 import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/logs/logs_page.dart';
 import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/src/rust/api/identities.dart';
 import 'package:vaelik/src/rust/api/keychain.dart';
@@ -21,7 +22,10 @@ import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/tab_strip.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/palette.dart';
+import 'package:vaelik/terminal/paste.dart';
+import 'package:vaelik/ui/confirm.dart';
 import 'package:vaelik/ui/environment.dart';
+import 'package:vaelik/ui/page.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart';
 import 'package:vaelik/ui/widgets.dart';
@@ -225,6 +229,53 @@ void main() {
       expect(inactiveDot.onAccent, isNull);
     },
   );
+
+  testWidgets('a paste into several panes warns beside its title', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        container: fakeContainer(_UiPolishCore()),
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => confirmBroadcastPaste(
+              context,
+              'uptime',
+              here: 'web-1',
+              names: ['web-1', 'web-2'],
+            ),
+            child: const Text('open-dialog'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open-dialog'));
+    await tester.pumpAndSettle();
+    final title = tester.widget<OwDialogTitle>(find.byType(OwDialogTitle));
+    expect(title.icon, Icons.podcasts);
+    expect(title.color, OwThemes.grafito.colors.warn);
+    expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).icon, isNull);
+  });
+
+  testWidgets('with no logs, the page says so as the others do', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(container: fakeContainer(_UiPolishCore()), child: const LogsPage()),
+    );
+    await tester.pumpAndSettle();
+    final l = tester.element(find.byType(LogsPage)).l10n;
+    expect(
+      find.descendant(
+        of: find.byType(OwEmptyState),
+        matching: find.text(l.logsEmptyTitle),
+      ),
+      findsOneWidget,
+    );
+  });
 
   group('Secure Enclave and Security Keys platform gating', () {
     tearDown(() {
@@ -443,7 +494,8 @@ void main() {
 
   group('Appearance layout', () {
     testWidgets(
-      'En claro and En oscuro align together and preview stays sticky while scrolling',
+      'the themes for light and for dark are chosen side by side, and the '
+      'preview stays while scrolling',
       (tester) async {
         tester.view.physicalSize = const Size(1280, 620);
         tester.view.devicePixelRatio = 1;
@@ -471,9 +523,13 @@ void main() {
         );
         expect(sampleFinder, findsOneWidget);
 
-        // En claro and En oscuro sit together below the SegmentedButton on the same row.
-        final lightLabel = tester.getTopLeft(find.text('En claro').first);
-        final darkLabel = tester.getTopLeft(find.text('En oscuro').first);
+        // Below the mode, on the same row.
+        final lightLabel = tester.getTopLeft(
+          find.byKey(const ValueKey('theme.slot.light')),
+        );
+        final darkLabel = tester.getTopLeft(
+          find.byKey(const ValueKey('theme.slot.dark')),
+        );
         final segmentedBottom = tester
             .getBottomLeft(find.byType(SegmentedButton<ThemeChoice>))
             .dy;

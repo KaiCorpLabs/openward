@@ -944,8 +944,8 @@ class _PaletteState extends ConsumerState<_Palette> {
           color: c.raised,
           elevation: 16,
           shape: RoundedRectangleBorder(
-            side: BorderSide(color: c.control),
-            borderRadius: BorderRadius.circular(ow.shape.radiusLarge + 2),
+            side: BorderSide(color: c.outline),
+            borderRadius: BorderRadius.circular(ow.shape.panel),
           ),
           child: SizedBox(
             width: 620,

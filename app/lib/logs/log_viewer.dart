@@ -611,7 +611,7 @@ class LogViewPage extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (opening) ...[
-              const CircularProgressIndicator(key: ValueKey('log.opening')),
+              const OwSpinner(key: ValueKey('log.opening'), large: true),
               const SizedBox(height: OwSpace.s7),
             ],
             Text(

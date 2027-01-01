@@ -38,13 +38,17 @@ BorderSide focusRingSide(OwColors c, {Color? fill}) => BorderSide(
   strokeAlign: BorderSide.strokeAlignOutside,
 );
 
-/// A button's border: `side`, or the ring while the keyboard has it.
+/// A button's border: `side` (`disabled` while it cannot be pressed), or
+/// the ring while the keyboard has it.
 WidgetStateProperty<BorderSide?> ringedSide(
   OwColors c, {
   BorderSide? side,
+  BorderSide? disabled,
   Color? fill,
 }) => WidgetStateProperty.resolveWith(
   (s) => s.contains(WidgetState.focused) && KeyboardMode.active.value
       ? focusRingSide(c, fill: fill)
+      : s.contains(WidgetState.disabled)
+      ? disabled ?? side
       : side,
 );

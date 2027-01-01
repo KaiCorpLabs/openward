@@ -13,6 +13,7 @@ import 'package:vaelik/sftp/queue_view.dart';
 import 'package:vaelik/sftp/transfers.dart';
 import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/widgets.dart';
 
 import 'fakes.dart';
 import 'sftp_fakes.dart' show FakeServer, FakeWork, fileEntry;
@@ -1662,6 +1663,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aplicar'));
     await tester.pump();
+    expect(find.byType(OwSpinner), findsOneWidget);
     final work = fs.server.works.single;
     work
       ..done = 3
@@ -1676,6 +1678,13 @@ void main() {
     fs.applied.complete();
     await tester.pumpAndSettle();
     expect(find.text('Permisos de run.sh'), findsNothing);
+  });
+
+  testWidgets('permissions have a title like any other, with no icon', (
+    tester,
+  ) async {
+    await _showPermissions(tester, ApplyingFiles());
+    expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).icon, isNull);
   });
 
   testWidgets('permissions: Cancel twice leaves the page below', (

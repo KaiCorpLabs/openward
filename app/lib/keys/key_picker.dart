@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/platform.dart';
 import '../identities/identities.dart' show storedKeyKind, tildePath;
 import '../l10n/l10n.dart';
+import '../ui/widgets.dart';
 import 'key_dialogs.dart' show showImportKeyDialog;
 import 'keys.dart';
 
@@ -57,7 +58,7 @@ class _Picker extends ConsumerWidget {
               if (keys.isEmpty) Text(l.noKeysYet),
             ],
           ),
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: OwSpinner(large: true)),
           error: (error, stack) => Center(child: Text(l.keyFailed)),
         ),
       ),

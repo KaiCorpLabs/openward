@@ -155,6 +155,7 @@ class Settings {
     this.textScale = 1,
     this.lineHeight = 1.2,
     this.minimumContrast = true,
+    this.systemContrast = true,
     this.motion = MotionChoice.system,
     this.cursor = CursorChoice.block,
     this.cursorBlink = false,
@@ -216,6 +217,10 @@ class Settings {
 
   /// Terminal text that does not read on its background is made to.
   final bool minimumContrast;
+
+  /// «Alto contraste» takes the place of any theme while the system asks
+  /// for more contrast.
+  final bool systemContrast;
   final MotionChoice motion;
   final CursorChoice cursor;
   final bool cursorBlink;
@@ -321,6 +326,7 @@ class Settings {
     double? textScale,
     double? lineHeight,
     bool? minimumContrast,
+    bool? systemContrast,
     MotionChoice? motion,
     CursorChoice? cursor,
     bool? cursorBlink,
@@ -359,6 +365,7 @@ class Settings {
     textScale: textScale ?? this.textScale,
     lineHeight: lineHeight ?? this.lineHeight,
     minimumContrast: minimumContrast ?? this.minimumContrast,
+    systemContrast: systemContrast ?? this.systemContrast,
     motion: motion ?? this.motion,
     cursor: cursor ?? this.cursor,
     cursorBlink: cursorBlink ?? this.cursorBlink,
@@ -419,6 +426,7 @@ class Settings {
     'text_scale': textScale,
     'line_height': lineHeight,
     'minimum_contrast': minimumContrast,
+    'system_contrast': systemContrast,
     'motion': motion.name,
     'cursor': cursor.name,
     'cursor_blink': cursorBlink,
@@ -492,6 +500,7 @@ class Settings {
       textScale: number('text_scale', 0.8, 2, d.textScale),
       lineHeight: number('line_height', 1, 2, d.lineHeight),
       minimumContrast: flag('minimum_contrast', d.minimumContrast),
+      systemContrast: flag('system_contrast', d.systemContrast),
       motion: pick(MotionChoice.values, 'motion', d.motion),
       cursor: pick(CursorChoice.values, 'cursor', d.cursor),
       cursorBlink: flag('cursor_blink', d.cursorBlink),

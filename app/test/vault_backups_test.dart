@@ -422,7 +422,14 @@ void main() {
     await t.pumpAndSettle();
     // Not before there is a copy.
     final go = find.byKey(const ValueKey('startOver.go'));
-    expect(t.widget<FilledButton>(go).onPressed, isNull);
+    expect(
+      t
+          .widget<FilledButton>(
+            find.descendant(of: go, matching: find.byType(FilledButton)),
+          )
+          .onPressed,
+      isNull,
+    );
     await t.ensureVisible(find.byKey(const ValueKey('startOver.ready')));
     await t.tap(find.byKey(const ValueKey('startOver.ready')));
     await t.pump();

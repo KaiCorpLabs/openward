@@ -14,6 +14,7 @@ import 'package:vaelik/hosts/editors.dart';
 import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart' show securityView;
 import 'lock_fakes.dart';
@@ -126,6 +127,34 @@ void main() {
     form.drop('identity');
     await tester.pump();
     expect(find.text('user-of-ops'), findsNothing);
+    await endPhone(tester);
+  });
+
+  testWidgets('the chosen identity is on a fill where its note reads', (
+    tester,
+  ) async {
+    final form = await open(tester, 'db');
+    form.update(() {
+      form.setHere.add('identity');
+      form.identity = IdentityChoice.none;
+    });
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('settings.identity.'));
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    final row = tester.widget<Ink>(
+      find
+          .ancestor(
+            of: find.text(AppLocalizationsEs().identityNoneNote),
+            matching: find.byType(Ink),
+          )
+          .first,
+    );
+    expect(
+      (row.decoration! as BoxDecoration).color,
+      OwThemes.grafito.colors.selected,
+    );
     await endPhone(tester);
   });
 

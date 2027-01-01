@@ -9,6 +9,7 @@ import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/key_bar.dart';
 import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/palette.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart';
@@ -43,7 +44,7 @@ void main() {
     late _Target target;
     late int buzzes;
 
-    Future<void> start(WidgetTester tester) async {
+    Future<void> start(WidgetTester tester, [OwTheme? theme]) async {
       target = _Target();
       buzzes = 0;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -66,7 +67,7 @@ void main() {
         ..keyBar = target;
       await tester.pumpWidget(
         MaterialApp(
-          theme: materialTheme(OwThemes.grafito),
+          theme: materialTheme(theme ?? OwThemes.grafito),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Align(
@@ -158,6 +159,36 @@ void main() {
       expect(target.keys.toSet(), {(Hid.arrowLeft, Mods.ctrl)});
       expect(stickyMods.held(Mods.ctrl), isFalse);
     });
+
+    for (final theme in OwThemes.all.values) {
+      testWidgets('${theme.id}: a key reads, held or not, and its edge shows', (
+        tester,
+      ) async {
+        await start(tester, theme);
+        stickyMods.tap(Mods.ctrl);
+        await tester.pump();
+        final c = theme.colors;
+        for (final (label, ink) in [('Esc', c.text), ('Ctrl', c.onPrimary)]) {
+          final text = find.text(label);
+          final key = tester.widget<Material>(
+            find.ancestor(of: text, matching: find.byType(Material)).first,
+          );
+          expect(tester.widget<Text>(text).style!.color, ink);
+          expect(
+            TermPalette.contrast(ink, key.color!),
+            greaterThanOrEqualTo(4.5),
+            reason: label,
+          );
+          final side = (key.shape! as RoundedRectangleBorder).side;
+          final edge = side.style == BorderStyle.none ? key.color! : side.color;
+          expect(
+            TermPalette.contrast(edge, c.surface),
+            greaterThanOrEqualTo(3),
+            reason: label,
+          );
+        }
+      });
+    }
 
     testWidgets('every key is 44 by 44 or more', (tester) async {
       await start(tester);

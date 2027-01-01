@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform.dart';
 import '../core/providers.dart';
-import '../terminal/palette.dart';
 
 import '../l10n/l10n.dart';
 import '../terminal/controller.dart';
@@ -367,7 +366,6 @@ class _DividerState extends State<_Divider> {
         : _hover;
     return Tooltip(
       message: context.l10n.dividerHint,
-      waitDuration: OwMotion.hint,
       child: MouseRegion(
         cursor: across
             ? SystemMouseCursors.resizeColumn
@@ -441,7 +439,7 @@ class _GridSize extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               color: c.raised,
-              border: Border.all(color: c.control),
+              border: Border.all(color: c.outline),
               borderRadius: BorderRadius.circular(context.ow.shape.round),
             ),
             child: Text(
@@ -563,12 +561,7 @@ class _BroadcastBanner extends ConsumerWidget {
       );
     }
 
-    // Ink on the warning color, whichever reads better.
-    final ink =
-        TermPalette.contrast(const Color(0xFF1E1408), c.warn) >=
-            TermPalette.contrast(const Color(0xFFFFFFFF), c.warn)
-        ? const Color(0xFF1E1408)
-        : const Color(0xFFFFFFFF);
+    final ink = c.onWarn;
     return Container(
       margin: const EdgeInsets.fromLTRB(OwSpace.s3, OwSpace.s3, OwSpace.s3, 0),
       padding: const EdgeInsets.fromLTRB(
@@ -583,8 +576,8 @@ class _BroadcastBanner extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.podcasts, size: 16, color: ink),
-          const SizedBox(width: 10),
+          Icon(Icons.podcasts, size: OwIcon.normal, color: ink),
+          const SizedBox(width: OwSpace.s5),
           Expanded(
             // Read aloud when the panes change, not at each title that a
             // shell sets.
@@ -597,7 +590,7 @@ class _BroadcastBanner extends ConsumerWidget {
                   listenable: paneTitles(panes),
                   builder: (context, _) => Text(
                     says(),
-                    style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+                    style: TextStyle(color: ink, fontWeight: OwWeight.strong),
                   ),
                 ),
               ),
@@ -822,7 +815,7 @@ class PaneContent extends ConsumerWidget {
                   ? null
                   : BorderRadius.circular(ow.shape.radiusLarge),
               border: tight ? null : Border.all(color: ow.colors.border),
-              boxShadow: tight ? null : OwElevation.card,
+              boxShadow: tight ? null : OwElevation.card(ow.colors),
             ),
             child: terminal,
           );

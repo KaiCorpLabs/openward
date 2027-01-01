@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,7 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/app.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/security/boundary.dart';
+import 'package:vaelik/src/rust/api/app.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/startup.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/tokens.dart';
 import 'package:vaelik/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
@@ -73,6 +78,77 @@ void main() {
     ]) {
       await change((s) => s.copyWith(motion: choice));
       expect(MediaQuery.disableAnimationsOf(inside()), still);
+    }
+  });
+
+  testWidgets('a system that asks for more contrast gets Alto contraste, '
+      'unless the setting says no', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final container = await pumpApp(tester, LockCore(), seenNews: newsVersion);
+    String shown() =>
+        Theme.of(tester.element(find.byType(VaultBoundary)))
+            .extension<OwTheme>()!
+            .id;
+    Future<void> change(Settings Function(Settings) f) async {
+      container.read(settingsProvider.notifier).update(f);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> ask(bool contrast) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(highContrast: contrast);
+      await tester.pumpAndSettle();
+    }
+
+    // A theme picked by hand gives way too.
+    await change(
+      (s) => s.copyWith(theme: ThemeChoice.dark, darkTheme: 'fosforo'),
+    );
+    expect(shown(), 'fosforo');
+    await ask(true);
+    expect(shown(), 'contraste-oscuro');
+    await change((s) => s.copyWith(theme: ThemeChoice.light));
+    expect(shown(), 'contraste-claro');
+
+    await change((s) => s.copyWith(systemContrast: false));
+    expect(shown(), 'papel');
+    await change((s) => s.copyWith(systemContrast: true));
+    expect(shown(), 'contraste-claro');
+    await ask(false);
+    expect(shown(), 'papel');
+    expect(container.read(settingsProvider).darkTheme, 'fosforo');
+  });
+
+  testWidgets('the window starts in Alto contraste when the app will be', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('app_theme');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(highContrast: true);
+    for (final (follows, theme) in [
+      (true, OwThemes.contrasteOscuro),
+      (false, OwThemes.grafito),
+    ]) {
+      File('${dir.path}/settings.json')
+          .writeAsStringSync('{"theme": "dark", "system_contrast": $follows}');
+      await tester.pumpWidget(
+        Startup(
+          dataDir: () async => dir.path,
+          open: (_) => Completer<Vaelik>().future,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<ColoredBox>(find.byType(ColoredBox)).color,
+        theme.colors.surface,
+      );
+      await tester.pumpWidget(const SizedBox());
     }
   });
 }

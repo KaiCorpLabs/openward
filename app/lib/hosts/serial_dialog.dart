@@ -70,10 +70,9 @@ class _SerialOpenState extends ConsumerState<_SerialOpen> {
     final l = context.l10n;
     final c = context.ow.colors;
     return AlertDialog(
-      icon: Icon(Icons.cable, color: c.textMuted),
       title: Text(l.serialOpenTitle),
       content: SizedBox(
-        width: 420,
+        width: OwSize.dialog,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

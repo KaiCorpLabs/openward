@@ -9,7 +9,10 @@ import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/tabs/drag.dart';
 import 'package:vaelik/tabs/tab_strip.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/palette.dart';
 import 'package:vaelik/ui/double_click.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/tokens.dart';
 
 import 'phone.dart';
 
@@ -37,7 +40,11 @@ void main() {
   Finder cross(String name) =>
       find.descendant(of: tab(name), matching: find.byIcon(Icons.close));
 
-  Future<void> show(WidgetTester tester, List<String> names) async {
+  Future<void> show(
+    WidgetTester tester,
+    List<String> names, {
+    OwTheme? theme,
+  }) async {
     for (final (i, name) in names.indexed) {
       tabs
         ..openLocal()
@@ -47,6 +54,7 @@ void main() {
       tester,
       ref,
       size: tablet,
+      theme: theme,
       home: const Scaffold(
         body: Align(alignment: Alignment.topLeft, child: TabStrip()),
       ),
@@ -65,6 +73,44 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
+
+  /// The box that a tab is drawn on.
+  BoxDecoration box(WidgetTester tester, String name) =>
+      tester
+              .widgetList<Container>(
+                find.ancestor(
+                  of: find.text(name),
+                  matching: find.byType(Container),
+                ),
+              )
+              .first
+              .decoration!
+          as BoxDecoration;
+
+  for (final style in [TabStyle.block, TabStyle.pill]) {
+    testWidgets('the active tab reads on its fill (${style.name})', (
+      tester,
+    ) async {
+      // Its accent and its main button ask for different inks.
+      final theme = OwThemes.papel.copyWith(shape: OwShape(tabs: style));
+      await show(tester, ['a', 'b'], theme: theme);
+      final ink = tester.widget<Text>(find.text('b')).style!.color!;
+      expect(
+        TermPalette.contrast(ink, box(tester, 'b').color!),
+        greaterThanOrEqualTo(4.5),
+      );
+      await end(tester);
+    });
+  }
+
+  testWidgets('a theme of square corners has square tabs', (tester) async {
+    final theme = OwThemes.grafito.copyWith(
+      shape: const OwShape(radiusSmall: 0, radius: 0, radiusLarge: 0),
+    );
+    await show(tester, ['a', 'b'], theme: theme);
+    expect(box(tester, 'b').borderRadius, BorderRadius.zero);
+    await end(tester);
+  });
 
   testWidgets('the × of a tab behind closes it at once, and leaves the one '
       'in front', (tester) async {

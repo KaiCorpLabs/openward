@@ -502,7 +502,7 @@ class _PanePickerState extends ConsumerState<PanePicker> {
               padding: const EdgeInsets.all(OwSpace.s6),
               decoration: BoxDecoration(
                 color: c.raised,
-                border: Border.all(color: c.control),
+                border: Border.all(color: c.outline),
                 borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
               ),
               child: Column(

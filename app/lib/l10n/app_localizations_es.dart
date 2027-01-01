@@ -2447,15 +2447,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get importingNow => 'Importando…';
 
   @override
-  String get inDark => 'En oscuro';
-
-  @override
   String inGroup(String name) {
     return 'en el grupo $name';
   }
-
-  @override
-  String get inLight => 'En claro';
 
   @override
   String inWhere(String where) {
@@ -3026,9 +3020,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get licenses => 'Licencias';
-
-  @override
-  String get lightAndDark => 'Claro y oscuro';
 
   @override
   String get lineHeight => 'Interlineado del terminal';
@@ -6542,6 +6533,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get systemByOsRelease => 'Por /etc/os-release:';
 
   @override
+  String get systemContrast => 'Alto contraste si lo pide el sistema';
+
+  @override
+  String get systemContrastHelp =>
+      'Usa el tema Alto contraste mientras el sistema tenga activado el aumento de contraste.';
+
+  @override
   String get systemDetectAgain => 'Volver a deducirlo al conectar';
 
   @override
@@ -6734,13 +6732,29 @@ class AppLocalizationsEs extends AppLocalizations {
   String get themeDark => 'Oscuro';
 
   @override
+  String get themeForDark => 'Tema en oscuro';
+
+  @override
+  String get themeForLight => 'Tema en claro';
+
+  @override
   String get themeHelp => 'En claro, Papel; en oscuro, Grafito.';
 
   @override
   String get themeLight => 'Claro';
 
   @override
+  String get themeSlotHiddenDark => 'Se verá cuando el sistema esté en oscuro.';
+
+  @override
+  String get themeSlotHiddenLight => 'Se verá cuando el sistema esté en claro.';
+
+  @override
   String get themeSystem => 'Seguir al sistema';
+
+  @override
+  String get themeSystemContrast =>
+      'Ahora ves Alto contraste porque lo pide el sistema. Puedes evitarlo más abajo, en Accesibilidad.';
 
   @override
   String themeVariant(String name, String variant) {
@@ -7159,13 +7173,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get variantDark => 'oscuro';
 
   @override
-  String get variantDarkOnly => 'Oscuro';
-
-  @override
   String get variantLight => 'claro';
-
-  @override
-  String get variantLightOnly => 'Claro';
 
   @override
   String get verificationTitle => 'Verificación';

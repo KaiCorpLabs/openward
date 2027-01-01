@@ -259,16 +259,8 @@ class _OriginState extends State<_Origin> {
           padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
           child: Row(
             children: [
-              const SizedBox(
-                width: 34,
-                child: Center(
-                  child: SizedBox.square(
-                    dimension: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 34, child: Center(child: OwSpinner())),
+              const SizedBox(width: OwSpace.s6),
               Expanded(
                 child: Semantics(
                   liveRegion: true,

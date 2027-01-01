@@ -256,8 +256,11 @@ class _KeyState extends State<_Key> {
         selected: on,
         label: widget.semantics,
         child: Material(
-          color: on ? c.primary : c.control,
-          borderRadius: BorderRadius.circular(ow.shape.radius),
+          color: on ? c.primary : c.raised,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ow.shape.radius),
+            side: on ? BorderSide.none : BorderSide(color: c.control),
+          ),
           // An arrow goes as the finger lands, not as it leaves. Through
           // the tap's gesture and not the bare pointer: it waits a moment
           // while the finger may be scrolling the bar, and scrolling, or
@@ -286,7 +289,7 @@ class _KeyState extends State<_Key> {
                               fontSize: OwText.title,
                               fontWeight: widget.locked
                                   ? FontWeight.w700
-                                  : FontWeight.w500,
+                                  : OwWeight.medium,
                               decoration: widget.locked
                                   ? TextDecoration.underline
                                   : null,
