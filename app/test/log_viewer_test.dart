@@ -14,6 +14,7 @@ import 'package:vaelik/logs/log_viewer.dart';
 import 'package:vaelik/src/rust/api/logs.dart';
 import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/find_bar.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/ui/tokens.dart';
 import 'package:vaelik/welcome/whats_new.dart';
@@ -94,6 +95,21 @@ void main() {
     await finger.up();
     await tester.pump();
   }
+
+  testWidgets('the find bar keeps to the recording in a narrow window', (
+    tester,
+  ) async {
+    final (viewer, _) = await watch(tester, commands: 3);
+    tester.view.physicalSize = const Size(900, 900);
+    viewer.terminal.openFind();
+    await tester.pump();
+    await tester.pump();
+    final commands = tester.getRect(find.byType(CustomScrollView));
+    final bar = tester.getRect(find.byType(FindBar));
+    expect(bar.left, greaterThan(commands.right));
+    expect(bar.right, lessThan(900));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('RG-114: dragging along the timeline', (tester) async {
     final (viewer, player) = await watch(tester);

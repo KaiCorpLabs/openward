@@ -5,6 +5,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/settings.dart';
+import '../l10n/l10n.dart';
 import '../tabs/tabs.dart';
 
 /// What the sidebar is doing besides its setting.
@@ -112,6 +113,13 @@ class SidebarNotifier extends Notifier<SidebarState> {
         .update((s) => s.copyWith(sidebarWidth: width.roundToDouble()));
   }
 
+  /// `by` px wider, or narrower if negative, and saved: what the edge does
+  /// for who does not drag it.
+  void resizeBy(double by) {
+    drag((state.dragWidth ?? ref.read(settingsProvider).sidebarWidth) + by);
+    endDrag();
+  }
+
   void resetWidth() => ref
       .read(settingsProvider.notifier)
       .update((s) => s.copyWith(sidebarWidth: Settings.defaultSidebarWidth));
@@ -158,6 +166,16 @@ final sidebarWidthProvider = Provider<double>(
   (ref) =>
       ref.watch(sidebarProvider.select((s) => s.dragWidth)) ??
       ref.watch(settingsProvider.select((s) => s.sidebarWidth)),
+);
+
+/// What each step without dragging adds to the sidebar's width, in px.
+const double sidebarStep = 20;
+
+/// The width after `steps` of them from `width`, as a screen reader says it.
+String sidebarAfter(AppLocalizations l, double width, int steps) => l.pixels(
+  (width + steps * sidebarStep)
+      .clamp(Settings.minSidebarWidth, Settings.maxSidebarWidth)
+      .round(),
 );
 
 /// The width of the rail of icons.

@@ -10,8 +10,10 @@ import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/pane_header.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/keys.dart' show terminalKeysFirst;
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/window/menu_bar.dart';
+import 'package:vaelik/window/shortcut_table.dart';
 
 import 'address_fake.dart';
 import 'fakes.dart';
@@ -91,7 +93,14 @@ void main() {
 
       final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
       final topLabels = [for (final m in bar.menus) m.label];
-      expect(topLabels, ['Vaelik', 'Archivo', 'Ver', 'Ventana', 'Ayuda']);
+      expect(topLabels, [
+        'Vaelik',
+        'Archivo',
+        'Ver',
+        'Pestaña',
+        'Ventana',
+        'Ayuda',
+      ]);
 
       final all = _flatten(bar.menus);
       final provided = all
@@ -168,10 +177,7 @@ void main() {
       final all = _flatten(bar.menus);
 
       final prefs = all.firstWhere((m) => m.label == 'Ajustes…');
-      expect(
-        prefs.shortcut,
-        const SingleActivator(LogicalKeyboardKey.comma, meta: true),
-      );
+      expect(prefs.shortcut, same(AppShortcut.settings.mac.first));
       prefs.onSelected!();
       expect(
         container.read(tabsProvider).current,
@@ -179,13 +185,192 @@ void main() {
       );
 
       final lockItem = all.firstWhere((m) => m.label == 'Bloquear vault');
-      expect(
-        lockItem.shortcut,
-        const SingleActivator(LogicalKeyboardKey.keyL, meta: true),
-      );
+      expect(lockItem.shortcut, same(AppShortcut.lockVault.mac.first));
       lockItem.onSelected!();
       await tester.pump();
       expect(app.security.phase, VaultPhase.locked);
+    },
+  );
+
+  PlatformMenuItem item(WidgetTester tester, String label) => _flatten(
+    tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar)).menus,
+  ).firstWhere((m) => m.label == label);
+
+  /// Takes the window away and lets what closing a session leaves end.
+  Future<void> end(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 2));
+  }
+
+  for (final profile in [ShortcutProfile.mac, ShortcutProfile.pc]) {
+    testWidgets(
+      'its shortcuts are those of the window, ${profile.name}',
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      (tester) async {
+        final container = fakeContainer(_SecurityCore(VaultPhase.unlocked));
+        container
+            .read(settingsProvider.notifier)
+            .update((s) => s.copyWith(shortcutProfile: profile));
+        await tester.pumpWidget(
+          wrap(container, const OwMenuBar(child: Scaffold())),
+        );
+        for (final (label, shortcut) in [
+          ('Ajustes…', AppShortcut.settings),
+          ('Bloquear vault', AppShortcut.lockVault),
+          ('Paleta de comandos', AppShortcut.palette),
+          ('Igualar tamaños', AppShortcut.equalizePanes),
+          ('Agrandar el panel', AppShortcut.growPane),
+          ('Encoger el panel', AppShortcut.shrinkPane),
+          ('Pestaña siguiente', AppShortcut.nextTab),
+          ('Pestaña anterior', AppShortcut.previousTab),
+        ]) {
+          expect(
+            item(tester, label).shortcut,
+            same(shortcut.menu),
+            reason: label,
+          );
+        }
+        final bar = tester.widget<PlatformMenuBar>(
+          find.byType(PlatformMenuBar),
+        );
+        for (final m in _flatten(bar.menus)) {
+          if (m is PlatformProvidedMenuItem || m.shortcut == null) continue;
+          expect(
+            AppShortcut.values.any((s) => identical(s.menu, m.shortcut)),
+            isTrue,
+            reason: m.label,
+          );
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'it leaves to the terminal the keys that go there first',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (tester) async {
+      final container = fakeContainer(_SecurityCore(VaultPhase.legacy));
+      void set(Settings Function(Settings) change) =>
+          container.read(settingsProvider.notifier).update(change);
+      addTearDown(() => terminalKeysFirst = false);
+      set((s) => s.copyWith(shortcutProfile: ShortcutProfile.pc));
+      await tester.pumpWidget(
+        wrap(container, const OwMenuBar(child: Scaffold())),
+      );
+      expect(item(tester, 'Pestaña siguiente').shortcut, isNotNull);
+
+      set((s) => s.copyWith(terminalKeysFirst: true));
+      await tester.pump();
+      for (final label in ['Ajustes…', 'Pestaña siguiente']) {
+        expect(item(tester, label).shortcut, isNull, reason: label);
+      }
+      expect(item(tester, 'Paleta de comandos').shortcut, isNotNull);
+
+      // A Mac's are never the program's.
+      set((s) => s.copyWith(shortcutProfile: ShortcutProfile.mac));
+      await tester.pump();
+      expect(item(tester, 'Pestaña siguiente').shortcut, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'the Tab menu does what applies to the tab in front',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (tester) async {
+      final container = fakeContainer(_SecurityCore(VaultPhase.legacy));
+      final tabs = container.read(tabsProvider.notifier);
+      await tester.pumpWidget(
+        wrap(container, const OwMenuBar(child: Scaffold())),
+      );
+      const all = [
+        'Renombrar…',
+        'Duplicar',
+        'Separar los paneles en pestañas',
+        'Cerrar las demás',
+        'Pestaña siguiente',
+        'Pestaña anterior',
+      ];
+      List<String> on() => [
+        for (final label in all)
+          if (item(tester, label).onSelected != null) label,
+      ];
+      expect(on(), isEmpty);
+
+      tabs.openPage(PageKind.hosts);
+      await tester.pump();
+      expect(on(), isEmpty);
+
+      tabs.openLocal();
+      await tester.pump();
+      expect(on(), [
+        'Renombrar…',
+        'Duplicar',
+        'Cerrar las demás',
+        'Pestaña siguiente',
+        'Pestaña anterior',
+      ]);
+      item(tester, 'Pestaña siguiente').onSelected!();
+      await tester.pump();
+      expect(container.read(tabsProvider).active, 0);
+      item(tester, 'Pestaña anterior').onSelected!();
+      await tester.pump();
+      expect(container.read(tabsProvider).active, 1);
+
+      item(tester, 'Renombrar…').onSelected!();
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'build');
+      await tester.tap(find.text('Renombrar'));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(tabsProvider).currentSession!.displayTitle,
+        'build',
+      );
+
+      tabs.split(Axis.horizontal);
+      await tester.pump();
+      expect(on(), contains('Separar los paneles en pestañas'));
+      item(tester, 'Separar los paneles en pestañas').onSelected!();
+      await tester.pump();
+      expect(container.read(tabsProvider).tabs, hasLength(3));
+
+      item(tester, 'Cerrar las demás').onSelected!();
+      await tester.pumpAndSettle();
+      expect(container.read(tabsProvider).tabs, hasLength(1));
+      await end(tester);
+    },
+  );
+
+  testWidgets(
+    'the View menu follows the panes of the tab in front',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (tester) async {
+      final container = fakeContainer(_SecurityCore(VaultPhase.legacy));
+      final tabs = container.read(tabsProvider.notifier);
+      await tester.pumpWidget(
+        wrap(container, const OwMenuBar(child: Scaffold())),
+      );
+      tabs.openLocal();
+      await tester.pump();
+      expect(item(tester, 'Agrandar el panel').onSelected, isNull);
+
+      tabs.split(Axis.horizontal);
+      await tester.pump();
+      final panes = (container.read(tabsProvider).current! as SessionTab).panes;
+      double share() => (panes.root as PaneSplit).ratio;
+      // The new one, on the right, has the keyboard.
+      item(tester, 'Agrandar el panel').onSelected!();
+      expect(share(), closeTo(0.45, 1e-9));
+      item(tester, 'Encoger el panel').onSelected!();
+      expect(share(), closeTo(0.5, 1e-9));
+
+      tabs.toggleMaximize();
+      await tester.pump();
+      expect(item(tester, 'Volver a los paneles').onSelected, isNotNull);
+      expect(item(tester, 'Agrandar el panel').onSelected, isNull);
+      tabs.toggleMaximize();
+      await tester.pump();
+      expect(item(tester, 'Maximizar el panel').onSelected, isNotNull);
+      await end(tester);
     },
   );
 

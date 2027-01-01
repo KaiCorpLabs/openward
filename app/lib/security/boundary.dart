@@ -15,6 +15,7 @@ import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' show quitQuestionProvider;
 import '../tabs/tabs.dart';
 import '../ui/undo.dart' show dropUndoUntilLock;
+import '../window/shortcut_table.dart';
 import 'backups.dart';
 import 'lock_routes.dart';
 import 'quarantine.dart';
@@ -297,14 +298,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     });
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(
-          LogicalKeyboardKey.keyL,
-          control: true,
-          alt: true,
-        ): () =>
-            unawaited(lock()),
-        const SingleActivator(LogicalKeyboardKey.keyL, meta: true): () =>
-            unawaited(lock()),
+        const AppActivator(AppShortcut.lockVault): () => unawaited(lock()),
       },
       child: Listener(
         onPointerDown: (_) => activity(),

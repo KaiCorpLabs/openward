@@ -23,7 +23,9 @@ import '../src/rust/api/app.dart' show Vaelik;
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 import '../terminal/keys.dart';
+import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'log_viewer.dart';
@@ -280,14 +282,16 @@ class _LogsPageState extends ConsumerState<LogsPage> {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final narrow = short || box.maxWidth < 760;
-                    final list = _list(
-                      context,
-                      shown,
-                      hits,
-                      selected,
-                      hit,
-                      narrow: narrow,
-                      top: short ? top : const [],
+                    final list = RowsFocus(
+                      child: _list(
+                        context,
+                        shown,
+                        hits,
+                        selected,
+                        hit,
+                        narrow: narrow,
+                        top: short ? top : const [],
+                      ),
                     );
                     if (narrow) return list;
                     return Row(
@@ -593,7 +597,9 @@ class _LogsPageState extends ConsumerState<LogsPage> {
           ? () => _open(e)
           : null,
       onHit: narrow ? (h) => _open(e, at: h.at) : (h) => _select(e, h),
-      onOpen: () => _open(e, at: e.id == selected?.id ? hit?.at : null),
+      onOpen: narrow || !e.recorded
+          ? null
+          : () => _open(e, at: e.id == selected?.id ? hit?.at : null),
       onMenu: (at) => unawaited(_menu(e, at)),
       onDelete: () {
         // The keyboard may be on another than the one chosen.
@@ -661,7 +667,10 @@ class _Row extends StatefulWidget {
 
   /// Null for its menu.
   final VoidCallback? onTap;
-  final VoidCallback onOpen;
+
+  /// A double click's; null if one click opens it already, or there is
+  /// nothing to open.
+  final VoidCallback? onOpen;
   final ValueChanged<LogHit> onHit;
 
   /// Its menu, at a point of the screen.
@@ -674,16 +683,24 @@ class _Row extends StatefulWidget {
 
 class _RowState extends State<_Row> {
   final _focus = FocusNode(debugLabel: 'log');
+  final _clicks = DoubleClicks();
+
+  /// Those on the lines found in it: a press on one is also told to the row.
+  final _hitClicks = DoubleClicks();
 
   @override
   void dispose() {
     _focus.dispose();
+    _clicks.dispose();
+    _hitClicks.dispose();
     super.dispose();
   }
 
   /// A click leaves the keyboard on it, for Supr.
   void _tap() {
     if (!touchFirst) _focus.requestFocus();
+    final open = widget.onOpen;
+    if (_clicks.second(widget.entry.id) && open != null) return open();
     final tap = widget.onTap;
     tap == null ? _menuUnder(context) : tap();
   }
@@ -703,14 +720,22 @@ class _RowState extends State<_Row> {
       onLongPressStart: touchFirst
           ? (d) => widget.onMenu(d.globalPosition)
           : null,
-      child: CallbackShortcuts(
+      child: RowKeys(
+        focusNode: _focus,
+        onMenu: widget.onMenu,
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.delete): widget.onDelete,
+          const SingleActivator(
+            LogicalKeyboardKey.delete,
+            includeRepeats: false,
+          ): widget.onDelete,
           if (macShortcuts)
-            const SingleActivator(LogicalKeyboardKey.backspace, meta: true):
-                widget.onDelete,
+            const SingleActivator(
+              LogicalKeyboardKey.backspace,
+              meta: true,
+              includeRepeats: false,
+            ): widget.onDelete,
         },
-        child: _row(
+        builder: (context, _) => _row(
           context,
           // On a phone, or with no room for it, the long press has the menu.
           more:
@@ -768,8 +793,8 @@ class _RowState extends State<_Row> {
       child: Material(
         color: selected ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(ow.shape.radius),
-        // The button beside what opens it, not in it: a click on it would
-        // wait to be a double one.
+        // The button beside what opens it, not in it: with the pointer on
+        // one, the other does not light.
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -777,8 +802,9 @@ class _RowState extends State<_Row> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(ow.shape.radius),
                 focusNode: _focus,
+                onTapDown: (_) => _clicks.down(e.id),
+                onTapCancel: _clicks.cancel,
                 onTap: _tap,
-                onDoubleTap: e.recorded ? widget.onOpen : null,
                 child: Opacity(
                   opacity: e.recorded || open ? 1 : 0.8,
                   child: Container(
@@ -849,7 +875,14 @@ class _RowState extends State<_Row> {
                                   _HitLine(
                                     hit: h,
                                     chosen: widget.chosenHit == h,
-                                    onTap: () => widget.onHit(h),
+                                    onTapDown: () => _hitClicks.down(h),
+                                    onTapCancel: _hitClicks.cancel,
+                                    onTap: () {
+                                      widget.onHit(h);
+                                      if (_hitClicks.second(h)) {
+                                        widget.onOpen?.call();
+                                      }
+                                    },
                                   ),
                                 if (hits.total > 3)
                                   Text(
@@ -943,17 +976,23 @@ class _HitLine extends StatelessWidget {
   const _HitLine({
     required this.hit,
     required this.chosen,
+    required this.onTapDown,
+    required this.onTapCancel,
     required this.onTap,
   });
 
   final LogHit hit;
   final bool chosen;
+  final VoidCallback onTapDown;
+  final VoidCallback onTapCancel;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
     return InkWell(
+      onTapDown: (_) => onTapDown(),
+      onTapCancel: onTapCancel,
       onTap: onTap,
       child: Container(
         constraints: BoxConstraints(minHeight: OwSize.control(0)),

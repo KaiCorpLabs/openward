@@ -1724,6 +1724,12 @@ abstract class AppLocalizations {
   /// **'Arrastra para cambiar el tamaño · doble clic: mitad y mitad'**
   String get dividerHint;
 
+  /// No description provided for @dividerLabel.
+  ///
+  /// In es, this message translates to:
+  /// **'Reparto entre paneles'**
+  String get dividerLabel;
+
   /// No description provided for @dontTrust.
   ///
   /// In es, this message translates to:
@@ -2617,6 +2623,12 @@ abstract class AppLocalizations {
   /// **'Grupo «{name}» eliminado'**
   String groupDeleted(String name);
 
+  /// No description provided for @growPane.
+  ///
+  /// In es, this message translates to:
+  /// **'Agrandar el panel'**
+  String get growPane;
+
   /// No description provided for @hostDeleted.
   ///
   /// In es, this message translates to:
@@ -2653,11 +2665,23 @@ abstract class AppLocalizations {
   /// **'Escribe el salto como usuario@host:puerto.'**
   String get jumpInvalid;
 
+  /// No description provided for @keyMenu.
+  ///
+  /// In es, this message translates to:
+  /// **'Menú'**
+  String get keyMenu;
+
   /// No description provided for @logAddressUnclear.
   ///
   /// In es, this message translates to:
   /// **'El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.'**
   String get logAddressUnclear;
+
+  /// No description provided for @menuTab.
+  ///
+  /// In es, this message translates to:
+  /// **'Pestaña'**
+  String get menuTab;
 
   /// No description provided for @nameNotText.
   ///
@@ -6937,11 +6961,23 @@ abstract class AppLocalizations {
   /// **'elegir'**
   String get paletteChoose;
 
+  /// No description provided for @paletteCloseOtherTabs.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar las demás pestañas'**
+  String get paletteCloseOtherTabs;
+
   /// No description provided for @paletteDo.
   ///
   /// In es, this message translates to:
   /// **'hacer'**
   String get paletteDo;
+
+  /// No description provided for @paletteDuplicateTab.
+  ///
+  /// In es, this message translates to:
+  /// **'Duplicar la pestaña'**
+  String get paletteDuplicateTab;
 
   /// No description provided for @paletteForget.
   ///
@@ -6996,6 +7032,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Recientes'**
   String get paletteRecent;
+
+  /// No description provided for @paletteRenameTab.
+  ///
+  /// In es, this message translates to:
+  /// **'Renombrar la pestaña…'**
+  String get paletteRenameTab;
 
   /// No description provided for @paletteRun.
   ///
@@ -8508,6 +8550,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'No se han podido guardar los ajustes. Los cambios valen hasta que cierres Vaelik.'**
   String get settingsNotSaved;
+
+  /// No description provided for @shrinkPane.
+  ///
+  /// In es, this message translates to:
+  /// **'Encoger el panel'**
+  String get shrinkPane;
+
+  /// No description provided for @sidebarNarrower.
+  ///
+  /// In es, this message translates to:
+  /// **'Más estrecha'**
+  String get sidebarNarrower;
+
+  /// No description provided for @sidebarWider.
+  ///
+  /// In es, this message translates to:
+  /// **'Más ancha'**
+  String get sidebarWider;
 
   /// No description provided for @snippetReviewHelp.
   ///
@@ -10060,8 +10120,14 @@ abstract class AppLocalizations {
   /// No description provided for @terminalShortcuts.
   ///
   /// In es, this message translates to:
-  /// **'{key}F busca en el terminal y su historial. {key}+ y {key}− cambian el tamaño de la letra de la pestaña, y {key}0 lo devuelve. Con {key} pulsado, un clic abre un enlace.'**
-  String terminalShortcuts(String key);
+  /// **'{find} busca en el terminal y su historial. {bigger} y {smaller} cambian el tamaño de la letra de la pestaña, y {reset} lo devuelve. Con {link} pulsado, un clic abre un enlace.'**
+  String terminalShortcuts(
+    String find,
+    String bigger,
+    String smaller,
+    String reset,
+    String link,
+  );
 
   /// No description provided for @termType.
   ///

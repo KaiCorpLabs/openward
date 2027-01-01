@@ -5,13 +5,19 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart';
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
 import '../terminal/controller.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart' show textWidth;
 
 /// Search through the terminal and its history (⌘F). Enter goes to the
 /// next match towards older output, Shift+Enter back; Esc closes.
+///
+/// As wide as it is let be, up to a limit. In a narrow pane it is what is
+/// searched for that stays: the count goes first and then the arrows, which
+/// Enter does too.
 class FindBar extends StatefulWidget {
   const FindBar({super.key, required this.controller});
 
@@ -84,6 +90,7 @@ class _FindBarState extends State<FindBar> {
         : _c.findSelected != null
         ? l.findCount(_c.findSelected!, _c.findTotal)
         : l.findTotal(_c.findTotal);
+    final countStyle = TextStyle(fontSize: OwText.small, color: c.textMuted);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _c.closeFind,
@@ -92,7 +99,7 @@ class _FindBarState extends State<FindBar> {
             _step(older: false),
       },
       child: Container(
-        width: 380,
+        constraints: const BoxConstraints(maxWidth: 380),
         padding: const EdgeInsets.fromLTRB(
           OwSpace.s5,
           OwSpace.s2,
@@ -105,57 +112,75 @@ class _FindBarState extends State<FindBar> {
           border: Border.all(color: c.control),
           boxShadow: OwElevation.raised,
         ),
-        child: Row(
-          children: [
-            Icon(Icons.search, size: 16, color: c.textSubtle),
-            const SizedBox(width: 6),
-            Expanded(
-              child: TextField(
-                key: const ValueKey('find.text'),
-                controller: _text,
-                focusNode: _focus,
-                autofocus: true,
-                onChanged: _changed,
-                style: const TextStyle(fontSize: OwText.body),
-                decoration: InputDecoration(
-                  hintText: l.findHint,
-                  filled: false,
-                  isDense: OwSize.dense,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: OwSpace.s4,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Material's size for each button, or a little over.
+            final button = touchFirst ? kMinInteractiveDimension : 40.0;
+            const field = 72.0;
+            final room = box.maxWidth - 16 - OwSpace.s3 - 3 * button;
+            final arrows = room >= field;
+            final counted =
+                room - textWidth(context, count, countStyle) >= field;
+            return Row(
+              children: [
+                // Without room for the count, it is still told here.
+                Semantics(
+                  container: !counted,
+                  liveRegion: counted ? null : true,
+                  label: counted ? null : count,
+                  child: Icon(Icons.search, size: 16, color: c.textSubtle),
+                ),
+                const SizedBox(width: OwSpace.s3),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('find.text'),
+                    controller: _text,
+                    focusNode: _focus,
+                    autofocus: true,
+                    onChanged: _changed,
+                    style: const TextStyle(fontSize: OwText.body),
+                    decoration: InputDecoration(
+                      hintText: l.findHint,
+                      filled: false,
+                      isDense: OwSize.dense,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: OwSpace.s4,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                count,
-                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-              ),
-            ),
-            // Older output is further up.
-            IconButton(
-              tooltip: l.findOlder,
-              icon: const Icon(Icons.keyboard_arrow_up, size: 18),
-              onPressed: _c.findText.isEmpty ? null : () => _c.findStep(),
-            ),
-            IconButton(
-              tooltip: l.findNewer,
-              icon: const Icon(Icons.keyboard_arrow_down, size: 18),
-              onPressed: _c.findText.isEmpty
-                  ? null
-                  : () => _c.findStep(older: false),
-            ),
-            IconButton(
-              tooltip: l.findClose,
-              icon: const Icon(Icons.close, size: 16),
-              onPressed: _c.closeFind,
-            ),
-          ],
+                if (counted)
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(count, style: countStyle),
+                  ),
+                // Older output is further up.
+                if (arrows) ...[
+                  IconButton(
+                    tooltip: l.findOlder,
+                    icon: const Icon(Icons.keyboard_arrow_up, size: 18),
+                    onPressed: _c.findText.isEmpty ? null : () => _c.findStep(),
+                  ),
+                  IconButton(
+                    tooltip: l.findNewer,
+                    icon: const Icon(Icons.keyboard_arrow_down, size: 18),
+                    onPressed: _c.findText.isEmpty
+                        ? null
+                        : () => _c.findStep(older: false),
+                  ),
+                ],
+                IconButton(
+                  tooltip: l.findClose,
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: _c.closeFind,
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

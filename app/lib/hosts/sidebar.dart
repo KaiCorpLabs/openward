@@ -31,7 +31,8 @@ import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
-import '../window/shortcuts.dart';
+import '../window/shortcut_table.dart';
+import '../window/shortcuts.dart' show withKeys;
 import '../window/sidebar_state.dart';
 import '../workspaces/workspaces.dart';
 import 'editors.dart';
@@ -282,7 +283,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
                     widget.overWindow
                         ? IconButton(
                             key: const ValueKey('sidebar.pin'),
-                            tooltip: withKeys(l.pinSidebar, sidebarKeys(l)),
+                            tooltip: withKeys(
+                              l.pinSidebar,
+                              AppShortcut.toggleSidebar.label(l),
+                            ),
                             icon: const Icon(Icons.push_pin_outlined, size: 18),
                             onPressed: ref
                                 .read(sidebarProvider.notifier)
@@ -290,7 +294,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
                           )
                         : IconButton(
                             key: const ValueKey('sidebar.fold'),
-                            tooltip: withKeys(l.foldSidebar, sidebarKeys(l)),
+                            tooltip: withKeys(
+                              l.foldSidebar,
+                              AppShortcut.toggleSidebar.label(l),
+                            ),
                             icon: const Icon(
                               Icons.view_sidebar_outlined,
                               size: 18,
@@ -856,6 +863,8 @@ class _OpenTabs extends ConsumerWidget {
           PageTab() => const <Listenable>[],
         },
     ]);
+    // What a row's menu closes may come after the row is gone.
+    final section = context;
     return ListenableBuilder(
       listenable: listenable,
       builder: (context, _) {
@@ -889,7 +898,14 @@ class _OpenTabs extends ConsumerWidget {
             ),
             if (shown)
               for (final indices in rows.values)
-                _OpenRow(indices: indices, state: state),
+                _OpenRow(
+                  indices: indices,
+                  state: state,
+                  onClose: (tabs) {
+                    if (!section.mounted) return;
+                    unawaited(guard.closeTabs(section, tabs));
+                  },
+                ),
           ],
         );
       },
@@ -898,11 +914,16 @@ class _OpenTabs extends ConsumerWidget {
 }
 
 class _OpenRow extends ConsumerWidget {
-  const _OpenRow({required this.indices, required this.state});
+  const _OpenRow({
+    required this.indices,
+    required this.state,
+    required this.onClose,
+  });
 
   /// The tabs it stands for, in their order.
   final List<int> indices;
   final TabsState state;
+  final ValueChanged<List<OpenTab>> onClose;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -927,7 +948,9 @@ class _OpenRow extends ConsumerWidget {
       tabs.select(at < 0 ? indices.first : indices[(at + 1) % indices.length]);
     }
 
-    void close() => guard.closeTabs(context, indices);
+    // The tabs themselves: others may close with the menu open.
+    final mine = [for (final i in indices) state.tabs[i]];
+    void close() => onClose(mine);
 
     final closeText = indices.length == 1
         ? l.closeTab
@@ -1097,7 +1120,7 @@ class _HostsEntry extends ConsumerWidget {
         OwSpace.s3,
       ),
       child: Tooltip(
-        message: withKeys(l.shortcutHosts, hostsKeys(l)),
+        message: withKeys(l.shortcutHosts, AppShortcut.hosts.label(l)),
         waitDuration: OwMotion.hint,
         child: Semantics(
           button: true,
@@ -1127,19 +1150,25 @@ class _HostsEntry extends ConsumerWidget {
                   child: LayoutBuilder(
                     builder: (context, box) {
                       const label = TextStyle(fontWeight: FontWeight.w600);
-                      final keys = hostsKeys(l);
+                      final keys = AppShortcut.hosts.label(l);
+                      final small = TextStyle(
+                        fontSize: OwText.small,
+                        color: c.textMuted,
+                      );
                       // The shortcut gives way first when the row is tight
-                      // (a narrow sidebar, large text, «Ctrl+Mayús+H»); the
-                      // summary already shrinks to nothing.
+                      // (a narrow sidebar, large text, «Ctrl+Mayús+H»): the
+                      // tooltip says it too, and the summary is only here.
                       final rest =
                           17 +
                           10 +
                           8 +
                           4 +
                           16 +
-                          textWidth(context, l.hosts, label);
+                          textWidth(context, l.hosts, label) +
+                          textWidth(context, summary, small);
                       final showKeys =
-                          box.maxWidth >= rest + KeyCap.widthOf(context, keys);
+                          box.maxWidth >=
+                          rest + 8 + KeyCap.widthOf(context, keys);
                       return Row(
                         children: [
                           Icon(
@@ -1155,13 +1184,13 @@ class _HostsEntry extends ConsumerWidget {
                               summary,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: OwText.small,
-                                color: c.textMuted,
-                              ),
+                              style: small,
                             ),
                           ),
-                          if (showKeys) KeyCap(keys),
+                          if (showKeys) ...[
+                            const SizedBox(width: 8),
+                            KeyCap(keys),
+                          ],
                           const SizedBox(width: 4),
                           Icon(
                             Icons.chevron_right,

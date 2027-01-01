@@ -829,10 +829,18 @@ class TabsNotifier extends Notifier<TabsState> {
     close(state.active);
   }
 
-  /// Closes one pane; with the last one, the tab goes.
+  /// Whether `pane` is still there: its shell may end, and it close, while
+  /// a menu or a question waits, or while it is dragged.
+  bool _holds(SessionTab tab, Pane pane) =>
+      state.tabs.contains(tab) && tab.panes.leaves.contains(pane);
+
+  /// Closes one pane; with the last one, the tab goes. Nothing if it is
+  /// closed already.
   void closePane(SessionTab tab, Pane pane) {
+    if (!_holds(tab, pane)) return;
+    if (!tab.panes.isSplit) return close(state.tabs.indexOf(tab));
     final c = pane.controller;
-    if (!tab.panes.remove(pane)) return close(state.tabs.indexOf(tab));
+    tab.panes.remove(pane);
     // Opened again, it comes back in a tab of its own.
     if (c != null) _remember(_ClosedPane(c, active: true));
     if (c != null) _dispose(c);
@@ -986,18 +994,22 @@ class TabsNotifier extends Notifier<TabsState> {
     _refresh();
   }
 
-  /// Gives the keyboard back to the active pane's terminal, after the
-  /// frame (a click on a pane's header or menu may have taken it).
+  /// Gives the keyboard back to the active pane, its terminal or what asks
+  /// what to open, after the frame (a click on a pane's header or menu may
+  /// have taken it).
   void focusActive(SessionTab tab) {
-    SchedulerBinding.instance.addPostFrameCallback(
-      (_) => tab.panes.active.controller?.focusTerminal?.call(),
-    );
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      final Pane(:controller, :focusPicker) = tab.panes.active;
+      (controller == null ? focusPicker : controller.focusTerminal)?.call();
+    });
   }
 
   void toggleMaximize() {
     final tab = state.current;
     if (tab is! SessionTab) return;
     tab.panes.toggleMaximize();
+    // The menu bar says which of the two it does.
+    _refresh();
   }
 
   /// ⌘⇧B: broadcast on or off in the front tab (it needs two panes).
@@ -1017,7 +1029,7 @@ class TabsNotifier extends Notifier<TabsState> {
   /// and it closes (its sessions go on, in their new place).
   void dropTab(OpenTab dragged, SessionTab target, Pane at, DropSide side) {
     if (dragged is! SessionTab || identical(dragged, target)) return;
-    if (!state.tabs.contains(dragged) || !state.tabs.contains(target)) return;
+    if (!state.tabs.contains(dragged) || !_holds(target, at)) return;
     final tabs = [...state.tabs]..remove(dragged);
     target.panes.insertBeside(
       at,
@@ -1039,15 +1051,15 @@ class TabsNotifier extends Notifier<TabsState> {
     DropSide side,
   ) {
     if (identical(pane, at)) return;
-    final alone = !from.panes.isSplit;
-    if (alone && identical(from, target)) return;
+    if (!_holds(from, pane) || !_holds(target, at)) return;
     final tabs = [...state.tabs];
-    if (alone) {
-      tabs.remove(from);
+    if (identical(from, target)) {
+      target.panes.move(pane, at, side);
     } else {
-      from.panes.remove(pane);
+      // False for its only one: the tab goes with it.
+      if (!from.panes.remove(pane)) tabs.remove(from);
+      target.panes.insertBeside(at, pane, side, focus: pane);
     }
-    target.panes.insertBeside(at, pane, side, focus: pane);
     state = TabsState(tabs, tabs.indexOf(target));
     focusActive(target);
   }
@@ -1057,6 +1069,7 @@ class TabsNotifier extends Notifier<TabsState> {
   /// (the same host first). With one terminal, the way to split by
   /// dragging.
   void splitAround(SessionTab tab, Pane pane, DropSide side) {
+    if (!_holds(tab, pane)) return;
     final fresh = Pane(null, pane.controller);
     final other = switch (side) {
       DropSide.left => DropSide.right,
@@ -1070,9 +1083,8 @@ class TabsNotifier extends Notifier<TabsState> {
 
   /// A pane dragged onto the tab bar: a tab of its own, in that gap.
   void detachPane(SessionTab from, Pane pane, int gap) {
-    final at = state.tabs.indexOf(from);
-    if (at < 0) return;
-    if (!from.panes.isSplit) return moveToGap(at, gap);
+    if (!_holds(from, pane)) return;
+    if (!from.panes.isSplit) return moveToGap(state.tabs.indexOf(from), gap);
     from.panes.remove(pane);
     final tab = SessionTab.withPanes(Panes.of(pane));
     final tabs = [...state.tabs]..insert(gap.clamp(0, state.tabs.length), tab);
@@ -1099,12 +1111,10 @@ class TabsNotifier extends Notifier<TabsState> {
   /// own, right after this one, so nothing is closed by surprise.
   void openOtherHere(SessionTab tab, Pane pane) {
     final c = pane.controller;
-    final at = state.tabs.indexOf(tab);
-    if (c == null || at < 0) return;
-    pane.controller = null;
-    tab.panes.focus(pane);
+    if (c == null || !_holds(tab, pane)) return;
+    tab.panes.empty(pane);
     final moved = SessionTab.withPanes(Panes.of(Pane(c)));
-    final tabs = [...state.tabs]..insert(at + 1, moved);
+    final tabs = [...state.tabs]..insert(state.tabs.indexOf(tab) + 1, moved);
     state = TabsState(tabs, tabs.indexOf(tab));
   }
 
@@ -1136,8 +1146,17 @@ class TabsNotifier extends Notifier<TabsState> {
     tab.panes.equalize();
   }
 
+  /// Gives the front tab's active pane `by` more of its split's room, from
+  /// 0 to 1, or less if negative.
+  void growPane(double by) {
+    final tab = state.current;
+    if (tab is! SessionTab) return;
+    tab.panes.grow(by);
+  }
+
   /// A host dropped on the `side` half of `at`: connected in a new pane.
   void dropHost(HostView host, SessionTab target, Pane at, DropSide side) {
+    if (!_holds(target, at)) return;
     final pane = Pane(_start(_controller(label: host.label, hostId: host.id)));
     target.panes.insertBeside(at, pane, side, focus: pane);
     state = TabsState(state.tabs, state.tabs.indexOf(target));
@@ -1181,15 +1200,6 @@ class TabsNotifier extends Notifier<TabsState> {
     state = TabsState(tabs, index);
   }
 
-  /// Closes every tab but this one.
-  void closeOthers(int index) {
-    if (index < 0 || index >= state.tabs.length) return;
-    final keep = state.tabs[index];
-    for (var i = state.tabs.length - 1; i >= 0; i--) {
-      if (!identical(state.tabs[i], keep)) close(i);
-    }
-  }
-
   /// Moves a tab to index `to` of the resulting list.
   void move(int from, int to) {
     if (from == to || from < 0 || from >= state.tabs.length) return;
@@ -1204,8 +1214,15 @@ class TabsNotifier extends Notifier<TabsState> {
     if (index < 0 || index >= state.tabs.length) return;
     final tab = state.tabs[index];
     final c = tab is SessionTab ? tab.controller : null;
-    if (c == null) return;
+    if (c != null) renameSession(c, title);
+  }
+
+  /// Renames a session, if it is still open: it may end, or another pane
+  /// become the active one, while its new name is typed.
+  void renameSession(TerminalController c, String title) {
+    if (!state.sessions.contains(c)) return;
     c.customTitle = title.trim().isEmpty ? null : title.trim();
+    c.notify();
     _refresh();
   }
 }

@@ -1,7 +1,6 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show ShortcutActivator;
 
 /// libghostty-vt modifier bits (`vaelik_ghostty::mods`).
 abstract final class Mods {
@@ -43,6 +42,7 @@ bool macShortcuts = isApple;
 
 /// In a terminal, the window takes only Ctrl+Shift shortcuts: Ctrl+Tab,
 /// Ctrl+= and the like go to the program (`Settings.terminalKeysFirst`).
+/// Nothing with a Mac's shortcuts.
 bool terminalKeysFirst = false;
 
 /// Modifiers held on the hardware keyboard, as [Mods] bits.
@@ -65,38 +65,6 @@ int hardwareMods() {
     m |= Mods.altRight;
   }
   return m;
-}
-
-/// Ctrl and the left Alt with a digit from 1 to 9: going to a tab, off
-/// Apple platforms. The right Alt is AltGr, which types (@ on many
-/// layouts) and is left alone.
-class TabDigitActivator extends ShortcutActivator {
-  const TabDigitActivator(this.digit);
-
-  /// From 1 to 9.
-  final int digit;
-
-  LogicalKeyboardKey get _key =>
-      LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + digit - 1);
-
-  @override
-  Iterable<LogicalKeyboardKey>? get triggers => [_key];
-
-  @override
-  bool accepts(KeyEvent event, HardwareKeyboard state) =>
-      event is KeyDownEvent && event.logicalKey == _key && isTabDigit(state);
-
-  @override
-  String debugDescribeKeys() => 'Ctrl+Alt+$digit';
-}
-
-/// Ctrl and the left Alt held, nothing else: [TabDigitActivator]'s keys.
-bool isTabDigit(HardwareKeyboard state) {
-  final pressed = state.physicalKeysPressed;
-  return state.isControlPressed &&
-      pressed.contains(PhysicalKeyboardKey.altLeft) &&
-      !state.isShiftPressed &&
-      !state.isMetaPressed;
 }
 
 /// The keypad's keys but Enter (which is always the encoder's): digits,
@@ -210,63 +178,3 @@ typedef StickyKey = ({int hid, int mods, String text, int unshifted});
 
 bool isControlText(String s) =>
     s.runes.any((r) => r < 0x20 || r == 0x7F || (r >= 0xF700 && r <= 0xF8FF));
-
-/// Keys the window keeps for itself (tabs, search), never sent to the
-/// program: ⌘ anything with a Mac's shortcuts; with a PC's, Ctrl+Shift
-/// and a letter, and Ctrl+Tab, as other terminals do (unless the program
-/// comes first: [terminalKeysFirst]).
-bool isAppShortcut(KeyEvent event, int mods) {
-  // Vault locking must remain available even in terminal-keys-first mode.
-  if (event.logicalKey == LogicalKeyboardKey.keyL &&
-      mods & (Mods.ctrl | Mods.alt) == (Mods.ctrl | Mods.alt)) {
-    return true;
-  }
-  if (macShortcuts) return mods & Mods.superKey != 0;
-  final ctrlShift = Mods.ctrl | Mods.shift;
-  final key = event.logicalKey;
-  // Ctrl+Tab, Ctrl+, (the settings), the text size and Ctrl+Alt+digit:
-  // the program's, when it comes first.
-  final ctrlOnly = !terminalKeysFirst;
-  if (ctrlOnly && key == LogicalKeyboardKey.tab && mods & Mods.ctrl != 0) {
-    return true;
-  }
-  if (ctrlOnly && key == LogicalKeyboardKey.comma && mods & Mods.ctrl != 0) {
-    return true;
-  }
-  // Ctrl+Shift+arrows move between panes; Ctrl+Shift+Enter maximizes one.
-  if (mods & ctrlShift == ctrlShift &&
-      mods & Mods.alt == 0 &&
-      (key == LogicalKeyboardKey.arrowLeft ||
-          key == LogicalKeyboardKey.arrowRight ||
-          key == LogicalKeyboardKey.arrowUp ||
-          key == LogicalKeyboardKey.arrowDown ||
-          key == LogicalKeyboardKey.enter)) {
-    return true;
-  }
-  // Ctrl+Shift+/ shows the shortcuts.
-  if (mods & ctrlShift == ctrlShift &&
-      mods & Mods.alt == 0 &&
-      (key == LogicalKeyboardKey.slash || key == LogicalKeyboardKey.question)) {
-    return true;
-  }
-  // Ctrl+= / Ctrl+- / Ctrl+0 size the tab's text, as in other terminals.
-  if (ctrlOnly &&
-      mods & Mods.ctrl != 0 &&
-      mods & Mods.alt == 0 &&
-      (key == LogicalKeyboardKey.equal ||
-          key == LogicalKeyboardKey.minus ||
-          key == LogicalKeyboardKey.digit0)) {
-    return true;
-  }
-  // Ctrl+(left) Alt+1…9 go to a tab; AltGr+digit types.
-  if (ctrlOnly &&
-      key.keyId >= LogicalKeyboardKey.digit1.keyId &&
-      key.keyId <= LogicalKeyboardKey.digit9.keyId &&
-      isTabDigit(HardwareKeyboard.instance)) {
-    return true;
-  }
-  final letter =
-      key.keyId >= LogicalKeyboardKey.keyA.keyId &&
-      key.keyId <= LogicalKeyboardKey.keyZ.keyId;
-  return letter && mods & ctrlShift == ctrlShift && mods & Mods.alt == 0;
-}

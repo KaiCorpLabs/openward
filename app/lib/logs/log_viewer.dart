@@ -25,13 +25,13 @@ import '../src/rust/api/logs.dart';
 import '../tabs/find_bar.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
-import '../terminal/keys.dart';
 import '../terminal/renderer.dart';
 import '../terminal/terminal_pane.dart';
 import '../ui/confirm.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../window/shortcut_table.dart';
 import 'logs.dart';
 
 /// A recording being watched, and where it is.
@@ -633,13 +633,6 @@ class _LogView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.ow.colors;
-    final find = macShortcuts
-        ? const SingleActivator(LogicalKeyboardKey.keyF, meta: true)
-        : const SingleActivator(
-            LogicalKeyboardKey.keyF,
-            control: true,
-            shift: true,
-          );
     final step = {
       const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
           viewer.jumpTo((viewer.currentCommand ?? 1) - 1),
@@ -647,7 +640,9 @@ class _LogView extends ConsumerWidget {
           viewer.jumpTo((viewer.currentCommand ?? -1) + 1),
     };
     return CallbackShortcuts(
-      bindings: {find: viewer.terminal.openFind},
+      bindings: {
+        const AppActivator(AppShortcut.find): viewer.terminal.openFind,
+      },
       child: ColoredBox(
         color: c.surface,
         // Each part hears only what it shows: the terminal and the clock
@@ -718,8 +713,12 @@ class _LogView extends ConsumerWidget {
                             if (viewer.terminal.findOpen)
                               Positioned(
                                 top: 8,
+                                left: 12,
                                 right: 12,
-                                child: FindBar(controller: viewer.terminal),
+                                child: Align(
+                                  alignment: Alignment.topRight,
+                                  child: FindBar(controller: viewer.terminal),
+                                ),
                               ),
                           ],
                         ),

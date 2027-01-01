@@ -4,29 +4,78 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/match.dart';
 import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/home/recent.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/palette/command_palette.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/keys.dart';
 import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/widgets.dart';
 
 import 'address_fake.dart';
 import 'fakes.dart';
 
-HostView _host(String id, String label, {int? favorite, String? address}) =>
-    HostView(
-      id: id,
-      label: label,
-      address: address ?? '$label.example.com',
-      tags: const [],
-      user: 'deploy',
-      port: 22,
-      protocol: ProtocolKind.ssh,
-      terminalScheme: '',
-      startupSnippet: '',
-      favorite: favorite,
-    );
+HostView _host(
+  String id,
+  String label, {
+  int? favorite,
+  String? address,
+  EnvironmentView? environment,
+}) => HostView(
+  id: id,
+  label: label,
+  address: address ?? '$label.example.com',
+  tags: const [],
+  user: 'deploy',
+  port: 22,
+  environment: environment,
+  protocol: ProtocolKind.ssh,
+  terminalScheme: '',
+  startupSnippet: '',
+  favorite: favorite,
+);
+
+class _Session extends FakeSession {
+  int cleared = 0;
+  @override
+  void clearHistory() => cleared++;
+}
+
+class _Core extends FakeVaelik {
+  @override
+  TerminalSession terminal({
+    required int cols,
+    required int rows,
+    required int scrollback,
+  }) {
+    final s = _Session();
+    sessions.add(s);
+    return s;
+  }
+}
+
+const _overMosh = ConnectedView(
+  protocol: ProtocolKind.ssh,
+  mosh: true,
+  host: 'web-1.example.com',
+  port: 22,
+  kex: '',
+  postQuantum: true,
+  cipher: '',
+  hostKeyAlgorithm: '',
+  fingerprint: '',
+  trust: TrustKind.known,
+  ca: '',
+  hops: 1,
+  connectMs: 42,
+);
 
 /// The palette over an empty window; `closed` ends once what was picked ran.
 Future<({Future<void> closed})> _open(
@@ -299,4 +348,331 @@ void main() {
     await press(LogicalKeyboardKey.arrowDown, 1);
     inView(1);
   });
+
+  /// Picks the action that `text` finds, and waits until it has run.
+  Future<void> run(
+    WidgetTester tester,
+    ProviderContainer container,
+    String text,
+  ) async {
+    final palette = await _open(tester, container);
+    await type(tester, '>$text');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await palette.closed;
+  }
+
+  group('the tab in front', () {
+    final l = AppLocalizationsEs();
+    late _Core app;
+    late ProviderContainer container;
+    late TabsNotifier tabs;
+    TabsState state() => container.read(tabsProvider);
+
+    /// A page, and a tab on web-1 in front.
+    SessionTab start() {
+      app = _Core()..hostList = [_host('h1', 'web-1'), _host('h2', 'db-main')];
+      container = fakeContainer(app);
+      tabs = container.read(tabsProvider.notifier)
+        ..openPage(PageKind.settings)
+        ..openHost(app.hostList.first);
+      return state().current! as SessionTab;
+    }
+
+    /// The same with db-main on its right, which has the keyboard.
+    SessionTab startSplit() {
+      final tab = start();
+      tabs.split(Axis.horizontal);
+      tabs.fillPane(tab, tab.panes.active, host: app.hostList.last);
+      return tab;
+    }
+
+    List<String?> inPanes(SessionTab tab) => [
+      for (final p in tab.panes.leaves) p.controller?.label,
+    ];
+
+    testWidgets('has what its menu does, and with one pane nothing of '
+        'several', (tester) async {
+      start();
+      await _open(tester, container);
+      await type(tester, '>');
+      for (final there in [
+        l.paletteRenameTab,
+        l.paletteDuplicateTab,
+        l.closeTab,
+        l.paletteCloseOtherTabs,
+        l.openOtherHere,
+        l.clearScrollback,
+      ]) {
+        expect(entry('action.$there'), findsOneWidget, reason: there);
+      }
+      for (final not in [
+        l.closePane,
+        l.maximizePane,
+        l.equalizePanes,
+        l.growPane,
+        l.shrinkPane,
+        l.swapWith('web-1'),
+        l.moveToNewTab,
+        l.separatePanes,
+      ]) {
+        expect(entry('action.$not'), findsNothing, reason: not);
+      }
+    });
+
+    testWidgets('a page has only how to close it, and the others', (
+      tester,
+    ) async {
+      start();
+      tabs.select(0);
+      await _open(tester, container);
+      await type(tester, '>');
+      expect(entry('action.${l.closeTab}'), findsOneWidget);
+      expect(entry('action.${l.paletteCloseOtherTabs}'), findsOneWidget);
+      expect(entry('action.${l.paletteRenameTab}'), findsNothing);
+      expect(entry('action.${l.paletteDuplicateTab}'), findsNothing);
+    });
+
+    testWidgets('is renamed and duplicated, and the others closed', (
+      tester,
+    ) async {
+      final tab = start();
+      await run(tester, container, 'renombrar');
+      await tester.enterText(find.byType(TextField), 'la web');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(tab.controller!.displayTitle, 'la web');
+
+      await run(tester, container, 'duplicar');
+      expect(app.calls, ['connect h1', 'connect h1']);
+      expect(state().tabs, hasLength(3));
+      expect(state().active, 2);
+
+      tabs.select(1);
+      await run(tester, container, 'cerrar las dem');
+      expect(state().tabs, [same(tab)]);
+    });
+
+    testWidgets('one that closes with the palette open leaves its action to '
+        'no other', (tester) async {
+      start();
+      tabs.openHost(app.hostList.last);
+      final palette = await _open(tester, container);
+      await type(tester, '>duplicar');
+      tabs.close(2);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await palette.closed;
+      expect(app.calls, ['connect h1', 'connect h2']);
+      expect(state().tabs, hasLength(2));
+    });
+
+    testWidgets('one that closes with the palette open does not have the '
+        'next one closed', (tester) async {
+      start();
+      tabs
+        ..openHost(app.hostList.last)
+        ..select(1);
+      final palette = await _open(tester, container);
+      await type(tester, '>cerrar la pes');
+      tabs.close(1);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await palette.closed;
+      expect(state().tabs, hasLength(2));
+      expect(state().currentSession?.hostId, 'h2');
+    });
+
+    testWidgets('a pane that closes with the palette open does not have the '
+        'other one closed', (tester) async {
+      final tab = startSplit();
+      final palette = await _open(tester, container);
+      await type(tester, '>cerrar el panel');
+      tabs.closePane(tab, tab.panes.active);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await palette.closed;
+      expect(state().current, same(tab));
+      expect(inPanes(tab), ['web-1']);
+    });
+
+    testWidgets('another is picked though one before it closes', (
+      tester,
+    ) async {
+      start();
+      tabs
+        ..openHost(app.hostList.last)
+        ..select(1);
+      final palette = await _open(tester, container);
+      await type(tester, 'db-main');
+      tabs.close(0);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await palette.closed;
+      expect(app.calls, ['connect h1', 'connect h2']);
+      expect(state().currentSession?.hostId, 'h2');
+    });
+
+    testWidgets('its panes change size, and the one shown alone goes back', (
+      tester,
+    ) async {
+      final tab = startSplit();
+      final split = tab.panes.root as PaneSplit;
+      await run(tester, container, 'agrandar');
+      expect(split.ratio, closeTo(0.45, 1e-9));
+      await run(tester, container, 'encoger');
+      expect(split.ratio, closeTo(0.5, 1e-9));
+      tabs.growPane(0.2);
+      await run(tester, container, 'igualar');
+      expect(split.ratio, closeTo(0.5, 1e-9));
+
+      await run(tester, container, 'maximizar');
+      expect(tab.panes.maximized, same(tab.panes.active));
+      await _open(tester, container);
+      await type(tester, '>');
+      expect(entry('action.${l.maximizePane}'), findsNothing);
+      expect(entry('action.${l.growPane}'), findsNothing);
+      await type(tester, '>volver');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(tab.panes.maximized, isNull);
+    });
+
+    testWidgets('its panes change places, and get tabs of their own', (
+      tester,
+    ) async {
+      final tab = startSplit();
+      await run(tester, container, 'intercambiar con web');
+      expect(inPanes(tab), ['db-main', 'web-1']);
+      await run(tester, container, 'mover a una');
+      expect(inPanes(tab), ['web-1']);
+      expect(state().tabs, hasLength(3));
+      expect(inPanes(state().current! as SessionTab), ['db-main']);
+
+      tabs
+        ..select(1)
+        ..splitWith(other: state().tabs[2]);
+      expect(inPanes(tab), ['web-1', 'db-main']);
+      await run(tester, container, 'separar');
+      expect(inPanes(tab), ['db-main'], reason: 'the active one stays');
+      expect(state().tabs, hasLength(3));
+
+      await run(tester, container, 'abrir otra');
+      expect(inPanes(tab), [null]);
+      expect(state().tabs, hasLength(4));
+    });
+
+    testWidgets('split, its pane closes, or all of it', (tester) async {
+      final tab = startSplit();
+      await run(tester, container, 'cerrar el panel');
+      expect(inPanes(tab), ['web-1']);
+      tabs.split(Axis.horizontal);
+      await run(tester, container, 'cerrar la pes');
+      expect(state().tabs, hasLength(1));
+      expect(state().current, isA<PageTab>());
+    });
+
+    testWidgets('closing one that is up on a marked host asks first', (
+      tester,
+    ) async {
+      start();
+      app.hostList = [
+        _host(
+          'h1',
+          'web-1',
+          environment: const EnvironmentView(
+            name: 'Clientes',
+            short: 'cli',
+            color: 'red',
+          ),
+        ),
+      ];
+      container.read(libraryProvider.notifier).refresh();
+      state().currentSession!.phase = Phase.connected;
+      await run(tester, container, 'cerrar la pes');
+      expect(find.text(l.closeMarkedOne('web-1')), findsOneWidget);
+      expect(state().tabs, hasLength(2));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(state().tabs, hasLength(1));
+    });
+
+    testWidgets('its scrollback is cleared, but not over Mosh, which keeps '
+        'none', (tester) async {
+      final session = start().controller!;
+      await run(tester, container, 'limpiar');
+      expect((app.sessions.single as _Session).cleared, 1);
+      session
+        ..phase = Phase.connected
+        ..connected = _overMosh;
+      await _open(tester, container);
+      await type(tester, '>');
+      expect(entry('action.${l.clearScrollback}'), findsNothing);
+    });
+  });
+
+  for (final (mac, first, last, down, lock, equal, grow) in [
+    (true, '⌘1', '⌘9', '⌘⇧D', '⌘L', '⌘⌥=', '⌘⌥⇧→'),
+    (
+      false,
+      'Ctrl+Alt+1',
+      'Ctrl+Alt+9',
+      'Ctrl+Mayús+E',
+      'Ctrl+Mayús+Alt+L',
+      null,
+      'Ctrl+Mayús+Alt+→',
+    ),
+  ]) {
+    testWidgets("the keys shown are a ${mac ? 'Mac' : 'PC'}'s", (tester) async {
+      addTearDown(() => macShortcuts = isApple);
+      final l = AppLocalizationsEs();
+      final app = FakeVaelik()..security = securityView(VaultPhase.unlocked);
+      final container = fakeContainer(app);
+      container
+          .read(settingsProvider.notifier)
+          .update(
+            (s) => s.copyWith(
+              shortcutProfile: mac ? ShortcutProfile.mac : ShortcutProfile.pc,
+            ),
+          );
+      final tabs = container.read(tabsProvider.notifier)
+        ..openPage(PageKind.settings);
+      for (var i = 0; i < 8; i++) {
+        tabs.openLocal();
+      }
+      final palette = await _open(tester, container);
+      String? shown(Finder row) => tester
+          .widgetList<KeyCap>(
+            find.descendant(of: row, matching: find.byType(KeyCap)),
+          )
+          .firstOrNull
+          ?.keys;
+      final rows = find.byWidgetPredicate(
+        (w) => switch (w.key) {
+          ValueKey(:final String value) => value.startsWith('palette.tab.'),
+          _ => false,
+        },
+      );
+      expect(rows, findsNWidgets(9));
+      expect(shown(rows.first), first);
+      expect(shown(rows.last), last);
+
+      await type(tester, '>');
+      expect(shown(entry('action.${l.splitDown}')), down);
+      expect(shown(entry('action.${l.paletteLockVault}')), lock);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await palette.closed;
+
+      tabs.split(Axis.horizontal);
+      await _open(tester, container);
+      await type(tester, '>');
+      expect(shown(entry('action.${l.equalizePanes}')), equal);
+      expect(shown(entry('action.${l.growPane}')), grow);
+    });
+  }
 }

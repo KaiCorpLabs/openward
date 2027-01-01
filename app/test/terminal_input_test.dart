@@ -10,6 +10,7 @@ import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/keys.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/window/shortcut_table.dart';
 
 import 'measure.dart';
 import 'phone.dart';
@@ -152,6 +153,8 @@ void main() {
     int above = 10000,
     bool readOnly = false,
     List<TerminalController> Function(_Core)? mirrors,
+    bool Function()? inSplit,
+    Map<ShortcutActivator, VoidCallback> around = const {},
   }) async {
     final core = _Core(above);
     TerminalController terminal() {
@@ -165,11 +168,15 @@ void main() {
     await startPhone(
       tester,
       phoneContainer(core),
-      home: Scaffold(
-        body: TerminalPane(
-          controller: c,
-          readOnly: readOnly,
-          mirrors: others == null ? null : () => others,
+      home: CallbackShortcuts(
+        bindings: around,
+        child: Scaffold(
+          body: TerminalPane(
+            controller: c,
+            readOnly: readOnly,
+            mirrors: others == null ? null : () => others,
+            inSplit: inSplit,
+          ),
         ),
       ),
     );
@@ -359,6 +366,78 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
       expect(session.keys, [(KeyKind.down, Hid.a), (KeyKind.up, Hid.a)]);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await endPhone(tester);
+    });
+
+    /// The PC's shortcuts on any system; once the settings are read, which
+    /// choose them.
+    void likePc() {
+      macShortcuts = false;
+      addTearDown(() => macShortcuts = isApple);
+    }
+
+    testWidgets('a shortcut with Ctrl, Shift and Alt is for the window', (
+      tester,
+    ) async {
+      var reopened = 0;
+      final (_, session) = await open(
+        tester,
+        around: {const AppActivator(AppShortcut.reopenTab): () => reopened++},
+      );
+      likePc();
+      const held = [
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.shiftLeft,
+        LogicalKeyboardKey.altLeft,
+      ];
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      session.keys.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+      expect(session.keys, isEmpty);
+      expect(reopened, 1);
+      for (final key in held) {
+        await tester.sendKeyUpEvent(key);
+      }
+      await endPhone(tester);
+    });
+
+    testWidgets('the arrows that move between panes go to the program when '
+        'there is only one', (tester) async {
+      var moved = 0;
+      var split = false;
+      final (_, session) = await open(
+        tester,
+        inSplit: () => split,
+        around: {
+          AppActivator(AppShortcut.focusLeft, when: () => split): () => moved++,
+        },
+      );
+      likePc();
+      const held = [
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.shiftLeft,
+      ];
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      session.keys.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(session.keys, [
+        (KeyKind.down, Hid.arrowLeft),
+        (KeyKind.up, Hid.arrowLeft),
+      ]);
+      expect(moved, 0);
+
+      split = true;
+      session.keys.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(session.keys, isEmpty);
+      expect(moved, 1);
+      for (final key in held) {
+        await tester.sendKeyUpEvent(key);
+      }
       await endPhone(tester);
     });
 

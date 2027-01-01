@@ -15,7 +15,9 @@ import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/tabs/connection_motion.dart';
 import 'package:vaelik/tabs/connection_panels.dart';
+import 'package:vaelik/tabs/drag.dart';
 import 'package:vaelik/tabs/find_bar.dart';
+import 'package:vaelik/tabs/pane_header.dart';
 import 'package:vaelik/tabs/prompt_card.dart';
 import 'package:vaelik/tabs/session_view.dart';
 import 'package:vaelik/tabs/status_bar.dart';
@@ -32,6 +34,10 @@ import 'sftp_fakes.dart' show sftpConnected, sftpCut;
 class _Session extends PhoneSession {
   int presses = 0;
   int scrolled = 0;
+  int selectedAll = 0;
+
+  @override
+  void selectAll() => selectedAll++;
 
   @override
   void selectPress({required double x, required double y}) => presses++;
@@ -1046,5 +1052,447 @@ void main() {
       other.dispose();
       await end(tester);
     });
+  });
+
+  group('several panes', () {
+    final es = lookupAppLocalizations(const Locale('es'));
+    Finder divider(PaneSplit split) =>
+        key('pane.divider.${identityHashCode(split)}');
+    Finder inHeader(String name) =>
+        find.descendant(of: find.byType(PaneHeader), matching: find.text(name));
+
+    final others = <TerminalController>[];
+
+    /// A local terminal that does not start: it has no card.
+    TerminalController local(String label) {
+      final other = TerminalController(app: core, label: label);
+      others.add(other);
+      return other;
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      for (final other in others) {
+        other.dispose();
+      }
+      others.clear();
+      await end(tester);
+    }
+
+    SessionTab tabOf(PaneSplit root) => SessionTab.withPanes(Panes.of(root));
+
+    testWidgets('a split in a split in a small window has room for each', (
+      tester,
+    ) async {
+      PaneNode node = Pane(local('last'));
+      for (var i = 0; i < 4; i++) {
+        final pane = Pane(i == 3 ? c : local('pane $i'));
+        node = PaneSplit(Axis.horizontal, pane, node, 0.15);
+      }
+      final root = node as PaneSplit;
+      await show(tester, tab: tabOf(root), size: const Size(540, 600));
+      expect(tester.takeException(), isNull);
+      final headers = find.byType(PaneHeader);
+      expect(headers, findsNWidgets(5));
+      for (var i = 0; i < 5; i++) {
+        expect(tester.getSize(headers.at(i)).width, greaterThan(80));
+      }
+      // There is no room to share out another way.
+      final mouse = await tester.startGesture(
+        tester.getCenter(divider(root)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(10, 0));
+      await mouse.moveBy(const Offset(200, 0));
+      await mouse.up();
+      await tester.pump();
+      expect(root.ratio, 0.15);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('a divider is dragged from where it is drawn', (tester) async {
+      final root = PaneSplit(
+        Axis.horizontal,
+        Pane(c),
+        Pane(local('other')),
+        0.15,
+      );
+      await show(tester, tab: tabOf(root), size: const Size(600, 600));
+      double at() => tester.getTopLeft(divider(root)).dx;
+      // 15 % would be 87: too little to use.
+      final edge = at();
+      expect(edge, moreOrLessEquals(166, epsilon: 1));
+      final mouse = await tester.startGesture(
+        tester.getCenter(divider(root)),
+        kind: PointerDeviceKind.mouse,
+      );
+      // Enough to be a drag and not a click.
+      await mouse.moveBy(const Offset(10, 0));
+      await tester.pump();
+      expect(at(), edge);
+      await mouse.moveBy(const Offset(100, 0));
+      await tester.pump();
+      expect(at(), moreOrLessEquals(edge + 100, epsilon: 1));
+      // The other pane keeps what it needs too.
+      await mouse.moveBy(const Offset(1000, 0));
+      await tester.pump();
+      expect(at(), moreOrLessEquals(426, epsilon: 1));
+      await mouse.up();
+      await tester.pump();
+      await close(tester);
+    });
+
+    testWidgets('the keys stop where the divider does, and go back at once', (
+      tester,
+    ) async {
+      final root = PaneSplit(
+        Axis.horizontal,
+        Pane(c),
+        PaneSplit(Axis.horizontal, Pane(local('b')), Pane(local('c'))),
+      );
+      final tab = tabOf(root);
+      await show(tester, tab: tab, size: const Size(840, 600));
+      double at() => tester.getTopLeft(divider(root)).dx;
+      for (var i = 0; i < 6; i++) {
+        tab.panes.grow(0.05);
+        await tester.pump();
+      }
+      // The other two need 328 of the 820 there are.
+      expect(at(), moreOrLessEquals(6 + 492, epsilon: 1));
+      tab.panes.grow(-0.05);
+      await tester.pump();
+      expect(at(), moreOrLessEquals(6 + 451, epsilon: 1));
+      await close(tester);
+    });
+
+    testWidgets('only the divider being dragged lights up', (tester) async {
+      final inner = PaneSplit(
+        Axis.horizontal,
+        Pane(local('b')),
+        Pane(local('c')),
+      );
+      final root = PaneSplit(Axis.horizontal, Pane(c), inner);
+      await show(tester, tab: tabOf(root));
+      Finder bar(PaneSplit split) =>
+          find.descendant(of: divider(split), matching: find.byType(Stack));
+      expect(bar(root), findsNothing);
+      final mouse = await tester.startGesture(
+        tester.getCenter(divider(root)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(10, 0));
+      await tester.pump();
+      expect(bar(root), findsOneWidget);
+      expect(bar(inner), findsNothing);
+      await mouse.up();
+      await tester.pump();
+      await close(tester);
+    });
+
+    testWidgets('a screen reader moves a divider as a slider', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final root = PaneSplit(Axis.horizontal, Pane(c), Pane(local('other')));
+      final tab = tabOf(root);
+      await show(tester, tab: tab);
+      expect(
+        tester.getSemantics(divider(root)),
+        isSemantics(
+          label: es.dividerLabel,
+          isSlider: true,
+          value: es.percent(50),
+          increasedValue: es.percent(55),
+          decreasedValue: es.percent(45),
+          hasIncreaseAction: true,
+          hasDecreaseAction: true,
+        ),
+      );
+      tester.semantics.increase(find.semantics.byLabel(es.dividerLabel));
+      await tester.pump();
+      expect(root.ratio, moreOrLessEquals(0.55));
+      tester.semantics.decrease(find.semantics.byLabel(es.dividerLabel));
+      await tester.pump();
+      expect(root.ratio, moreOrLessEquals(0.5));
+      // At an end, it goes only the other way.
+      tab.panes.resize(root, 0.85);
+      await tester.pump();
+      expect(
+        tester.getSemantics(divider(root)),
+        isSemantics(
+          value: es.percent(85),
+          hasIncreaseAction: false,
+          hasDecreaseAction: true,
+        ),
+      );
+      await close(tester);
+      semantics.dispose();
+    });
+
+    testWidgets('two alike are numbered as soon as they are', (tester) async {
+      final other = local('web');
+      c.customTitle = 'db';
+      await show(
+        tester,
+        tab: tabOf(PaneSplit(Axis.horizontal, Pane(c), Pane(other))),
+      );
+      expect(inHeader('db'), findsOneWidget);
+      expect(inHeader('web'), findsOneWidget);
+      c.customTitle = 'web';
+      c.notify();
+      await tester.pump();
+      expect(inHeader('web 1'), findsOneWidget);
+      expect(inHeader('web 2'), findsOneWidget);
+      // So does what follows the pointer when one is dragged.
+      expect(
+        [
+          for (final d in tester.widgetList<WindowDraggable>(
+            find.byType(WindowDraggable),
+          ))
+            d.data.label,
+        ],
+        ['web 1', 'web 2'],
+      );
+      await close(tester);
+    });
+
+    testWidgets('the broadcast says which, and aloud only when it changes', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final tab = tabOf(
+        PaneSplit(Axis.horizontal, Pane(c), Pane(local('web'))),
+      );
+      c.customTitle = 'web';
+      tab.panes.setBroadcast(true);
+      await show(tester, tab: tab);
+      final both = es.broadcastBanner(2, 2, 'web 1, web 2');
+      expect(find.text(both), findsOneWidget);
+
+      c.customTitle = 'db';
+      c.notify();
+      await tester.pump();
+      final now = find.text(es.broadcastBanner(2, 2, 'db, web'));
+      expect(now, findsOneWidget);
+      expect(
+        tester.getSemantics(now),
+        isSemantics(label: both, isLiveRegion: true),
+      );
+      tab.panes.setReceives(tab.panes.leaves.last, false);
+      await tester.pump();
+      final one = es.broadcastBanner(1, 2, 'db');
+      expect(
+        tester.getSemantics(find.text(one)),
+        isSemantics(label: one, isLiveRegion: true),
+      );
+      await close(tester);
+      semantics.dispose();
+    });
+
+    testWidgets('a terminal knows whether it shares its tab', (tester) async {
+      List<bool> shares() => [
+        for (final t in tester.widgetList<TerminalPane>(
+          find.byType(TerminalPane),
+        ))
+          t.inSplit?.call() ?? false,
+      ];
+      final second = Pane(local('other'));
+      final tab = tabOf(PaneSplit(Axis.horizontal, Pane(c), second));
+      await show(tester, tab: tab);
+      expect(shares(), [true, true]);
+      tab.panes.remove(second);
+      await tester.pump();
+      expect(shares(), [false]);
+      await close(tester);
+    });
+  });
+
+  group('a pane that closes meanwhile', () {
+    final es = lookupAppLocalizations(const Locale('es'));
+    late TabsNotifier tabs;
+    setUp(() => tabs = ref.read(tabsProvider.notifier));
+
+    /// A tab in front with so many local terminals.
+    SessionTab open(int panes) {
+      tabs.openLocal();
+      final tab = ref.read(tabsProvider).current! as SessionTab;
+      for (var i = 1; i < panes; i++) {
+        tabs.split(Axis.horizontal);
+        tabs.fillPane(tab, tab.panes.active);
+      }
+      return tab;
+    }
+
+    /// The tab in front, as the window has it.
+    Future<void> window(WidgetTester tester) => startPhone(
+      tester,
+      ref,
+      size: const Size(1200, 800),
+      home: Scaffold(
+        body: Consumer(
+          builder: (context, ref, _) =>
+              switch (ref.watch(tabsProvider).current) {
+                final SessionTab tab => TabView(key: ObjectKey(tab), tab: tab),
+                _ => const SizedBox(),
+              },
+        ),
+      ),
+    );
+
+    /// The menu of the first terminal.
+    Future<void> menu(WidgetTester tester) async {
+      await tester.tapAt(
+        tester.getCenter(find.byType(TerminalPane).first),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> choose(WidgetTester tester, String what) async {
+      await tester.tap(find.text(what));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    Future<void> exit(WidgetTester tester, Pane pane) async {
+      await send(
+        tester,
+        event(SessionEventKind.closed, closed: const ClosedView(exitCode: 0)),
+        to: pane.controller,
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    for (final (what, panes) in [
+      (es.splitRight, 2),
+      (es.openOtherHere, 2),
+      (es.selectAllText, 2),
+      (es.moveToNewTab, 3),
+    ]) {
+      testWidgets('with its menu open: «$what» does nothing', (tester) async {
+        final tab = open(panes);
+        final [first, ...left] = tab.panes.leaves;
+        await window(tester);
+        await menu(tester);
+        await exit(tester, first);
+        expect(tab.panes.leaves, left);
+        await choose(tester, what);
+        expect(ref.read(tabsProvider).tabs, [same(tab)]);
+        expect(tab.panes.leaves, left);
+        expect(left, contains(tab.panes.active));
+        expect((first.controller!.session as _Session).selectedAll, 0);
+        await end(tester);
+      });
+    }
+
+    testWidgets('and its tab: the next one is not split', (tester) async {
+      final next = open(1);
+      final tab = open(1);
+      await window(tester);
+      await menu(tester);
+      await exit(tester, tab.panes.active);
+      expect(ref.read(tabsProvider).current, same(next));
+      await choose(tester, es.splitRight);
+      expect(next.panes.isSplit, isFalse);
+      await end(tester);
+    });
+
+    testWidgets('beside the one with the menu: that one still closes', (
+      tester,
+    ) async {
+      final tab = open(2);
+      await window(tester);
+      await menu(tester);
+      await exit(tester, tab.panes.leaves.last);
+      expect(tab.panes.isSplit, isFalse);
+      await choose(tester, es.closePane);
+      expect(ref.read(tabsProvider).tabs, isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('a drag whose header is gone ends as any other', (
+      tester,
+    ) async {
+      final other = open(1);
+      final tab = open(2);
+      await window(tester);
+      final mouse = await tester.startGesture(
+        tester.getCenter(find.byType(PaneHeader).first),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(0, 20));
+      await mouse.moveBy(const Offset(0, 100));
+      await tester.pump();
+      expect(find.byType(DragGhost), findsOneWidget);
+      tabs.select(0);
+      await tester.pump();
+      await tester.pump();
+      await mouse.moveTo(const Offset(300, 400));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+      expect(other.panes.leaves, hasLength(2));
+      expect(tab.panes.leaves, hasLength(1));
+      // Esc is of the drag only while there is one.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(dragCancelled.value, isFalse);
+      await end(tester);
+    });
+  });
+
+  testWidgets('the search fits a narrow pane, and keeps its field', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    c.start();
+    await startPhone(
+      tester,
+      ref,
+      size: const Size(280, 400),
+      home: Scaffold(
+        body: SizedBox.expand(child: PaneContent(controller: c, active: true)),
+      ),
+    );
+    await send(tester, sftpConnected);
+    c.openFind();
+    await tester.pump();
+    await tester.pump();
+    c
+      ..findText = 'error'
+      ..findTotal = 12
+      ..findSelected = 3
+      ..notify();
+    await tester.pump();
+    final bar = find.byType(FindBar);
+    final field = key('find.text');
+    final count = lookupAppLocalizations(const Locale('es')).findCount(3, 12);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(bar).left, 12);
+    expect(tester.getRect(bar).right, 268);
+    expect(tester.getSize(field).width, greaterThanOrEqualTo(60));
+    // The count has no room, and is still told.
+    expect(find.text(count), findsNothing);
+    expect(
+      tester.getSemantics(find.byIcon(Icons.search)),
+      isSemantics(label: count, isLiveRegion: true),
+    );
+
+    // Narrower, the arrows go too: Enter does the same.
+    await turnPhone(tester, const Size(170, 400));
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(bar).left, 12);
+    expect(tester.getSize(field).width, greaterThanOrEqualTo(60));
+    expect(find.byIcon(Icons.keyboard_arrow_up), findsNothing);
+    expect(find.byIcon(Icons.close).hitTestable(), findsOneWidget);
+
+    await turnPhone(tester, const Size(800, 400));
+    expect(tester.getSize(bar).width, 380);
+    expect(find.text(count), findsOneWidget);
+    await end(tester);
+    semantics.dispose();
   });
 }

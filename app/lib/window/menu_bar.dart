@@ -4,7 +4,6 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform.dart';
@@ -17,9 +16,10 @@ import '../palette/command_palette.dart';
 import '../security/state.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' as guard;
+import '../tabs/tab_strip.dart' show renameTab;
 import '../tabs/tabs.dart';
-import '../terminal/keys.dart';
 import '../welcome/whats_new.dart';
+import 'shortcut_table.dart';
 import 'shortcuts.dart';
 import 'sidebar_state.dart';
 
@@ -69,7 +69,9 @@ class OwMenuBar extends ConsumerWidget {
         (Platform.isMacOS || defaultTargetPlatform == TargetPlatform.macOS);
     if (!usePlatformMenu) return child;
 
-    ref.watch(settingsProvider.select((s) => s.shortcutProfile));
+    ref.watch(
+      settingsProvider.select((s) => (s.shortcutProfile, s.terminalKeysFirst)),
+    );
     final phase = ref.watch(securityProvider.select((s) => s.phase));
     final tabsState = ref.watch(tabsProvider);
     final tabs = ref.read(tabsProvider.notifier);
@@ -85,6 +87,7 @@ class OwMenuBar extends ConsumerWidget {
     final isSplit = sessionTab != null && sessionTab.panes.isSplit;
     final isMaximized =
         sessionTab != null && sessionTab.panes.maximized != null;
+    final many = tabsState.tabs.length > 1;
     final isBroadcast = sessionTab != null && sessionTab.panes.broadcast;
 
     void openSettings() => tabs.openPage(PageKind.settings);
@@ -115,30 +118,13 @@ class OwMenuBar extends ConsumerWidget {
               members: [
                 PlatformMenuItem(
                   label: l.menuPreferences,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.comma,
-                          meta: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.comma,
-                          control: true,
-                        ),
+                  shortcut: AppShortcut.settings.menu,
                   onSelected: visible ? openSettings : null,
                 ),
                 if (canLock)
                   PlatformMenuItem(
                     label: l.menuLockVault,
-                    shortcut: macShortcuts
-                        ? const SingleActivator(
-                            LogicalKeyboardKey.keyL,
-                            meta: true,
-                          )
-                        : const SingleActivator(
-                            LogicalKeyboardKey.keyL,
-                            control: true,
-                            alt: true,
-                          ),
+                    shortcut: AppShortcut.lockVault.menu,
                     onSelected: lockVault,
                   ),
               ],
@@ -162,46 +148,17 @@ class OwMenuBar extends ConsumerWidget {
                 if (Device.localTerminal)
                   PlatformMenuItem(
                     label: l.newLocalTerminal,
-                    shortcut: macShortcuts
-                        ? const SingleActivator(
-                            LogicalKeyboardKey.keyT,
-                            meta: true,
-                          )
-                        : const SingleActivator(
-                            LogicalKeyboardKey.keyT,
-                            control: true,
-                            shift: true,
-                          ),
+                    shortcut: AppShortcut.openLocal.menu,
                     onSelected: visible ? tabs.openLocal : null,
                   ),
                 PlatformMenuItem(
                   label: l.saveNewHost,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyN,
-                          meta: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyN,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.newHost.menu,
                   onSelected: visible ? createHost : null,
                 ),
                 PlatformMenuItem(
                   label: l.reopenTab,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyT,
-                          meta: true,
-                          shift: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyT,
-                          control: true,
-                          shift: true,
-                          alt: true,
-                        ),
+                  shortcut: AppShortcut.reopenTab.menu,
                   onSelected: visible && tabs.canReopen ? tabs.reopen : null,
                 ),
               ],
@@ -210,33 +167,14 @@ class OwMenuBar extends ConsumerWidget {
               members: [
                 PlatformMenuItem(
                   label: l.splitRight,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyD,
-                          meta: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyD,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.splitRight.menu,
                   onSelected: visible && sessionTab != null
                       ? () => tabs.split(Axis.horizontal)
                       : null,
                 ),
                 PlatformMenuItem(
                   label: l.splitDown,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyD,
-                          meta: true,
-                          shift: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyE,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.splitDown.menu,
                   onSelected: visible && sessionTab != null
                       ? () => tabs.split(Axis.vertical)
                       : null,
@@ -247,16 +185,7 @@ class OwMenuBar extends ConsumerWidget {
               members: [
                 PlatformMenuItem(
                   label: isSplit ? l.closePane : l.closeTab,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyW,
-                          meta: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyW,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.closeTab.menu,
                   onSelected: visible && current != null ? closeCurrent : null,
                 ),
               ],
@@ -270,30 +199,12 @@ class OwMenuBar extends ConsumerWidget {
               members: [
                 PlatformMenuItem(
                   label: l.commandPalette,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyK,
-                          meta: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyP,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.palette.menu,
                   onSelected: visible ? commandPalette : null,
                 ),
                 PlatformMenuItem(
                   label: l.toggleSidebar,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyB,
-                          meta: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyL,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.toggleSidebar.menu,
                   onSelected: visible ? toggleSidebar : null,
                 ),
               ],
@@ -302,34 +213,14 @@ class OwMenuBar extends ConsumerWidget {
               members: [
                 PlatformMenuItem(
                   label: l.hosts,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyH,
-                          meta: true,
-                          shift: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyH,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.hosts.menu,
                   onSelected: visible
                       ? () => tabs.openPage(PageKind.hosts)
                       : null,
                 ),
                 PlatformMenuItem(
                   label: l.logs,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyR,
-                          meta: true,
-                          shift: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyR,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.logs.menu,
                   onSelected: visible
                       ? () => tabs.openPage(PageKind.logs)
                       : null,
@@ -340,43 +231,32 @@ class OwMenuBar extends ConsumerWidget {
               members: [
                 PlatformMenuItem(
                   label: isMaximized ? l.restorePanes : l.maximizePane,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.enter,
-                          meta: true,
-                          shift: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.enter,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.maximizePane.menu,
                   onSelected: visible && isSplit ? tabs.toggleMaximize : null,
                 ),
                 PlatformMenuItem(
                   label: l.equalizePanes,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.equal,
-                          meta: true,
-                          alt: true,
-                        )
-                      : null,
+                  shortcut: AppShortcut.equalizePanes.menu,
                   onSelected: visible && isSplit ? tabs.equalize : null,
+                ),
+                // Shown alone, its size would not change.
+                PlatformMenuItem(
+                  label: l.growPane,
+                  shortcut: AppShortcut.growPane.menu,
+                  onSelected: visible && isSplit && !isMaximized
+                      ? () => tabs.growPane(paneStep)
+                      : null,
+                ),
+                PlatformMenuItem(
+                  label: l.shrinkPane,
+                  shortcut: AppShortcut.shrinkPane.menu,
+                  onSelected: visible && isSplit && !isMaximized
+                      ? () => tabs.growPane(-paneStep)
+                      : null,
                 ),
                 PlatformMenuItem(
                   label: isBroadcast ? l.broadcastOff : l.broadcastOn,
-                  shortcut: macShortcuts
-                      ? const SingleActivator(
-                          LogicalKeyboardKey.keyB,
-                          meta: true,
-                          shift: true,
-                        )
-                      : const SingleActivator(
-                          LogicalKeyboardKey.keyB,
-                          control: true,
-                          shift: true,
-                        ),
+                  shortcut: AppShortcut.broadcast.menu,
                   onSelected: visible && isSplit ? tabs.toggleBroadcast : null,
                 ),
               ],
@@ -384,6 +264,58 @@ class OwMenuBar extends ConsumerWidget {
             ..._group([
               _provided(PlatformProvidedMenuItemType.toggleFullScreen),
             ]),
+          ],
+        ),
+        PlatformMenu(
+          label: l.menuTab,
+          menus: [
+            PlatformMenuItemGroup(
+              members: [
+                PlatformMenuItem(
+                  label: l.renameTab,
+                  onSelected: visible && sessionTab?.controller != null
+                      ? () => unawaited(renameTab(context, tabsState.active))
+                      : null,
+                ),
+                PlatformMenuItem(
+                  label: l.duplicateTab,
+                  onSelected:
+                      visible &&
+                          sessionTab != null &&
+                          sessionTab.panes.controllers.isNotEmpty
+                      ? () => tabs.duplicate(tabsState.active)
+                      : null,
+                ),
+                PlatformMenuItem(
+                  label: l.separatePanes,
+                  onSelected: visible && isSplit
+                      ? () => tabs.separate(tabsState.active)
+                      : null,
+                ),
+                PlatformMenuItem(
+                  label: l.closeOtherTabs,
+                  onSelected: visible && many
+                      ? () => unawaited(
+                          guard.closeOtherTabs(context, tabsState.active),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+            PlatformMenuItemGroup(
+              members: [
+                PlatformMenuItem(
+                  label: l.shortcutNextTab,
+                  shortcut: AppShortcut.nextTab.menu,
+                  onSelected: visible && many ? () => tabs.cycle(1) : null,
+                ),
+                PlatformMenuItem(
+                  label: l.shortcutPreviousTab,
+                  shortcut: AppShortcut.previousTab.menu,
+                  onSelected: visible && many ? () => tabs.cycle(-1) : null,
+                ),
+              ],
+            ),
           ],
         ),
         PlatformMenu(
@@ -403,13 +335,7 @@ class OwMenuBar extends ConsumerWidget {
           menus: [
             PlatformMenuItem(
               label: l.shortcutsTitle,
-              shortcut: macShortcuts
-                  ? const SingleActivator(LogicalKeyboardKey.slash, meta: true)
-                  : const SingleActivator(
-                      LogicalKeyboardKey.slash,
-                      control: true,
-                      shift: true,
-                    ),
+              shortcut: AppShortcut.shortcuts.menu,
               onSelected: visible ? () => showShortcuts(context) : null,
             ),
             PlatformMenuItem(

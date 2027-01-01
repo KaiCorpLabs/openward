@@ -10,7 +10,7 @@ import '../tabs/tabs.dart';
 import '../ui/tokens.dart';
 import '../ui/page.dart';
 import '../ui/widgets.dart';
-import '../window/shortcuts.dart';
+import '../window/shortcut_table.dart';
 import 'run_on_hosts.dart';
 import 'snippet_editor.dart';
 import 'snippets.dart';
@@ -54,7 +54,7 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
     final l = context.l10n;
     final all = ref.watch(snippetsProvider);
     final shown = all.where(_matches).toList();
-    final shortcut = keysFor('⌘⇧S', '${l.ctrlShiftPrefix}S');
+    final shortcut = AppShortcut.snippets.label(l);
     return ColoredBox(
       color: c.surface,
       child: ListView(

@@ -68,19 +68,23 @@ Future<bool> _confirm(
   );
 }
 
-/// Closes the tabs at `indices`, asking first if that cuts off a marked
-/// session or loses changes to a remote file.
-Future<void> closeTabs(BuildContext context, List<int> indices) async {
+/// Closes `tabs`, asking first if that cuts off a marked session or loses
+/// changes to a remote file. Those no longer open are passed over: one may
+/// end by itself under the menu or the question that closes it.
+Future<void> closeTabs(BuildContext context, List<OpenTab> tabs) async {
   final app = _app(context);
-  final tabs = app.read(tabsProvider).tabs;
-  final closing = [for (final i in indices) tabs[i]];
-  if (!await _confirm(context, _marked(context, _sessionsOf(closing)))) {
-    return;
+  List<OpenTab> open() {
+    final now = app.read(tabsProvider).tabs;
+    return [
+      for (final t in tabs)
+        if (now.contains(t)) t,
+    ];
   }
-  if (!await _settleEdits(closing)) return;
+
+  if (!await _confirm(context, _marked(context, _sessionsOf(open())))) return;
+  if (!await _settleEdits(open())) return;
   final notifier = app.read(tabsProvider.notifier);
-  // By identity: the indices move as tabs go.
-  for (final tab in closing) {
+  for (final tab in tabs) {
     final at = app.read(tabsProvider).tabs.indexOf(tab);
     if (at >= 0) notifier.close(at);
   }
@@ -88,14 +92,14 @@ Future<void> closeTabs(BuildContext context, List<int> indices) async {
 
 /// Closes tab `index`, asking first if that cuts off a marked session.
 Future<void> closeTab(BuildContext context, int index) =>
-    closeTabs(context, [index]);
+    closeTabs(context, [_app(context).read(tabsProvider).tabs[index]]);
 
 /// Closes every tab but `index`, asking first as [closeTabs] does.
 Future<void> closeOtherTabs(BuildContext context, int index) {
-  final count = _app(context).read(tabsProvider).tabs.length;
+  final tabs = _app(context).read(tabsProvider).tabs;
   return closeTabs(context, [
-    for (var i = 0; i < count; i++)
-      if (i != index) i,
+    for (final (i, t) in tabs.indexed)
+      if (i != index) t,
   ]);
 }
 

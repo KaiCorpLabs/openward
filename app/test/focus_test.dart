@@ -112,6 +112,21 @@ void main() {
         Settings.defaultSidebarWidth,
       );
     });
+
+    test('changes by steps without a drag, within the same bounds', () {
+      double width() => container.read(settingsProvider).sidebarWidth;
+      sidebar().resizeBy(sidebarStep);
+      expect(width(), Settings.defaultSidebarWidth + sidebarStep);
+      expect(container.read(sidebarProvider).dragWidth, isNull);
+      for (var i = 0; i < 20; i++) {
+        sidebar().resizeBy(sidebarStep);
+      }
+      expect(width(), Settings.maxSidebarWidth);
+      for (var i = 0; i < 20; i++) {
+        sidebar().resizeBy(-sidebarStep);
+      }
+      expect(width(), Settings.minSidebarWidth);
+    });
   });
 
   group('recent connections', () {
@@ -231,6 +246,15 @@ void main() {
       expect(keysOf(mac, l.shortcutsTitle), ['⌘/']);
       expect(keysOf(other, l.shortcutsTitle), ['Ctrl+Mayús+/']);
       expect(keysOf(other, l.settings), ['Ctrl+,']);
+      expect(keysOf(other, l.vaultLock), ['Ctrl+Mayús+Alt+L', 'Ctrl+Alt+L']);
+      expect(keysOf(mac, l.shortcutGoToPane), ['⌘⌥←↑↓→']);
+      expect(keysOf(other, l.shortcutGoToPane), ['Ctrl+Mayús+←↑↓→']);
+      expect(keysOf(mac, l.equalizePanes), ['⌘⌥=']);
+      expect(keysOf(other, l.equalizePanes), isEmpty);
+      // Any row's, and not only a file's.
+      expect(mac.first.rows.last.title, l.shortcutMenu);
+      expect(keysOf(mac, l.shortcutMenu), ['⇧F10']);
+      expect(keysOf(other, l.shortcutMenu), ['Mayús+F10', 'Menú']);
       expect(keysOf(mac, l.shortcutHistoryPage), ['⇧⇞', '⇧⇟']);
       expect(keysOf(other, l.shortcutHistoryPage), [
         'Mayús+RePág',

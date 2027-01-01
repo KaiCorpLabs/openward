@@ -34,6 +34,7 @@ import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
 import '../ui/widgets.dart';
+import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart';
 import 'recent.dart';
 
@@ -647,7 +648,6 @@ class _StartPageState extends ConsumerState<StartPage> {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
     Widget action(IconData icon, String text, String? keys, VoidCallback f) =>
         InkWell(
           onTap: f,
@@ -669,10 +669,10 @@ class _StartPageState extends ConsumerState<StartPage> {
         action(
           Icons.terminal,
           l.openLocal,
-          '${key}T',
+          AppShortcut.openLocal.label(l),
           ref.read(tabsProvider.notifier).openLocal,
         ),
-      action(Icons.add, l.saveNewHost, '${key}N', () async {
+      action(Icons.add, l.saveNewHost, AppShortcut.newHost.label(l), () async {
         final library = ref.read(libraryProvider.notifier);
         if (await showHostEditor(context, ref)) library.refresh();
       }),
@@ -689,7 +689,7 @@ class _StartPageState extends ConsumerState<StartPage> {
       action(
         Icons.keyboard_command_key,
         l.commandPalette,
-        '${key}K',
+        AppShortcut.palette.label(l),
         () => showCommandPalette(context, ref),
       ),
     ];
@@ -768,7 +768,6 @@ class _StartPageState extends ConsumerState<StartPage> {
   Widget _shortcuts(BuildContext context) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
     Widget item(String keys, String text) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -800,14 +799,14 @@ class _StartPageState extends ConsumerState<StartPage> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  item('${key}T', l.startShortcutLocal),
-                  item('${key}N', l.startShortcutNewHost),
-                  item('${key}K', l.startShortcutSearch),
+                  item(AppShortcut.openLocal.label(l), l.startShortcutLocal),
+                  item(AppShortcut.newHost.label(l), l.startShortcutNewHost),
+                  item(AppShortcut.palette.label(l), l.startShortcutSearch),
                   // A small window keeps the first three: the rest are on the
                   // sheet.
                   if (box.maxWidth >= 900) ...[
-                    item(hostsKeys(l), l.startShortcutHosts),
-                    item(sidebarKeys(l), l.shortcutSidebar),
+                    item(AppShortcut.hosts.label(l), l.startShortcutHosts),
+                    item(AppShortcut.toggleSidebar.label(l), l.shortcutSidebar),
                   ],
                 ],
               ),
@@ -828,7 +827,7 @@ class _StartPageState extends ConsumerState<StartPage> {
                   alignment: Alignment.centerLeft,
                   widthFactor: 1,
                   heightFactor: 1,
-                  child: item('$key/', l.shortcutAll),
+                  child: item(AppShortcut.shortcuts.label(l), l.shortcutAll),
                 ),
               ),
             ),

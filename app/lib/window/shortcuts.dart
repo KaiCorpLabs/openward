@@ -9,30 +9,13 @@ import '../l10n/l10n.dart';
 import '../terminal/keys.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'shortcut_table.dart';
 
 /// `apple` on macOS, `other` elsewhere.
 String keysFor(String apple, String other) => macShortcuts ? apple : other;
 
 /// A button's tooltip with its shortcut: «Carpeta nueva (⌘⇧N)».
 String withKeys(String text, String keys) => '$text ($keys)';
-
-/// What folds and opens the sidebar.
-String sidebarKeys(AppLocalizations l) =>
-    keysFor('⌘B', '${l.ctrlShiftPrefix}L');
-
-/// What opens the Hosts page.
-String hostsKeys(AppLocalizations l) => keysFor('⌘⇧H', '${l.ctrlShiftPrefix}H');
-
-/// The local terminal's shortcut.
-String localKeys(AppLocalizations l) => keysFor('⌘T', '${l.ctrlShiftPrefix}T');
-
-/// What opens the session logs.
-String logsKeys(AppLocalizations l) => keysFor('⌘⇧R', '${l.ctrlShiftPrefix}R');
-
-/// What opens the last closed tab again: Ctrl+Shift+T elsewhere opens a
-/// local shell, so Alt joins it.
-String reopenKeys(AppLocalizations l, {bool? apple}) =>
-    (apple ?? macShortcuts) ? '⌘⇧T' : '${l.ctrlShiftPrefix}Alt+T';
 
 /// One line of the sheet: what it does and the keys that do it, any of
 /// them.
@@ -50,48 +33,67 @@ class ShortcutGroup {
   final List<ShortcutRow> rows;
 }
 
-/// The shortcuts of the window, as the window binds them (`home.dart`,
-/// the terminal, the SFTP browser and the editors), for macOS or not.
+/// The shortcuts of the window (`AppShortcut`), and those that the terminal,
+/// the SFTP browser and the editors have for themselves, for macOS or not.
 List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
   final mac = apple ?? macShortcuts;
   final cs = l.ctrlShiftPrefix;
-  // Window keys: ⌘ on macOS, Ctrl+Shift elsewhere, so that Ctrl alone
-  // stays the terminal's.
-  String w(String key) => mac ? '⌘$key' : '$cs$key';
   // In the SFTP browser and the editors, Ctrl alone elsewhere.
   String c(String key) => mac ? '⌘$key' : 'Ctrl+$key';
   String k(String apple, String other) => mac ? apple : other;
+  List<String> of(AppShortcut shortcut) => shortcut.labels(l, apple: mac);
+  // Without a line if this keyboard has no keys for it.
+  List<ShortcutRow> rows(List<(String, AppShortcut)> all) => [
+    for (final (title, shortcut) in all)
+      if (of(shortcut) case final keys when keys.isNotEmpty)
+        ShortcutRow(title, keys),
+  ];
+  // The four arrows at once: they only differ in the key.
+  final arrows = mac ? AppShortcut.focusLeft.mac : AppShortcut.focusLeft.pc;
   return [
     ShortcutGroup(l.shortcutsWindow, [
-      ShortcutRow(l.shortcutPalette, [w('K'), w('P')]),
-      ShortcutRow(l.openLocal, [w('T')]),
-      ShortcutRow(l.saveNewHost, [w('N')]),
-      ShortcutRow(l.shortcutHosts, [k('⌘⇧H', '${cs}H')]),
-      ShortcutRow(l.logs, [k('⌘⇧R', '${cs}R')]),
-      ShortcutRow(l.closeTab, [w('W')]),
-      ShortcutRow(l.reopenTab, [reopenKeys(l, apple: mac)]),
-      ShortcutRow(l.toggleSidebar, [k('⌘B', '${cs}L')]),
-      ShortcutRow(l.settings, [c(',')]),
-      ShortcutRow(l.vaultLock, [k('⌘L', 'Ctrl+Alt+L')]),
-      ShortcutRow(l.shortcutsTitle, [w('/')]),
-    ]),
-    ShortcutGroup(l.shortcutsTabs, [
-      ShortcutRow(l.shortcutNextTab, [k('⌃Tab', 'Ctrl+Tab'), if (mac) '⌘⇧]']),
-      ShortcutRow(l.shortcutPreviousTab, [
-        k('⌃⇧Tab', '${cs}Tab'),
-        if (mac) '⌘⇧[',
+      ...rows([
+        (l.shortcutPalette, AppShortcut.palette),
+        (l.openLocal, AppShortcut.openLocal),
+        (l.saveNewHost, AppShortcut.newHost),
+        (l.shortcutHosts, AppShortcut.hosts),
+        (l.logs, AppShortcut.logs),
+        (l.closeTab, AppShortcut.closeTab),
+        (l.reopenTab, AppShortcut.reopenTab),
+        (l.toggleSidebar, AppShortcut.toggleSidebar),
+        (l.settings, AppShortcut.settings),
+        (l.vaultLock, AppShortcut.lockVault),
+        (l.shortcutsTitle, AppShortcut.shortcuts),
       ]),
-      // Off macOS with the left Alt: the right one is AltGr.
-      ShortcutRow(l.shortcutGoToTab, [k('⌘1 … ⌘8', 'Ctrl+Alt+1 … Ctrl+Alt+8')]),
-      ShortcutRow(l.shortcutLastTab, [k('⌘9', 'Ctrl+Alt+9')]),
+      // Of the row that has the keyboard, in any list.
+      ShortcutRow(l.shortcutMenu, [
+        k('⇧F10', '${l.shiftPrefix}F10'),
+        if (!mac) l.keyMenu,
+      ]),
     ]),
+    ShortcutGroup(
+      l.shortcutsTabs,
+      rows([
+        (l.shortcutNextTab, AppShortcut.nextTab),
+        (l.shortcutPreviousTab, AppShortcut.previousTab),
+        // Off macOS with the left Alt: the right one is AltGr.
+        (l.shortcutGoToTab, AppShortcut.goToTab),
+        (l.shortcutLastTab, AppShortcut.lastTab),
+      ]),
+    ),
     ShortcutGroup(l.shortcutsPanes, [
-      ShortcutRow(l.splitRight, [w('D')]),
-      ShortcutRow(l.splitDown, [k('⌘⇧D', '${cs}E')]),
-      ShortcutRow(l.maximizePane, [k('⌘⇧↩', '$cs↩')]),
-      if (mac) ShortcutRow(l.equalizePanes, ['⌘⌥=']),
-      ShortcutRow(l.shortcutGoToPane, [k('⌘⌥ ←↑↓→', '$cs←↑↓→')]),
-      ShortcutRow(l.paletteBroadcast, [k('⌘⇧B', '${cs}B')]),
+      ...rows([
+        (l.splitRight, AppShortcut.splitRight),
+        (l.splitDown, AppShortcut.splitDown),
+        (l.maximizePane, AppShortcut.maximizePane),
+        (l.equalizePanes, AppShortcut.equalizePanes),
+        (l.growPane, AppShortcut.growPane),
+        (l.shrinkPane, AppShortcut.shrinkPane),
+      ]),
+      ShortcutRow(l.shortcutGoToPane, [
+        arrows.first.label(l, mac: mac, key: '←↑↓→'),
+      ]),
+      ...rows([(l.paletteBroadcast, AppShortcut.broadcast)]),
     ]),
     ShortcutGroup(l.shortcutsForms, [
       ShortcutRow(l.save, [c('↩')]),
@@ -99,15 +101,18 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
       ShortcutRow(l.shortcutConnectTyped, [k('⌥↩', 'Alt+↩')]),
     ]),
     ShortcutGroup(l.shortcutsTerminal, [
-      ShortcutRow(l.findInTerminal, [k('⌘F', '${cs}F')]),
-      ShortcutRow(l.shortcutFindOlder, ['↩', if (mac) '⌘G' else '${cs}G']),
+      ...rows([(l.findInTerminal, AppShortcut.find)]),
+      // Enter is the search box's own.
+      ShortcutRow(l.shortcutFindOlder, ['↩', ...of(AppShortcut.findOlder)]),
       ShortcutRow(l.shortcutFindNewer, [
         k('⇧↩', '${l.shiftPrefix}↩'),
-        if (mac) '⌘⇧G',
+        ...of(AppShortcut.findNewer),
       ]),
-      ShortcutRow(l.copy, [k('⌘C', '${cs}C')]),
-      ShortcutRow(l.paste, [k('⌘V', '${cs}V')]),
-      if (mac) ShortcutRow(l.selectAllText, ['⌘A']),
+      ...rows([
+        (l.copy, AppShortcut.copy),
+        (l.paste, AppShortcut.paste),
+        (l.selectAllText, AppShortcut.selectAll),
+      ]),
       ShortcutRow(l.shortcutHistoryPage, [
         k('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}'),
         k('⇧⇟', '${l.shiftPrefix}${l.keyBarPageDown}'),
@@ -116,11 +121,13 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
         k('⇧↖', '${l.shiftPrefix}${l.keyBarHome}'),
         k('⇧↘', '${l.shiftPrefix}${l.keyBarEnd}'),
       ]),
-      ShortcutRow(l.snippets, [k('⌘⇧S', '${cs}S')]),
-      ShortcutRow(l.openSftp, [k('⌘⇧O', '${cs}O')]),
-      ShortcutRow(l.shortcutTextBigger, [c('=')]),
-      ShortcutRow(l.shortcutTextSmaller, [c('-')]),
-      ShortcutRow(l.shortcutTextReset, [c('0')]),
+      ...rows([
+        (l.snippets, AppShortcut.snippets),
+        (l.openSftp, AppShortcut.openSftp),
+        (l.shortcutTextBigger, AppShortcut.textBigger),
+        (l.shortcutTextSmaller, AppShortcut.textSmaller),
+        (l.shortcutTextReset, AppShortcut.textReset),
+      ]),
     ]),
     ShortcutGroup('SFTP', [
       ShortcutRow(l.filterFolder, [c('F')]),
@@ -135,7 +142,6 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
       ShortcutRow(l.copyPaths(1), [k('⌘⌥C', '${cs}C')]),
       ShortcutRow(l.goToPath, [k('⌘⇧G', 'Ctrl+L')]),
       ShortcutRow(l.shortcutHidden, [k('⌘⇧.', 'Ctrl+H')]),
-      ShortcutRow(l.shortcutMenu, [k('⇧F10', '${l.shiftPrefix}F10')]),
       ShortcutRow(l.shortcutSwitchSide, ['Tab']),
       ShortcutRow(l.shortcutRegions, ['F6', k('⇧F6', '${l.shiftPrefix}F6')]),
     ]),
@@ -342,21 +348,29 @@ class _Group extends StatelessWidget {
             child: Padding(
               key: ValueKey('shortcut.${r.title}'),
               padding: const EdgeInsets.symmetric(vertical: OwSpace.s2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      r.title,
-                      style: const TextStyle(fontSize: OwText.body),
+              child: LayoutBuilder(
+                builder: (context, box) => Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        r.title,
+                        style: const TextStyle(fontSize: OwText.body),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [for (final k in r.keys) KeyCap(k)],
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    // Two long ones go one under the other rather than off
+                    // the sheet («Ctrl+Mayús+Alt+L», with big text).
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [for (final k in r.keys) KeyCap(k)],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

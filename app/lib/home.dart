@@ -46,17 +46,10 @@ import 'l10n/l10n.dart';
 import 'window/chrome.dart';
 import 'window/menu_bar.dart';
 import 'window/mobile_shell.dart';
+import 'window/shortcut_table.dart';
 import 'window/shortcuts.dart';
 import 'window/sidebar_state.dart';
 import 'welcome/first_run.dart';
-
-/// Arrow keys and the way each moves between panes.
-const _arrows = [
-  (LogicalKeyboardKey.arrowLeft, AxisDirection.left),
-  (LogicalKeyboardKey.arrowRight, AxisDirection.right),
-  (LogicalKeyboardKey.arrowUp, AxisDirection.up),
-  (LogicalKeyboardKey.arrowDown, AxisDirection.down),
-];
 
 /// The main window: hosts on the left; tabs on the right, with the front
 /// one below them. On the first run with nothing saved, the guide instead.
@@ -207,7 +200,10 @@ class _HomeState extends ConsumerState<Home> {
             padding: const EdgeInsets.only(right: OwSpace.s2),
             child: IconButton(
               key: const ValueKey('tabs.showSidebar'),
-              tooltip: withKeys(l.showSidebar, sidebarKeys(l)),
+              tooltip: withKeys(
+                l.showSidebar,
+                AppShortcut.toggleSidebar.label(l),
+              ),
               icon: const Icon(Icons.view_sidebar_outlined, size: 18),
               onPressed: ref.read(sidebarProvider.notifier).toggle,
             ),
@@ -221,223 +217,83 @@ class _HomeState extends ConsumerState<Home> {
     if (await showHostEditor(context, ref)) library.refresh();
   }
 
+  /// The front tab has several panes.
+  bool _split() => switch (ref.read(tabsProvider).current) {
+    SessionTab(:final panes) => panes.isSplit,
+    _ => false,
+  };
+
+  /// The arrows go to another pane. With a PC's keys they also select the
+  /// words of a text field, which comes first.
+  bool _movesPane() => _split() && (macShortcuts || !typingInField());
+
+  /// What leaves its keys to others while it is not so; null for none.
+  bool Function()? _when(AppShortcut shortcut) => switch (shortcut) {
+    AppShortcut.focusLeft ||
+    AppShortcut.focusRight ||
+    AppShortcut.focusUp ||
+    AppShortcut.focusDown => _movesPane,
+    _ => shortcut.split ? _split : null,
+  };
+
+  /// What each shortcut does; null for those that others bind.
+  VoidCallback? _action(AppShortcut shortcut) {
+    final tabs = ref.read(tabsProvider.notifier);
+    TerminalController? session() => ref.read(tabsProvider).currentSession;
+    return switch (shortcut) {
+      AppShortcut.palette => _palette,
+      AppShortcut.openLocal => tabs.openLocal,
+      AppShortcut.newHost => _newHost,
+      AppShortcut.hosts => () => tabs.openPage(PageKind.hosts),
+      AppShortcut.logs => () => tabs.openPage(PageKind.logs),
+      AppShortcut.closeTab => () => guard.closeCurrent(context),
+      AppShortcut.reopenTab => tabs.reopen,
+      AppShortcut.toggleSidebar => ref.read(sidebarProvider.notifier).toggle,
+      AppShortcut.settings => () => tabs.openPage(PageKind.settings),
+      AppShortcut.shortcuts => () => showShortcuts(context),
+      AppShortcut.nextTab => () => tabs.cycle(1),
+      AppShortcut.previousTab => () => tabs.cycle(-1),
+      AppShortcut.lastTab => () => tabs.select(
+        ref.read(tabsProvider).tabs.length - 1,
+      ),
+      AppShortcut.splitRight => () => tabs.split(Axis.horizontal),
+      AppShortcut.splitDown => () => tabs.split(Axis.vertical),
+      AppShortcut.maximizePane => tabs.toggleMaximize,
+      AppShortcut.equalizePanes => tabs.equalize,
+      AppShortcut.growPane => () => tabs.growPane(paneStep),
+      AppShortcut.shrinkPane => () => tabs.growPane(-paneStep),
+      AppShortcut.focusLeft => () => tabs.focusPane(AxisDirection.left),
+      AppShortcut.focusRight => () => tabs.focusPane(AxisDirection.right),
+      AppShortcut.focusUp => () => tabs.focusPane(AxisDirection.up),
+      AppShortcut.focusDown => () => tabs.focusPane(AxisDirection.down),
+      AppShortcut.broadcast => tabs.toggleBroadcast,
+      AppShortcut.find => () => session()?.openFind(),
+      AppShortcut.findOlder => () => session()?.findStep(older: true),
+      AppShortcut.findNewer => () => session()?.findStep(older: false),
+      AppShortcut.snippets => () => showSnippetPalette(context),
+      AppShortcut.openSftp => tabs.openSftpHere,
+      AppShortcut.textBigger => () => session()?.zoomBy(1),
+      AppShortcut.textSmaller => () => session()?.zoomBy(-1),
+      AppShortcut.textReset => () => session()?.resetZoom(),
+      // One for each digit, in [_shortcuts].
+      AppShortcut.goToTab => null,
+      // Over the whole app (`VaultBoundary`).
+      AppShortcut.lockVault => null,
+      // The terminal's, and those of each text field.
+      AppShortcut.copy || AppShortcut.paste || AppShortcut.selectAll => null,
+    };
+  }
+
   /// Window shortcuts. Terminal panes let these through (`isAppShortcut`).
   Map<ShortcutActivator, VoidCallback> _shortcuts() {
     final tabs = ref.read(tabsProvider.notifier);
-    void closeCurrent() => guard.closeCurrent(context);
-    void splitRight() => tabs.split(Axis.horizontal);
-    void splitDown() => tabs.split(Axis.vertical);
-    void go(AxisDirection d) => tabs.focusPane(d);
-    void settings() => tabs.openPage(PageKind.settings);
-    void hosts() => tabs.openPage(PageKind.hosts);
-    void logs() => tabs.openPage(PageKind.logs);
-    void last() => tabs.select(ref.read(tabsProvider).tabs.length - 1);
-    TerminalController? session() => ref.read(tabsProvider).currentSession;
-    void find() => session()?.openFind();
-    void next() => session()?.findStep(older: true);
-    void previous() => session()?.findStep(older: false);
-    void bigger() => session()?.zoomBy(1);
-    void smaller() => session()?.zoomBy(-1);
-    void actualSize() => session()?.resetZoom();
-    void snippets() => showSnippetPalette(context);
-    void palette() => _palette();
-    void shortcuts() => showShortcuts(context);
-    final sidebar = ref.read(sidebarProvider.notifier).toggle;
-    final bindings = <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
-          tabs.cycle(1),
-      const SingleActivator(
-        LogicalKeyboardKey.tab,
-        control: true,
-        shift: true,
-      ): () =>
-          tabs.cycle(-1),
+    return {
+      for (final s in AppShortcut.values)
+        if (s != AppShortcut.goToTab)
+          AppActivator(s, when: _when(s)): ?_action(s),
+      for (var i = 1; i <= 8; i++)
+        AppActivator.tab(i): () => tabs.select(i - 1),
     };
-    if (macShortcuts) {
-      bindings.addAll({
-        const SingleActivator(LogicalKeyboardKey.comma, meta: true): settings,
-        const SingleActivator(LogicalKeyboardKey.keyT, meta: true):
-            tabs.openLocal,
-        const SingleActivator(LogicalKeyboardKey.keyN, meta: true): _newHost,
-        const SingleActivator(LogicalKeyboardKey.keyW, meta: true):
-            closeCurrent,
-        const SingleActivator(LogicalKeyboardKey.keyT, meta: true, shift: true):
-            tabs.reopen,
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): palette,
-        const SingleActivator(LogicalKeyboardKey.keyB, meta: true): sidebar,
-        const SingleActivator(LogicalKeyboardKey.keyH, meta: true, shift: true):
-            hosts,
-        const SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true):
-            logs,
-        // ⌘/ wherever the layout has the slash (⌘⇧7 on a Spanish one).
-        const SingleActivator(LogicalKeyboardKey.slash, meta: true): shortcuts,
-        const CharacterActivator('/', meta: true): shortcuts,
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): find,
-        const SingleActivator(LogicalKeyboardKey.keyG, meta: true): next,
-        const SingleActivator(LogicalKeyboardKey.keyG, meta: true, shift: true):
-            previous,
-        const SingleActivator(LogicalKeyboardKey.equal, meta: true): bigger,
-        const SingleActivator(LogicalKeyboardKey.equal, meta: true, alt: true):
-            tabs.equalize,
-        const SingleActivator(
-          LogicalKeyboardKey.equal,
-          meta: true,
-          shift: true,
-        ): bigger,
-        const SingleActivator(LogicalKeyboardKey.minus, meta: true): smaller,
-        const SingleActivator(LogicalKeyboardKey.digit0, meta: true):
-            actualSize,
-        const SingleActivator(LogicalKeyboardKey.keyD, meta: true): splitRight,
-        const SingleActivator(LogicalKeyboardKey.keyD, meta: true, shift: true):
-            splitDown,
-        const SingleActivator(
-          LogicalKeyboardKey.enter,
-          meta: true,
-          shift: true,
-        ): tabs.toggleMaximize,
-        const SingleActivator(LogicalKeyboardKey.keyB, meta: true, shift: true):
-            tabs.toggleBroadcast,
-        const SingleActivator(LogicalKeyboardKey.keyO, meta: true, shift: true):
-            tabs.openSftpHere,
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true, shift: true):
-            snippets,
-        const SingleActivator(LogicalKeyboardKey.keyP, meta: true, shift: true):
-            palette,
-        const SingleActivator(LogicalKeyboardKey.keyP, meta: true): palette,
-        for (final (key, d) in _arrows)
-          SingleActivator(key, meta: true, alt: true): () => go(d),
-        const SingleActivator(
-          LogicalKeyboardKey.bracketRight,
-          meta: true,
-          shift: true,
-        ): () =>
-            tabs.cycle(1),
-        const SingleActivator(
-          LogicalKeyboardKey.bracketLeft,
-          meta: true,
-          shift: true,
-        ): () =>
-            tabs.cycle(-1),
-        for (var i = 1; i <= 9; i++)
-          SingleActivator(
-            LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i - 1),
-            meta: true,
-          ): i == 9
-              ? last
-              : () => tabs.select(i - 1),
-      });
-    } else {
-      bindings.addAll({
-        // As ⌘1…⌘9 on macOS: Ctrl+Alt+1…9, the left Alt.
-        for (var i = 1; i <= 9; i++)
-          TabDigitActivator(i): i == 9 ? last : () => tabs.select(i - 1),
-        const SingleActivator(LogicalKeyboardKey.comma, control: true):
-            settings,
-        const SingleActivator(
-          LogicalKeyboardKey.keyT,
-          control: true,
-          shift: true,
-        ): tabs.openLocal,
-        const SingleActivator(
-          LogicalKeyboardKey.keyN,
-          control: true,
-          shift: true,
-        ): _newHost,
-        const SingleActivator(
-          LogicalKeyboardKey.keyW,
-          control: true,
-          shift: true,
-        ): closeCurrent,
-        const SingleActivator(
-          LogicalKeyboardKey.keyT,
-          control: true,
-          shift: true,
-          alt: true,
-        ): tabs.reopen,
-        const SingleActivator(
-          LogicalKeyboardKey.keyO,
-          control: true,
-          shift: true,
-        ): tabs.openSftpHere,
-        const SingleActivator(
-          LogicalKeyboardKey.keyS,
-          control: true,
-          shift: true,
-        ): snippets,
-        const SingleActivator(
-          LogicalKeyboardKey.keyP,
-          control: true,
-          shift: true,
-        ): palette,
-        const SingleActivator(
-          LogicalKeyboardKey.keyK,
-          control: true,
-          shift: true,
-        ): palette,
-        const SingleActivator(
-          LogicalKeyboardKey.keyL,
-          control: true,
-          shift: true,
-        ): sidebar,
-        const SingleActivator(
-          LogicalKeyboardKey.keyH,
-          control: true,
-          shift: true,
-        ): hosts,
-        const SingleActivator(
-          LogicalKeyboardKey.keyR,
-          control: true,
-          shift: true,
-        ): logs,
-        const SingleActivator(
-          LogicalKeyboardKey.slash,
-          control: true,
-          shift: true,
-        ): shortcuts,
-        const SingleActivator(
-          LogicalKeyboardKey.question,
-          control: true,
-          shift: true,
-        ): shortcuts,
-        const SingleActivator(
-          LogicalKeyboardKey.keyF,
-          control: true,
-          shift: true,
-        ): find,
-        const SingleActivator(
-          LogicalKeyboardKey.keyG,
-          control: true,
-          shift: true,
-        ): next,
-        const SingleActivator(LogicalKeyboardKey.equal, control: true): bigger,
-        const SingleActivator(LogicalKeyboardKey.minus, control: true): smaller,
-        const SingleActivator(LogicalKeyboardKey.digit0, control: true):
-            actualSize,
-        const SingleActivator(
-          LogicalKeyboardKey.keyD,
-          control: true,
-          shift: true,
-        ): splitRight,
-        const SingleActivator(
-          LogicalKeyboardKey.keyE,
-          control: true,
-          shift: true,
-        ): splitDown,
-        const SingleActivator(
-          LogicalKeyboardKey.enter,
-          control: true,
-          shift: true,
-        ): tabs.toggleMaximize,
-        const SingleActivator(
-          LogicalKeyboardKey.keyB,
-          control: true,
-          shift: true,
-        ): tabs.toggleBroadcast,
-        for (final (key, d) in _arrows)
-          SingleActivator(key, control: true, shift: true): () => go(d),
-      });
-    }
-    return bindings;
   }
 
   @override
@@ -682,24 +538,39 @@ class _SidebarEdge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
     final sidebar = ref.read(sidebarProvider.notifier);
-    return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (d) => sidebar.drag(d.globalPosition.dx),
-        onHorizontalDragEnd: (_) => sidebar.endDrag(),
-        onDoubleTap: sidebar.resetWidth,
-        child: SizedBox(
-          width: 5,
-          child: Center(
-            child: line
-                ? VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: context.ow.colors.border,
-                  )
-                : const SizedBox.shrink(),
+    final width = ref.watch(sidebarWidthProvider);
+    final narrower = width > Settings.minSidebarWidth;
+    final wider = width < Settings.maxSidebarWidth;
+    return Semantics(
+      container: true,
+      slider: true,
+      label: l.sidebarWidth,
+      value: l.pixels(width.round()),
+      decreasedValue: narrower ? sidebarAfter(l, width, -1) : null,
+      increasedValue: wider ? sidebarAfter(l, width, 1) : null,
+      onDecrease: narrower ? () => sidebar.resizeBy(-sidebarStep) : null,
+      onIncrease: wider ? () => sidebar.resizeBy(sidebarStep) : null,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.resizeColumn,
+        child: GestureDetector(
+          excludeFromSemantics: true,
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: (d) => sidebar.drag(d.globalPosition.dx),
+          onHorizontalDragEnd: (_) => sidebar.endDrag(),
+          onDoubleTap: sidebar.resetWidth,
+          child: SizedBox(
+            width: 5,
+            child: Center(
+              child: line
+                  ? VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: context.ow.colors.border,
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ),
         ),
       ),
