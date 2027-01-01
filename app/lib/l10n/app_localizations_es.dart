@@ -7839,6 +7839,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsNameTitle => 'OpenWard ahora se llama Vaelik';
+
+  @override
+  String get newsNameBody =>
+      'Es la misma app, con otro nombre. Para tu equipo es una nueva: puede volver a pedirte permisos, y si desbloqueabas con Touch ID, Windows Hello o el llavero, tienes que activarlo otra vez en Ajustes › Seguridad. OpenWard sigue instalado, con sus datos, hasta que lo quites.';
+
+  @override
   String get newsKnownTitle => 'Una clave cambiada ya no parece nueva';
 
   @override

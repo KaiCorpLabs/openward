@@ -11899,6 +11899,18 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsNameTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'OpenWard ahora se llama Vaelik'**
+  String get newsNameTitle;
+
+  /// No description provided for @newsNameBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Es la misma app, con otro nombre. Para tu equipo es una nueva: puede volver a pedirte permisos, y si desbloqueabas con Touch ID, Windows Hello o el llavero, tienes que activarlo otra vez en Ajustes › Seguridad. OpenWard sigue instalado, con sus datos, hasta que lo quites.'**
+  String get newsNameBody;
+
   /// No description provided for @newsKnownTitle.
   ///
   /// In es, this message translates to:

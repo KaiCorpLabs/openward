@@ -27,8 +27,10 @@
 | [plan/seguridad-0.3.3.md](plan/seguridad-0.3.3.md) | 63 fichas históricas y seguimientos S0/S1/S2 con pruebas, PR, CI y límites; los casos pendientes conservan su evidencia solicitada |
 | [plan/community.md](plan/community.md) | Etapas de la Community y de la beta de pago. Distingue el cliente integrado de las pruebas locales y del servicio alojado. |
 | [plan/v0.4.md](plan/v0.4.md) | Cifrado opcional, recuperación, desbloqueo y copias del vault. |
-| [notas/v0.4.md](notas/v0.4.md) | Cambios de la beta de escritorio 0.4.0-beta.10, build 40. |
+| [notas/v0.4.md](notas/v0.4.md) | Cambios de las betas 0.4, las últimas con el nombre anterior. |
 | [plan/prueba-v0.4.md](plan/prueba-v0.4.md) | Pruebas de migración, recuperación y autenticación física. |
+| [notas/v0.5.md](notas/v0.5.md) | La primera versión con el nombre Vaelik, 0.5.0-beta.1, build 41, y cómo pasar a ella los datos de la 0.4. |
+| [plan/prueba-v0.5.md](plan/prueba-v0.5.md) | Pruebas del paso de la 0.4 a Vaelik y de la app nueva en cada sistema. |
 | [plan/movil.md](plan/movil.md) | Android e iOS (#68): la misma app y el mismo núcleo, qué hay, paridad con el escritorio, cómo se prueba, limitaciones y lo que hay que revisar antes de publicar |
 | [plan/lanzamiento.md](plan/lanzamiento.md) | Requisitos de seguridad, móvil, cobro, operación y distribución antes de lanzar la beta de pago. |
 

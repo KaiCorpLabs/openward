@@ -5804,6 +5804,8 @@
   "vaultDeviceUnlock": "Desbloquear con esta cuenta del sistema",
   "vaultDeviceError": "Clave del equipo no disponible. Desbloquea el llavero original del sistema y reinténtalo. La configuración no ha terminado; tus datos no se muestran.",
   "vaultProtectedStatus": "Cifrado · contraseña y kit configurados",
+  "newsNameTitle": "OpenWard ahora se llama Vaelik",
+  "newsNameBody": "Es la misma app, con otro nombre. Para tu equipo es una nueva: puede volver a pedirte permisos, y si desbloqueabas con Touch ID, Windows Hello o el llavero, tienes que activarlo otra vez en Ajustes › Seguridad. OpenWard sigue instalado, con sus datos, hasta que lo quites.",
   "newsKnownTitle": "Una clave cambiada ya no parece nueva",
   "newsKnownBody": "Un known_hosts con un acento de un editor antiguo se leía como vacío, y la clave cambiada de un servidor se preguntaba como la de uno nuevo. Ya no. Si el archivo no se puede leer, salvo por falta de permiso, la conexión falla y lo dice.",
   "newsTunnelRoomTitle": "Túneles que esperan a tener sitio",

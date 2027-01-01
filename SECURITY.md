@@ -24,14 +24,14 @@ Incluye, si puedes:
 
 | Versión | Correcciones de seguridad |
 |---|---|
-| La última beta publicada (hoy, 0.4.0-beta.10) | Sí, en la beta siguiente |
-| Las anteriores, incluida la serie 0.3 | No: actualiza |
+| La última beta publicada (hoy, 0.5.0-beta.1) | Sí, en la beta siguiente |
+| Las anteriores, incluidas las series 0.3 y 0.4 | No: [pasa a esta](docs/notas/v0.5.md#pasa-tus-datos) |
 
 No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores. Vaelik se llamaba OpenWard hasta la 0.4.0-beta.10: esta política cubre también esas versiones.
 
 ## Estado actual
 
-Vaelik está en **beta** (0.4.0-beta.10) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de Vaelik. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege Vaelik, de quién y con qué condiciones.
+Vaelik está en **beta** (0.5.0-beta.1) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de Vaelik. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege Vaelik, de quién y con qué condiciones.
 
 **El cifrado lo eliges tú.** Al crear un perfil, o al abrir uno de la 0.3, hay tres opciones ([contrato](spec/vault-onboarding-v1.md)):
 

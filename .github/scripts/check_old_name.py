@@ -45,8 +45,11 @@ FILES = (
     "core/crates/vaelik-vault/tests/fixtures/new-formats.sh",
 )
 
-# What the app says of data that 0.4 encrypted.
-OF_0_4 = r"OpenWard, (el nombre de Vaelik hasta la 0\.4|Vaelik(\\)?'s name until 0\.4)|(con|with) OpenWard"
+# What the app says of data that 0.4 encrypted, and of its name in the news.
+OF_0_4 = (
+    r"OpenWard, (el nombre de Vaelik hasta la 0\.4|Vaelik(\\)?'s name until 0\.4)|(con|with) OpenWard"
+    r"|OpenWard (ahora se llama Vaelik|is now called Vaelik|sigue instalado|stays installed)"
+)
 L10N = (
     "app_en.arb",
     "app_es.arb",
