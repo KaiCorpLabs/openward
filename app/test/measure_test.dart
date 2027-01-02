@@ -12,6 +12,7 @@ import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/hosts/editor/form.dart' show SettingsForm;
 import 'package:vaelik/hosts/editor/settings_fields.dart';
 import 'package:vaelik/hosts/editors.dart';
+import 'package:vaelik/hosts/host_row.dart';
 import 'package:vaelik/hosts/hosts_page.dart';
 import 'package:vaelik/src/rust/api/local_data.dart';
 import 'package:vaelik/src/rust/api/sftp.dart';
@@ -183,7 +184,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey('hosts.view.$view')));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byKey(ValueKey('hosts.$one.host0-1')), findsOneWidget);
-      final there = mounted('_HostItem');
+      final there = mounted('$HostItem');
       measured('UI-119', '${one}s mounted with $n hosts$how', there);
       final builds = countBuilds();
       // Every host has it.
@@ -192,7 +193,7 @@ void main() {
         'host',
       );
       await tester.pump(const Duration(milliseconds: 100));
-      final typed = builds['_HostItem'] ?? 0;
+      final typed = builds['$HostItem'] ?? 0;
       measured('UI-119', '${one}s built by a search with $n hosts$how', typed);
       // To the end, however far it turns out to be.
       final list = tester
@@ -211,7 +212,7 @@ void main() {
         find.byKey(ValueKey('hosts.$one.host${n - 1}-1')).hitTestable(),
         findsOneWidget,
       );
-      final atTheEnd = mounted('_HostItem');
+      final atTheEnd = mounted('$HostItem');
       measured(
         'UI-119',
         '${one}s mounted at the end of $n hosts$how',

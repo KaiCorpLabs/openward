@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
 import '../ui/widgets.dart';
@@ -28,6 +29,15 @@ class HostStatusDot extends StatelessWidget {
     );
   }
 }
+
+/// Those of `sessions` that are with `h`.
+List<TerminalController> sessionsOf(
+  HostView h,
+  Iterable<TerminalController> sessions,
+) => [
+  for (final s in sessions)
+    if (s.hostId == h.id) s,
+];
 
 /// The best of a host's sessions. One that is open but gets no answer goes
 /// before one that is still connecting: it may go on, and says more of how

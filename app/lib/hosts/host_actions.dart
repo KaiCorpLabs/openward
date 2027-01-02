@@ -33,6 +33,10 @@ String hostAddress(HostView h) => switch (h.protocol) {
     '${h.address} · ${h.serial?.baud ?? 9600} ${h.serial?.frame ?? '8N1'}',
 };
 
+/// What a host's system is called: as it says itself, or by its code.
+String systemText(AppLocalizations l, SystemView s) =>
+    s.name.isEmpty ? systemName(l, s.code) : s.name;
+
 /// What only SSH gives: files, tunnels, keys copied over, the server's
 /// system told.
 bool overSsh(HostView h) => h.protocol == ProtocolKind.ssh;
@@ -208,10 +212,7 @@ class HostActions {
       if (await _hosts.readOsRelease(h.id)) {
         final s = _hosts.host(h.id).system;
         text = systemKnown(s?.code)
-            ? l.systemTold(
-                h.label,
-                s!.name.isEmpty ? systemName(l, s.code) : s.name,
-              )
+            ? l.systemTold(h.label, systemText(l, s!))
             : l.systemStillUnknown(h.label);
       } else {
         text = l.systemOnNextConnection(h.label);

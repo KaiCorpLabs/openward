@@ -11,6 +11,9 @@
 // What the app reads of the vault is read again by one alone,
 // `VaultChanges`. And who calls the core is counted: a page, an editor or a
 // dialog asks the repository of what it shows.
+//
+// And how long the `State` of a widget may be: past [_most] lines, what it
+// does goes to objects with their own state, as in `terminal/input`.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -245,6 +248,96 @@ List<String> calls(Map<String, int> found, Map<String, int> known) => [
                 '_callers',
 ];
 
+/// The lines that the body of a `State` may have.
+const _most = 1000;
+
+/// Those that have more, by file and class, and how many. Only to go down,
+/// and not to be added to.
+const _long = <String, int>{};
+
+/// A class that extends `State`, `ConsumerState` or one of the app's own
+/// named like them, up to the brace that opens it.
+final _state = RegExp(
+  r'^(?:\w+ )*class (\w+)[^{;]*?\bextends\s+\w*State\b[^{;]*\{',
+  multiLine: true,
+);
+
+/// What counts when matching braces: they, and what may hide one.
+final _token = RegExp(r'''[{}]|//|/\*|(?:\br)?('{3}|"{3}|['"])''');
+
+/// Where the block that opens at `open` ends, past its brace.
+int _blockEnd(String source, int open) {
+  var depth = 0;
+  var at = open;
+  while (true) {
+    final m = _token.allMatches(source, at).firstOrNull;
+    if (m == null) return source.length;
+    at = m.end;
+    switch (m[0]!) {
+      case '{':
+        depth++;
+      case '}':
+        if (--depth == 0) return at;
+      case '//':
+        at = source.indexOf('\n', at);
+        if (at < 0) return source.length;
+      case '/*':
+        at = _commentEnd(source, at);
+      case final quote:
+        at = _stringEnd(source, at, m[1]!, raw: quote.startsWith('r'));
+    }
+  }
+}
+
+/// Where the block comment whose text starts at `at` ends: they nest.
+int _commentEnd(String source, int at) {
+  var depth = 1;
+  for (final m in RegExp(r'/\*|\*/').allMatches(source, at)) {
+    depth += m[0] == '/*' ? 1 : -1;
+    if (depth == 0) return m.end;
+  }
+  return source.length;
+}
+
+/// Where the string whose text starts at `at` ends, with the code inside it.
+int _stringEnd(String source, int at, String quote, {required bool raw}) {
+  while (at < source.length) {
+    if (source.startsWith(quote, at)) return at + quote.length;
+    if (!raw && source.startsWith(r'${', at)) {
+      at = _blockEnd(source, at + 1);
+    } else {
+      at += !raw && source.startsWith(r'\', at) ? 2 : 1;
+    }
+  }
+  return source.length;
+}
+
+/// The lines of the body of each `State` of `sources`, both braces' too.
+Map<String, int> states(Map<String, String> sources) => {
+  for (final MapEntry(key: path, value: source) in sources.entries)
+    for (final m in _state.allMatches(source))
+      '$path ${m[1]}':
+          '\n'
+              .allMatches(
+                source.substring(m.end - 1, _blockEnd(source, m.end - 1)),
+              )
+              .length +
+          1,
+};
+
+/// What is wrong with how long they are, for what `known` allows.
+List<String> tooLong(Map<String, int> found, Map<String, int> known) => [
+  for (final name in {...found.keys, ...known.keys})
+    if ((found[name] ?? 0, known[name]) case (final now, final before))
+      if (now > (before ?? _most))
+        'lib/$name has $now lines, ${before ?? _most} at most: give what it '
+            'does to objects of their own'
+      else if (before != null && now <= _most)
+        'lib/$name has $now lines: take it out of _long'
+      else if (before != null && now < before)
+        'lib/$name has $now lines: lower its $before in _long',
+];
+
 /// The app's own code; Windows lists `lib\ui`.
 Map<String, String> _sources() => {
   for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
@@ -348,6 +441,67 @@ ref
     ]);
   });
 
+  test('it sees how long a State is', () {
+    final found = states({
+      // Each line has a brace that is not one, or a string that hides where
+      // it ends.
+      'tabs/tabs.dart': r'''
+// class _CommentState extends State<Tabs> {
+class Tabs extends StatefulWidget {
+  State<Tabs> createState() => _TabsState();
+}
+
+class _TabsState extends State<Tabs> {
+  // It's a }.
+  /* } /* } */ } */
+  final a = '}' "}" '\'}';
+  final b = r'\' '}';
+  final c = '${{'}': "${'}'}"}['}']} }';
+  final d = """
+}'
+""";
+  void e() {}
+}
+
+class After {
+}
+''',
+      'hosts/page.dart': '''
+abstract class PageState<T extends Page>
+    extends ConsumerState<T>
+    with Mixed<T> {
+}
+class _OwnState extends PageState<Own> {}
+class _Notifier extends Notifier<State> {
+}
+''',
+    });
+    expect(found, {
+      'tabs/tabs.dart _TabsState': 11,
+      'hosts/page.dart PageState': 2,
+      'hosts/page.dart _OwnState': 1,
+    });
+    expect(tooLong(found, const {}), isEmpty);
+
+    expect(tooLong({'a': _most, 'b': _most + 1}, const {}), [
+      contains('lib/b has 1001 lines, 1000 at most'),
+    ]);
+    // One as it was, one that grew, one that shrank, one short enough and
+    // one that is gone.
+    expect(
+      tooLong(
+        {'a': 1200, 'b': 1201, 'c': 1199, 'd': _most},
+        {'a': 1200, 'b': 1200, 'c': 1200, 'd': 1200, 'e': 1200},
+      ),
+      [
+        contains('lib/b has 1201 lines, 1200 at most'),
+        contains('lib/c has 1199 lines: lower its 1200'),
+        contains('lib/d has 1000 lines: take it out'),
+        contains('lib/e has 0 lines: take it out'),
+      ],
+    );
+  });
+
   final sources = _sources();
   final graph = graphOf(sources);
 
@@ -372,6 +526,17 @@ ref
 
   test('no more of the app calls the core than did', () {
     final wrong = calls(callers(sources), _callers);
+    expect(wrong, isEmpty, reason: wrong.join('\n'));
+  });
+
+  test('no State is longer than it may be', () {
+    final found = states(sources);
+    expect(
+      found.keys,
+      contains('terminal/terminal_pane.dart TerminalPaneState'),
+      reason: 'renamed? it is how this test knows that it finds them',
+    );
+    final wrong = tooLong(found, _long);
     expect(wrong, isEmpty, reason: wrong.join('\n'));
   });
 

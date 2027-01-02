@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/keys.dart' show isApple, macShortcuts;
 import 'package:vaelik/l10n/formats.dart' show debugFormatsPlatform;
 import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/sftp/file_pane_rows.dart' show FileDrag;
 import 'package:vaelik/sftp/sftp_controller.dart';
 import 'package:vaelik/sftp/sftp_view.dart';
 import 'package:vaelik/src/rust/api/session.dart';

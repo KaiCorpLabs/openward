@@ -9,7 +9,7 @@ import '../ui/tokens.dart';
 import 'controller.dart';
 
 /// What the key bar types into: the pane showing the session in front
-/// (`TerminalPaneState`), which sends as its own keyboard does, to the
+/// (its `PaneKeys`), which sends as its own keyboard does, to the
 /// panes broadcasting with it too.
 abstract interface class KeyBarTarget {
   /// A key of the bar, with these [Mods] bits.

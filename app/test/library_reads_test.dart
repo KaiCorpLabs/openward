@@ -10,6 +10,7 @@ import 'package:vaelik/core/library.dart';
 import 'package:vaelik/core/vault_changes.dart';
 import 'package:vaelik/home.dart';
 import 'package:vaelik/hosts/host_actions.dart';
+import 'package:vaelik/hosts/library_panel.dart';
 import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
@@ -59,7 +60,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(web().favorite, 9);
     final reads = core.counts['hosts'] ?? 0;
-    final entry = builds['_HostsEntry'] ?? 0;
+    final entry = builds['$HostsEntry'] ?? 0;
     final tab = builds['_Tab'] ?? 0;
     measured('UI-148', 'hosts() for one star', reads);
     measured('UI-148', 'builds of the «Hosts» entry for one star', entry);
@@ -106,7 +107,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(core.counts['hosts'], 1);
     expect(container.read(libraryProvider).host('new'), isNotNull);
-    expect(builds['_HostsEntry'], 1, reason: 'one host more');
+    expect(builds['$HostsEntry'], 1, reason: 'one host more');
     expect(builds['_Tab'], 1, reason: 'its host is marked now');
     await end(tester);
   });
