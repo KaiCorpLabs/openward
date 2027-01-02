@@ -1,4 +1,4 @@
-.PHONY: setup package-linux test lint fmt deny ci ci-quick ci-check bench corpus conformance conformance-record ssh ssh-down clean
+.PHONY: setup package-linux test lint fmt deny deps ci ci-quick ci-check bench corpus conformance conformance-record ssh ssh-down clean
 
 TERMBENCH := spikes/s1-terminal/termbench
 CORPUS := spikes/s1-terminal/corpus/synthetic
@@ -39,6 +39,11 @@ fmt:
 
 deny:
 	cd core && cargo deny check
+
+# The monthly round of dependencies, from a clean branch: moves the locks and
+# leaves the changes without a commit (CONTRIBUTING.md).
+deps:
+	tool/deps.sh
 
 # Smoke test of the terminal benchmark (spike S1); real runs: docs/spikes/S1-terminal.md
 bench:

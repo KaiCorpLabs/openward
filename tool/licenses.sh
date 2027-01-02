@@ -88,7 +88,10 @@ zig_file() {
 # Rust: one entry per license text, with the crates that have it; the
 # workspace's own crates are the app's.
 (cd "$root/core" && cargo about generate --format json --offline --fail \
-  -m crates/vaelik-ffi/Cargo.toml -o "$tmp/about.json" 2>/dev/null)
+  -m crates/vaelik-ffi/Cargo.toml -o "$tmp/about.json" 2>"$tmp/about.err") || {
+  cat "$tmp/about.err" >&2
+  exit 1
+}
 jq '[.licenses
      | group_by(.text)[]
      | {packages: ([.[].used_by[].crate.name]

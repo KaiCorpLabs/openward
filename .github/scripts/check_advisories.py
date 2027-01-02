@@ -7,8 +7,13 @@
 - The crates in vendor/. cargo-deny only looks up those that come from a
   registry, so an advisory for a vendored one goes unseen. This reads the same
   RustSec database, which `cargo deny check` leaves in ~/.cargo/advisory-dbs.
+
+With --lock-age it only looks at the day core/deny.toml says the locks were
+last refreshed as a whole («lock refreshed 2027-01-02»), and fails after 45
+days: the reminder to run tool/deps.sh.
 """
 
+import argparse
 import datetime
 import pathlib
 import re
@@ -16,6 +21,7 @@ import sys
 import tomllib
 
 MAX_AGE = datetime.timedelta(days=90)
+MAX_LOCK_AGE = datetime.timedelta(days=45)
 
 
 def stale(deny, today):
@@ -33,6 +39,22 @@ def stale(deny, today):
         if today - last > MAX_AGE:
             problems.append(f"{name}: last reviewed {last}, over {MAX_AGE.days} days ago")
     return problems
+
+
+def lock_age(deny, today):
+    """What is wrong with the day the locks were last refreshed."""
+    dates = re.findall(r"lock refreshed[ \t]+(\S+)", deny)
+    if len(dates) != 1:
+        return [f"core/deny.toml: one «lock refreshed <date>» expected, {len(dates)} found"]
+    try:
+        last = datetime.datetime.strptime(dates[0], "%Y-%m-%d").date()
+    except ValueError:
+        return [f"core/deny.toml: «lock refreshed {dates[0]}» is not a date"]
+    if last > today:
+        return [f"core/deny.toml: locks refreshed {last}, in the future"]
+    if today - last > MAX_LOCK_AGE:
+        return [f"locks refreshed {last}, over {MAX_LOCK_AGE.days} days ago: run tool/deps.sh"]
+    return []
 
 
 def _version(text):
@@ -87,9 +109,20 @@ def vendored(root, db, ignored):
     return problems
 
 
+def report(problems):
+    for problem in problems:
+        print(f"::error title=Advisories::{problem}")
+    return 1 if problems else 0
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lock-age", action="store_true", help="only when the locks were last refreshed")
+    args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parents[2]
     deny = (root / "core" / "deny.toml").read_text(encoding="utf-8")
+    if args.lock_age:
+        return report(lock_age(deny, datetime.datetime.now(datetime.timezone.utc).date()))
     ignored = {e["id"] for e in tomllib.loads(deny)["advisories"]["ignore"]}
     problems = stale(deny, datetime.date.today())
     dbs = [d for d in (pathlib.Path.home() / ".cargo" / "advisory-dbs").glob("*") if (d / "crates").is_dir()]
@@ -97,9 +130,7 @@ def main():
         problems += vendored(root, dbs[0], ignored)
     else:
         problems.append("no RustSec database: run `cargo deny check` first")
-    for problem in problems:
-        print(f"::error title=Advisories::{problem}")
-    return 1 if problems else 0
+    return report(problems)
 
 
 if __name__ == "__main__":

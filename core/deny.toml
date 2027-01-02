@@ -1,4 +1,9 @@
 # cargo-deny configuration (ADR-007: client dependency policy).
+#
+# tool/deps.sh moves core/Cargo.lock and app/pubspec.lock as a whole, and
+# writes the day here. 45 days later the weekly CI fails until it runs again
+# (.github/scripts/check_advisories.py --lock-age):
+# lock refreshed 2026-10-13
 
 [graph]
 all-features = true
@@ -23,10 +28,10 @@ ignore = [
     # operations and are not affected. Recovering the key needs a great many
     # timed signatures, far more than one per login (ADR-003).
     { id = "RUSTSEC-2023-0071", reason = "rsa timing leak; no fix upstream; only client-side signing with the user's RSA key, see ADR-003" },
-    # Transitive dependency of russh-sftp 3.0.1 in the current tree (reviewed
-    # 2026-11-28: russh-sftp 4.0.0 also depends on chrono); marked unmaintained
-    # with no security vulnerability or chrono-free upstream replacement yet.
-    { id = "RUSTSEC-2026-0543", reason = "unmaintained transitive chrono via russh-sftp; no vulnerability or safe upgrade upstream; revisit on dependency updates" },
+    # Transitive dependency of russh-sftp 3.0.1 (reviewed 2027-01-02: 4.0.0
+    # uses jiff instead) and, only for wasm32, of russh-util, which keeps it in
+    # the lock; marked unmaintained with no security vulnerability.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained transitive chrono via russh-sftp 3 and russh-util (wasm32 only); no vulnerability; revisit when russh-sftp moves to 4" },
     # russh, from vendor/: its agent *server* signs without asking for keys
     # that want a confirmation. Vaelik is only a client of agents; the
     # server is in one test (reviewed 2026-12-22: fixed in 0.65.0, which

@@ -567,6 +567,11 @@ jobs:
       - name: What cargo-deny leaves out
         if: always()
         run: python3 .github/scripts/check_advisories.py
+      # The reminder of the monthly round (tool/deps.sh). Only in the weekly
+      # run: the calendar does not turn red a PR that has nothing to do.
+      - name: The locks are not old
+        if: always() && github.event_name == 'schedule'
+        run: python3 .github/scripts/check_advisories.py --lock-age
       # The app's list of licenses is what it ships.
       - name: Licenses the app lists
         if: always()

@@ -33,6 +33,40 @@ class Stale(unittest.TestCase):
         self.assertIn("no «reviewed", c.stale('ignore = [\n    { id = "A", reason = "x" },\n]\n', datetime.date.today())[0])
 
 
+class LockAge(unittest.TestCase):
+    TODAY = datetime.date(2027, 3, 1)
+
+    def test_the_real_file_has_a_day(self):
+        deny = DENY.read_text(encoding="utf-8")
+        # Long before the first: if it reads the day, it is in the future.
+        found = c.lock_age(deny, datetime.date(2026, 1, 1))
+        self.assertEqual(len(found), 1)
+        self.assertIn("in the future", found[0])
+
+    def test_days(self):
+        for day, want in [
+            ("2027-03-01", None),
+            ("2027-01-15", None),
+            ("2027-01-14", "over 45 days"),
+            ("2027-03-02", "in the future"),
+            ("2027-02-30", "not a date"),
+            ("20270215", "not a date"),
+            ("soon", "not a date"),
+        ]:
+            with self.subTest(day=day):
+                found = c.lock_age(f"# lock refreshed {day}\n[graph]\n", self.TODAY)
+                if want is None:
+                    self.assertEqual(found, [])
+                else:
+                    self.assertEqual(len(found), 1)
+                    self.assertIn(want, found[0])
+
+    def test_none_or_two(self):
+        for deny in ("[graph]\n", "# lock refreshed\n[graph]\n", "# lock refreshed 2027-02-20\n" * 2):
+            with self.subTest(deny=deny):
+                self.assertIn("expected", c.lock_age(deny, self.TODAY)[0])
+
+
 class Versions(unittest.TestCase):
     def test_requirements(self):
         for version, requirement, want in [
