@@ -2,6 +2,9 @@
 // filters by environment, favorite, tag and system, and what each one can
 // do. The sidebar keeps only what is used every day.
 
+import '../ui/environment.dart';
+import '../ui/filter_pill.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -13,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/keys.dart';
 import '../core/library.dart';
 import '../core/platform.dart';
-import '../core/systems.dart';
 import '../home/recent.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
@@ -25,6 +27,8 @@ import '../ui/search_picker.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../ui/wolf.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart' show withKeys;
 import 'filters.dart';
@@ -32,6 +36,10 @@ import 'group_header.dart';
 import 'host_actions.dart';
 import 'host_row.dart';
 import 'status.dart';
+import '../ui/vigia_host.dart';
+import 'vigia_inspector.dart';
+
+part 'vigia_hosts.dart';
 
 class HostsPage extends ConsumerStatefulWidget {
   const HostsPage({super.key});
@@ -43,6 +51,13 @@ class HostsPage extends ConsumerStatefulWidget {
 class _HostsPageState extends ConsumerState<HostsPage> {
   final _filters = HostFilters();
   final Set<String> _collapsed = {};
+  bool _inspect = true;
+  Set<String> _activeIds = const {};
+  _HostOrder _order = _HostOrder.library;
+  Map<String, int> _lastSeen = const {};
+
+  void _change(VoidCallback change) => setState(change);
+
   String? _selected;
 
   /// Cards instead of rows; the choice lasts while the app runs.
@@ -55,6 +70,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   /// What takes the keyboard in each host's row or card and in each group's
   /// title, by their ids: the search sends it there.
   final _nodes = <String, FocusNode>{};
+  final _firstDetail = FocusNode(debugLabel: 'HostInspector.first');
+  final _panel = FocusNode(
+    debugLabel: 'HostInspector',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   FocusNode _node(String id) =>
       _nodes[id] ??= FocusNode(debugLabel: 'HostsPage');
@@ -62,11 +83,19 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   @override
   void dispose() {
     _filters.dispose();
+    _firstDetail.dispose();
+    _panel.dispose();
     for (final node in _nodes.values) {
       node.dispose();
     }
     super.dispose();
   }
+
+  List<HostSection> _sections(Library library) => _filters.sections(
+    library,
+    folded: _collapsed,
+    compare: _order == _HostOrder.library ? null : _compareHosts,
+  );
 
   void _select(String id) {
     if (mounted && id != _selected) setState(() => _selected = id);
@@ -75,7 +104,10 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   /// Enter in the search: the host called what was typed, or else the first
   /// one in sight.
   void _connectFound() {
-    final host = _filters.found(ref.read(libraryProvider));
+    final host = _filters.found(
+      ref.read(libraryProvider),
+      compare: _order == _HostOrder.library ? null : _compareHosts,
+    );
     if (host != null) HostActions(context, ref).connect(host);
   }
 
@@ -91,10 +123,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (!mounted) return;
-        final sections = _filters.sections(
-          ref.read(libraryProvider),
-          folded: _collapsed,
-        );
+        final sections = _sections(ref.read(libraryProvider));
         final host = sections.expand((s) => s.hosts).firstOrNull;
         final group = sections.map((s) => s.group).nonNulls.firstOrNull;
         final node = [
@@ -147,6 +176,20 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     final last = <String, int>{};
     for (final r in recent) {
       if (r.hostId case final id?) last.putIfAbsent(id, () => r.at);
+    }
+    if (Vigia.of(context)) {
+      return ListenableBuilder(
+        listenable: Listenable.merge(sessions),
+        builder: (context, _) {
+          // A retained transcript does not mean this host is still open.
+          // Filter, row indicator and inspector use the same live set.
+          final live = sessions.where((c) => c.phase != Phase.closed).toList();
+          _activeIds = {for (final c in live) ?c.hostId};
+          _filters.activeIds = _activeIds;
+          _lastSeen = last;
+          return _desktopHosts(context, library, live, actions);
+        },
+      );
     }
     final sections = _filters.sections(library, folded: _collapsed);
     final empty = library.hosts.isEmpty && library.groups.isEmpty;
@@ -470,6 +513,8 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     HostActions actions, {
     required bool showLoose,
     required List<Widget> top,
+    String? inspectedId,
+    bool docked = false,
   }) {
     final l = context.l10n;
     Widget item(HostView h, {bool card = false, int depth = 0}) => HostItem(
@@ -479,7 +524,8 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       cols: cols,
       sessions: sessionsOf(h, sessions),
       last: last[h.id],
-      selected: h.id == _selected,
+      selected: h.id == (inspectedId ?? _selected),
+      docked: docked,
       node: _node(h.id),
       onSelect: () => _select(h.id),
       actions: actions,
@@ -512,56 +558,91 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             : (at) => actions.menu(at, actions.groupMenu(s.group!)),
       ),
     );
-    // A section's cards by lines, each about 250 wide.
-    Iterable<Widget Function()> lines(HostSection s) sync* {
-      final width = math.max(0.0, cols.width - s.depth * 16);
-      final n = ((width + 10) / 250).floor().clamp(1, 6);
+    final metrics = Vigia.of(context) ? HostTileMetrics(context) : null;
+    // A line of cards uses the same height regardless of its host labels.
+    Iterable<(double, Widget Function())> lines(HostSection s) sync* {
+      final inset = metrics != null
+          ? math.min(cols.width * .18, s.depth * 16.0)
+          : s.depth * 16.0;
+      final width = math.max(0.0, cols.width - inset);
+      final minWidth = metrics != null
+          ? MediaQuery.textScalerOf(context).scale(250)
+          : 250;
+      final n = ((width + 10) / minWidth).floor().clamp(1, 6);
       final w = (width - 10 * (n - 1)) / n;
+      final height = metrics?.card(w) ?? 0;
       for (var i = 0; i < s.hosts.length; i += n) {
-        yield () => Padding(
-          padding: EdgeInsets.fromLTRB(
-            s.depth * 16.0,
-            i == 0 ? OwSpace.s2 : 0,
-            0,
-            i + n < s.hosts.length ? OwSpace.s5 : OwSpace.s4,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [
-              for (final h in s.hosts.skip(i).take(n))
-                SizedBox(
-                  key: _cardKeys[h.id] ??= GlobalKey(),
-                  width: w,
-                  child: item(h, card: true),
-                ),
-            ],
+        final pad = EdgeInsets.fromLTRB(
+          inset,
+          i == 0 ? OwSpace.s2 : 0,
+          0,
+          i + n < s.hosts.length ? OwSpace.s5 : OwSpace.s4,
+        );
+        yield (
+          height + pad.vertical,
+          () => Padding(
+            padding: pad,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                for (final h in s.hosts.skip(i).take(n))
+                  SizedBox(
+                    key: _cardKeys[h.id] ??= GlobalKey(),
+                    width: w,
+                    child: item(h, card: true),
+                  ),
+              ],
+            ),
           ),
         );
       }
     }
 
-    // Rows and lines of cards are made as they scroll into view: a thousand
-    // hosts make as many widgets as fit on the screen. With the page's top
-    // among them there is no height for the titles.
-    final items = <Widget Function()>[
-      for (final w in top) () => w,
+    // Only the controls at the top can take arbitrary height on desktop.
+    // The classic list continues to measure each row as it is laid out.
+    final prefix = [
+      ...top,
       if (sections.isEmpty)
-        () => _nothing(context)
-      else if (!_cards && top.isEmpty)
-        () => ColumnTitles(cols: cols),
+        _nothing(context)
+      else if (!_cards && top.isEmpty && metrics == null)
+        ColumnTitles(cols: cols),
+    ];
+    final items = <(double, Widget Function())>[
       for (final s in sections) ...[
-        if (s.group != null || showLoose) () => head(s),
+        if (s.group != null || showLoose) (metrics?.group ?? 0, () => head(s)),
         if (_cards)
           ...lines(s)
         else
-          for (final h in s.hosts) () => item(h, depth: s.depth),
+          for (final h in s.hosts)
+            (
+              metrics?.row(cols.width, environment: h.environment != null) ?? 0,
+              () => item(h, depth: s.depth),
+            ),
       ],
     ];
+    if (metrics != null) {
+      return CustomScrollView(
+        slivers: [
+          if (prefix.isNotEmpty) SliverList.list(children: prefix),
+          if (items.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: OwSpace.s6),
+              sliver: SliverVariedExtentList.builder(
+                itemCount: items.length,
+                itemExtentBuilder: (i, _) =>
+                    i < items.length ? items[i].$1 : null,
+                itemBuilder: (_, i) => items[i].$2(),
+              ),
+            ),
+        ],
+      );
+    }
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: OwSpace.s6),
-      itemCount: items.length,
-      itemBuilder: (context, i) => items[i](),
+      itemCount: prefix.length + items.length,
+      itemBuilder: (_, i) =>
+          i < prefix.length ? prefix[i] : items[i - prefix.length].$2(),
     );
   }
 

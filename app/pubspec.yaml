@@ -24,6 +24,8 @@ dependencies:
   file_selector: ^1.1.0
   path: ^1.9.1
   desktop_drop: ^0.8.4
+  # Anonymous keys for local artwork choices.
+  crypto: ^3.0.7
 
 dev_dependencies:
   flutter_test:
@@ -43,6 +45,8 @@ flutter:
   # The fonts' licenses and the core's (tool/licenses.sh), shown with the
   # others (lib/core/fonts.dart).
   assets:
+    - path: assets/vigia/
+      platforms: [macos, linux, windows]
     - assets/licenses/core.json
     - assets/fonts/jetbrains-mono/OFL.txt
     - assets/fonts/ibm-plex/OFL.txt

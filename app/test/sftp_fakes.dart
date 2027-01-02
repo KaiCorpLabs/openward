@@ -558,6 +558,7 @@ Widget sftpApp(ProviderContainer container, Widget child) =>
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: appMessenger,
         navigatorKey: appNavigator,
         locale: const Locale('es'),

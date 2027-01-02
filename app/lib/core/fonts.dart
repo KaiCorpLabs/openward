@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'platform.dart';
+
 /// The bundled fonts' licenses (OFL-1.1), by family: one for every folder
 /// of `assets/fonts` (a test checks).
 const bundledFonts = {
@@ -27,6 +29,11 @@ void registerLicenses() {
       yield LicenseEntryWithLineBreaks([
         name,
       ], await rootBundle.loadString(path));
+    }
+    if (!Device.mobile) {
+      yield LicenseEntryWithLineBreaks([
+        'Lucide',
+      ], await rootBundle.loadString('assets/vigia/LUCIDE-LICENSE.txt'));
     }
     final core = jsonDecode(await rootBundle.loadString(coreLicenses)) as List;
     for (final e in core.cast<Map<String, Object?>>()) {

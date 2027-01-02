@@ -24,6 +24,7 @@ import 'settings/settings_page.dart';
 import 'sftp/sftp_view.dart';
 import 'tabs/close_guard.dart' as guard;
 import 'tabs/session_view.dart';
+import 'tabs/vigia_terminal.dart';
 import 'tabs/tab_strip.dart';
 import 'tabs/tabs.dart';
 import 'terminal/controller.dart';
@@ -38,6 +39,10 @@ import 'palette/command_palette.dart';
 import 'snippets/palette.dart';
 import 'snippets/snippets_page.dart';
 import 'tunnels/tunnels_page.dart';
+import 'ui/vigia.dart';
+import 'window/vigia_sidebar.dart';
+import 'tabs/sessions_page.dart';
+import 'tabs/session_navigation.dart';
 import 'ui/keep_focus.dart';
 import 'ui/undo.dart' show undoTimeAccessible;
 import 'welcome/whats_new.dart';
@@ -61,6 +66,22 @@ class Home extends ConsumerStatefulWidget {
   ConsumerState<Home> createState() => _HomeState();
 }
 
+/// Match the character (Shift + 7 on a Spanish keyboard), falling back to
+/// the key only if the OS did not supply a character. Leave fields alone.
+class _QuickKey extends CharacterActivator {
+  const _QuickKey() : super('/', includeRepeats: false);
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      !typingInField() &&
+      (event.character?.isNotEmpty == true
+          ? super.accepts(event, state)
+          : const SingleActivator(
+              LogicalKeyboardKey.slash,
+              includeRepeats: false,
+            ).accepts(event, state));
+}
+
 class _HomeState extends ConsumerState<Home> {
   bool _newsShown = false;
 
@@ -68,6 +89,7 @@ class _HomeState extends ConsumerState<Home> {
   /// an import there has filled the library.
   bool _guide = false;
 
+  final _start = GlobalKey<StartPageState>();
   final FocusNode _search = FocusNode(debugLabel: 'host search');
 
   /// The phone's layout: its drawer opens and closes from here.
@@ -139,7 +161,10 @@ class _HomeState extends ConsumerState<Home> {
   /// reads its /etc/os-release, now and from then on.
   void _offerOsRelease() {
     final ids = systemsNotTold.value;
-    if (ids.isEmpty || !mounted) return;
+    // The same opt-in action lives with the host and the session on
+    // desktop. A global notification can cover a file transfer button
+    // in another tab even after the originating session is gone.
+    if (ids.isEmpty || !mounted || Vigia.of(context)) return;
     // The target (jumps come first), when neither tells.
     final h = ref.read(libraryProvider).host(ids.last);
     if (h == null) return;
@@ -160,6 +185,14 @@ class _HomeState extends ConsumerState<Home> {
         ),
       ),
     );
+  }
+
+  void _toggleSidebar() {
+    if (Vigia.of(context) && ref.read(concentrationProvider)) {
+      ref.read(concentrationProvider.notifier).toggle();
+      return;
+    }
+    ref.read(sidebarProvider.notifier).toggle();
   }
 
   void _palette() => showCommandPalette(context, ref);
@@ -195,7 +228,7 @@ class _HomeState extends ConsumerState<Home> {
                 AppShortcut.toggleSidebar.label(l),
               ),
               icon: const Icon(Icons.view_sidebar_outlined, size: 18),
-              onPressed: ref.read(sidebarProvider.notifier).toggle,
+              onPressed: _toggleSidebar,
             ),
           ),
       ],
@@ -235,7 +268,7 @@ class _HomeState extends ConsumerState<Home> {
       AppShortcut.logs => () => tabs.openPage(PageKind.logs),
       AppShortcut.closeTab => () => guard.closeCurrent(context),
       AppShortcut.reopenTab => tabs.reopen,
-      AppShortcut.toggleSidebar => ref.read(sidebarProvider.notifier).toggle,
+      AppShortcut.toggleSidebar => _toggleSidebar,
       AppShortcut.settings => () => tabs.openPage(PageKind.settings),
       AppShortcut.shortcuts => () => showShortcuts(context),
       AppShortcut.nextTab => () => tabs.cycle(1),
@@ -275,6 +308,8 @@ class _HomeState extends ConsumerState<Home> {
   Map<ShortcutActivator, VoidCallback> _shortcuts() {
     final tabs = ref.read(tabsProvider.notifier);
     return {
+      if (Vigia.of(context) && ref.read(tabsProvider).current == null)
+        const _QuickKey(): () => _start.currentState?.focusQuickConnection(),
       for (final s in AppShortcut.values)
         if (s != AppShortcut.goToTab)
           AppActivator(s, when: _when(s)): ?_action(s),
@@ -302,7 +337,15 @@ class _HomeState extends ConsumerState<Home> {
                     color: context.ow.colors.window,
                     child: const SafeArea(child: FirstRun()),
                   )
-                : const FirstRun())
+                : FirstRun(
+                    onQuick: () {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          _start.currentState?.focusQuickConnection();
+                        }
+                      });
+                    },
+                  ))
           : _home(context),
     );
     // Over both layouts: a phone on its side and a tablet have the window's,
@@ -317,12 +360,14 @@ class _HomeState extends ConsumerState<Home> {
     if (!_newsShown && shouldShowNews(ref.read(settingsProvider))) {
       _newsShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(showWhatsNew(context, ref));
+        if (mounted) unawaited(showWhatsNew(context, ref, afterUpdate: true));
       });
     }
+    if (Vigia.of(context)) ref.watch(lastDestinationProvider.notifier);
     final current = ref.watch(tabsProvider.select((s) => s.current));
-    final mode = ref.watch(sidebarModeProvider);
-    final width = ref.watch(sidebarWidthProvider);
+    final focus = Vigia.of(context) && ref.watch(concentrationProvider);
+    final mode = focus ? SidebarMode.hidden : ref.watch(sidebarModeProvider);
+    final width = openSidebarSize(context, ref).width;
     final peek = ref.watch(sidebarProvider.select((s) => s.peek));
     // A session that opened the sidebar with ⌘B leaves the front: sessions
     // fold it again; anything new in front closes it if it was peeking.
@@ -366,7 +411,9 @@ class _HomeState extends ConsumerState<Home> {
                         SizedBox(
                           width: width,
                           child: FocusTraversalGroup(
-                            child: Sidebar(searchFocus: _search),
+                            child: Vigia.of(context)
+                                ? const VigiaSidebar()
+                                : Sidebar(searchFocus: _search),
                           ),
                         ),
                         _SidebarEdge(line: !ow.shape.pills),
@@ -399,7 +446,7 @@ class _HomeState extends ConsumerState<Home> {
                       ),
                     ],
                   ),
-                  if (mode == SidebarMode.hidden && !peek)
+                  if (!focus && mode == SidebarMode.hidden && !peek)
                     const Positioned(
                       left: 0,
                       top: topBarHeight,
@@ -407,7 +454,7 @@ class _HomeState extends ConsumerState<Home> {
                       width: 5,
                       child: _PeekEdge(),
                     ),
-                  if (peek && mode != SidebarMode.open)
+                  if (!focus && peek && mode != SidebarMode.open)
                     Positioned(
                       left: 0,
                       top: topBarHeight,
@@ -415,10 +462,9 @@ class _HomeState extends ConsumerState<Home> {
                       width: width,
                       child: _Peek(
                         child: FocusTraversalGroup(
-                          child: Sidebar(
-                            searchFocus: _search,
-                            overWindow: true,
-                          ),
+                          child: Vigia.of(context)
+                              ? const VigiaSidebar(overWindow: true)
+                              : Sidebar(searchFocus: _search, overWindow: true),
                         ),
                       ),
                     ),
@@ -439,6 +485,8 @@ class _HomeState extends ConsumerState<Home> {
       controller: tab.controller,
     ),
     PageTab(page: PageKind.hosts) => const HostsPage(),
+    PageTab(page: PageKind.sessions) =>
+      Vigia.of(context) ? const SessionsPage() : const StartPage(),
     PageTab(page: PageKind.settings) => const SettingsPage(),
     PageTab(page: PageKind.tunnels) => const TunnelsPage(),
     PageTab(page: PageKind.identities) => const IdentitiesPage(),
@@ -448,7 +496,7 @@ class _HomeState extends ConsumerState<Home> {
     PageTab(page: PageKind.knownHosts) => const KnownHostsPage(),
     PageTab(page: PageKind.logs) => const LogsPage(),
     PageTab(page: PageKind.log) => const LogViewPage(),
-    null => const StartPage(),
+    null => Vigia.of(context) ? StartPage(key: _start) : const StartPage(),
   };
 
   /// The system's keyboard takes part of the window. Asked here: under the
@@ -527,24 +575,29 @@ class _SidebarEdge extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final sidebar = ref.read(sidebarProvider.notifier);
-    final width = ref.watch(sidebarWidthProvider);
+    final (:width, :limit) = openSidebarSize(context, ref);
     final narrower = width > Settings.minSidebarWidth;
-    final wider = width < Settings.maxSidebarWidth;
+    final wider = width < limit;
     return Semantics(
       container: true,
       slider: true,
       label: l.sidebarWidth,
       value: l.pixels(width.round()),
       decreasedValue: narrower ? sidebarAfter(l, width, -1) : null,
-      increasedValue: wider ? sidebarAfter(l, width, 1) : null,
-      onDecrease: narrower ? () => sidebar.resizeBy(-sidebarStep) : null,
-      onIncrease: wider ? () => sidebar.resizeBy(sidebarStep) : null,
+      increasedValue: wider ? sidebarAfter(l, width, 1, limit: limit) : null,
+      onDecrease: narrower
+          ? () => sidebar.resizeBy(-sidebarStep, from: width)
+          : null,
+      onIncrease: wider
+          ? () => sidebar.resizeBy(sidebarStep, from: width, limit: limit)
+          : null,
       child: MouseRegion(
         cursor: SystemMouseCursors.resizeColumn,
         child: GestureDetector(
           excludeFromSemantics: true,
           behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: (d) => sidebar.drag(d.globalPosition.dx),
+          onHorizontalDragUpdate: (d) =>
+              sidebar.drag(math.min(limit, d.globalPosition.dx)),
           onHorizontalDragEnd: (_) => sidebar.endDrag(),
           onDoubleTap: sidebar.resetWidth,
           child: SizedBox(

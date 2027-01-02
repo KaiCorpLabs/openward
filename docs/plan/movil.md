@@ -1,12 +1,12 @@
 # Android e iOS
 
-- **Estado del 15 de diciembre de 2026** · La [PR #69](https://github.com/KaiCorpLabs/openward/pull/69) incorporó la base móvil a `main`. [#68](https://github.com/KaiCorpLabs/openward/issues/68) sigue abierta por las pruebas físicas, firma, distribución y validación de cuenta, sincronización y pago.
+- **Estado del 15 de diciembre de 2026** · La [PR #69](https://github.com/hesperialabs/vaelik/pull/69) incorporó la base móvil a `main`. [#68](https://github.com/hesperialabs/vaelik/issues/68) sigue abierta por las pruebas físicas, firma, distribución y validación de cuenta, sincronización y pago.
 - **Base:** [ADR-001](../adr/ADR-001-rust-core-flutter-go.md), [ADR-010 vigente](../adr/ADR-010-monorepo-go-supabase.md), [ARCHITECTURE §3.7](../ARCHITECTURE.md#37-móvil) y [decisiones](community.md#decisiones-del-2026-11-13). La misma app Flutter y núcleo Rust en las cinco plataformas; Go mínimo en el monorepo y Supabase gestionado para Auth/datos.
-- **Seguimiento:** #68, contrato [#62](https://github.com/KaiCorpLabs/openward/issues/62), motor #38, backend #39, UX #64, pago #63, seguridad #65, distribución #41 y aceptación #42. El [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67) exige móvil validado para la beta con pago desde salida; la antigua secuencia escritorio → móvil → cobro queda como historia.
+- **Seguimiento:** #68, contrato [#62](https://github.com/hesperialabs/vaelik/issues/62), motor #38, backend #39, UX #64, pago #63, seguridad #65, distribución #41 y aceptación #42. El [plan maestro #67](https://github.com/hesperialabs/vaelik/issues/67) exige móvil validado para la beta con pago desde salida; la antigua secuencia escritorio → móvil → cobro queda como historia.
 
 ## Alcance de la evidencia
 
-**Código integrado.** Los resultados de simulador y emulador proceden de #69. La [CI del 13 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502) sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) generó un APK de depuración y realizó una comprobación parcial del núcleo para iOS. Ninguno de estos resultados acredita una prueba física.
+**Código integrado.** Los resultados de simulador y emulador proceden de #69. La [CI del 13 de diciembre](https://github.com/hesperialabs/vaelik/actions/runs/49135295502) sobre [`dd7bca9`](https://github.com/hesperialabs/vaelik/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) generó un APK de depuración y realizó una comprobación parcial del núcleo para iOS. Ninguno de estos resultados acredita una prueba física.
 
 **Servicio alojado.** El [estado del proyecto](estado.md#trabajo-pendiente-de-integración) separa los ensayos locales anteriores del trabajo pendiente de integración. El inicio de sesión, la recuperación y la revocación de dispositivos con el servicio real siguen pendientes.
 
@@ -139,7 +139,7 @@ Con los cambios del hito Q2, el 2026-12-23: 4 de 4 en el simulador de iPhone (iO
 
 ## Revisar después
 
-**Puertas pendientes de [#68](https://github.com/KaiCorpLabs/openward/issues/68):**
+**Puertas pendientes de [#68](https://github.com/hesperialabs/vaelik/issues/68):**
 - [ ] S1.2: rendimiento y eco del terminal en un Android de gama media y en un iPhone reales, y VoiceOver y TalkBack fila a fila ([ADR-002](../adr/ADR-002-motor-de-terminal.md#validación-y-revisión)). Si falla, se reabre ADR-002.
 - [ ] S2 móvil: la matriz de interoperabilidad desde un dispositivo y la elección `aws-lc-rs` / `ring` ([ADR-003](../adr/ADR-003-ssh-russh-y-firmantes.md)). Hoy se usa aws-lc-rs, igual que en escritorio.
 - [ ] S3: el firmante SSH con Android Keystore / StrongBox, por JNI como el desbloqueo.

@@ -18,11 +18,13 @@ class AuthenticationSection extends ConsumerWidget {
   const AuthenticationSection({
     super.key,
     required this.inheritance,
+    this.connectionFirst = false,
     required this.onNewIdentity,
     required this.onEditIdentity,
   });
 
   final SettingsInheritance inheritance;
+  final bool connectionFirst;
 
   /// A new one is asked for, to be the one chosen.
   final VoidCallback onNewIdentity;
@@ -124,19 +126,20 @@ class AuthenticationSection extends ConsumerWidget {
     final f = inheritance.form;
     final protocol = inheritance.protocol;
     final inForce = inheritance.identityInForce;
+    Widget identity() => inheritance.row(
+      l,
+      field: 'identity',
+      label: l.identity,
+      editor: _identityPicker(context, ref),
+      noteAction: inForce == null
+          ? null
+          : (l.editTheIdentity, () => onEditIdentity(inForce)),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (protocol == ProtocolKind.ssh) ...[
-          inheritance.row(
-            l,
-            field: 'identity',
-            label: l.identity,
-            editor: _identityPicker(context, ref),
-            noteAction: inForce == null
-                ? null
-                : (l.editTheIdentity, () => onEditIdentity(inForce)),
-          ),
+          if (!connectionFirst) identity(),
           inheritance.row(
             l,
             field: 'user',
@@ -168,6 +171,7 @@ class AuthenticationSection extends ConsumerWidget {
               decoration: InputDecoration(errorText: f.errorOn('port')),
             ),
           ),
+        if (connectionFirst && protocol == ProtocolKind.ssh) identity(),
         if (protocol == ProtocolKind.ssh)
           inheritance.row(
             l,

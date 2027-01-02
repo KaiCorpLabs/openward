@@ -1,5 +1,7 @@
 // The files of one side, a row each, under the headings of their columns.
 
+import '../ui/vigia.dart';
+
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
@@ -23,8 +25,18 @@ import 'format.dart';
 import 'sftp_controller.dart';
 
 /// Rows of the listings, in logical pixels: more as the text grows.
-double _rowHeightIn(BuildContext context) =>
-    heightForText(context, OwSize.control(30));
+const _aroundName =
+    2 * (1.5 + OwSpace.s4 + OwSpace.s6) +
+    OwIcon.normal +
+    OwSpace.s4 +
+    2 * OwSpace.hair;
+int _nameLines(BuildContext context, double? width) {
+  if (!Vigia.of(context) || width == null) return 1;
+  final available = width - _aroundName;
+  if (available < heightForText(context, 100)) return 3;
+  if (available < heightForText(context, 160)) return 2;
+  return 1;
+}
 
 /// What is dragged from one side to the other.
 class FileDrag {
@@ -49,7 +61,18 @@ class FileDrag {
 
 /// The rows of one side: where they are, and what the mouse does on them.
 class FilePaneRows {
-  FilePaneRows(this._actions, this._list, {required this.menu});
+  FilePaneRows(this._actions, this._list, {required this.menu, this.width});
+  final double? Function()? width;
+
+  // Keep keyboard scrolling, pointer menus and the sliver on the same grid.
+  double rowHeight(BuildContext context) => heightForText(
+    context,
+    OwSize.control(switch (_nameLines(context, width?.call())) {
+      3 => 64,
+      2 => 46,
+      _ => Vigia.of(context) ? 36 : 30,
+    }),
+  );
 
   final FilePaneActions _actions;
 
@@ -76,7 +99,7 @@ class FilePaneRows {
     if (name == null || !scroll.hasClients) return;
     final i = _pane.indexOf(name);
     if (i < 0) return;
-    final row = _rowHeightIn(_actions.context);
+    final row = rowHeight(_actions.context);
     final top = i * row;
     final view = scroll.position.viewportDimension;
     if (top < scroll.offset) {
@@ -103,7 +126,7 @@ class FilePaneRows {
     final i = name == null ? -1 : _pane.indexOf(name);
     final bottom = i < 0 || !scroll.hasClients
         ? 0.0
-        : (i + 1) * _rowHeightIn(_actions.context) - scroll.offset;
+        : (i + 1) * rowHeight(_actions.context) - scroll.offset;
     unawaited(
       menu(
         area.localToGlobal(
@@ -165,6 +188,7 @@ class FileColumns {
     required this.size,
     required this.modified,
     required this.mode,
+    required this.showsSize,
     required this.showsModified,
     required this.showsMode,
   });
@@ -188,14 +212,18 @@ class FileColumns {
       if (width == null) return true;
       // The pane's border and the margins of the list and of a row.
       const around = 2 * (1.5 + OwSpace.s4 + OwSpace.s6);
-      final taken = columns.fold(around, (sum, w) => sum + OwSpace.s6 + w);
-      return width - taken >= heightForText(context, 96);
+      final taken = columns.fold<double>(
+        Vigia.of(context) ? _aroundName : around,
+        (sum, w) => sum + OwSpace.s6 + w,
+      );
+      return width - taken >= heightForText(context, Vigia.of(context) ? 160 : 96);
     }
 
     return FileColumns._(
       size: size,
       modified: modified,
       mode: mode,
+      showsSize: !Vigia.of(context) || leavesName([size]),
       showsModified: leavesName([size, modified]),
       showsMode: remote && leavesName([size, modified, mode]),
     );
@@ -208,12 +236,13 @@ class FileColumns {
 
   /// In a small window or with large text the permissions go first, and then
   /// the date: the menu has both, to change the ones and to sort by the other.
+  final bool showsSize;
   final bool showsModified;
   final bool showsMode;
 
   List<(String, SortBy?, double?)> _heads(AppLocalizations l) => [
     (l.colName, SortBy.name, null),
-    (l.colSize, SortBy.size, size),
+    if (showsSize) (l.colSize, SortBy.size, size),
     if (showsModified) (l.colModified, SortBy.modified, modified),
     if (showsMode) (l.colPermissions, null, mode),
   ];
@@ -336,7 +365,7 @@ class FileList extends StatelessWidget {
       list = ListView.builder(
         controller: rows.scroll,
         padding: const EdgeInsets.symmetric(horizontal: OwSpace.s4),
-        itemExtent: _rowHeightIn(context),
+        itemExtent: rows.rowHeight(context),
         itemCount: shown.length,
         itemBuilder: (context, i) => FileRow(rows, shown[i], columns: columns),
       );
@@ -497,7 +526,7 @@ class FileRow extends StatelessWidget {
                       ),
                       lines: false,
                     ),
-                    maxLines: 1,
+                    maxLines: _nameLines(context, rows.width?.call()),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -515,14 +544,15 @@ class FileRow extends StatelessWidget {
               ],
             ),
           ),
-          _cell(
-            columns.size,
-            Text(
-              e.isDir ? '' : formatSize(l, e.size),
-              textAlign: TextAlign.right,
-              style: monoStyle(context, color: c.textMuted),
+          if (columns.showsSize)
+            _cell(
+              columns.size,
+              Text(
+                e.isDir ? '' : formatSize(l, e.size),
+                textAlign: TextAlign.right,
+                style: monoStyle(context, color: c.textMuted),
+              ),
             ),
-          ),
           if (columns.showsModified)
             _cell(
               columns.modified,
@@ -587,7 +617,26 @@ class FileRow extends StatelessWidget {
               count: selected ? pane.selection.length : 1,
               name: e.shownName,
             ),
-            child: row,
+            child: !Vigia.of(context)
+                ? row
+                : Tooltip(
+                    message: [
+                      visibleName(e.name),
+                      if (e.linkTarget != null)
+                        '→ ${visibleName(e.linkTarget!)}',
+                      [
+                        if (!e.isDir && !columns.showsSize)
+                          formatSize(l, e.size),
+                        if (!columns.showsModified) formatDate(l, e.modified),
+                        if (rows._actions.remote &&
+                            !columns.showsMode &&
+                            e.mode != null)
+                          formatMode(e.mode!),
+                      ].where((part) => part.isNotEmpty).join(' · '),
+                    ].where((part) => part.isNotEmpty).join('\n'),
+                    excludeFromSemantics: true,
+                    child: row,
+                  ),
           ),
         ),
       ),

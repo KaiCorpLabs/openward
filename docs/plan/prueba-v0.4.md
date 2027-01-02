@@ -1,6 +1,6 @@
 # Guía de pruebas · 0.4.0-beta.10
 
-Candidata build 40. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 40. Seguimiento: [D8 #37](https://github.com/hesperialabs/vaelik/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,8 +11,8 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
-   Para actualizar desde la beta.9 instalada con el tap en macOS, ejecutar
-   `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
+   Para reproducir la actualización desde la beta.9 en macOS, consultar el
+   [procedimiento histórico](https://github.com/hesperialabs/vaelik/blob/ca42aa3001b3e6bff5c23a4889ae7b17849e8500/docs/plan/prueba-v0.4.md#L14-L16). Comprobar
    con `brew list --cask --versions openward` que figura `0.4.0-beta.10`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una

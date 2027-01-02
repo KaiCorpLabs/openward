@@ -20,16 +20,23 @@ import '../ui/page.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
+import '../ui/vaelik_signature.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../window/vigia_entry.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
 import '../window/shortcut_table.dart';
 import 'whats_new.dart';
 
+part 'vigia_guide.dart';
+
 /// The guide on the first run, with nothing saved yet: bring the hosts of
 /// `~/.ssh/config`, choose how the app looks, and the shortcuts to start.
 /// Skipping it, or finishing, marks it done for good.
 class FirstRun extends ConsumerStatefulWidget {
-  const FirstRun({super.key});
+  const FirstRun({super.key, this.onQuick});
+  final VoidCallback? onQuick;
 
   @override
   ConsumerState<FirstRun> createState() => _FirstRunState();
@@ -44,9 +51,14 @@ class _FirstRunState extends ConsumerState<FirstRun> {
   /// Other programs on this computer: Termius, Tabby…
   List<FoundProgram> _found = const [];
 
+  bool _scanned = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The desktop guide opens the standard import review on demand.
+    if (_scanned || Vigia.of(context)) return;
+    _scanned = true;
     unawaited(
       ref
           .read(vaelikProvider)
@@ -62,6 +74,8 @@ class _FirstRunState extends ConsumerState<FirstRun> {
           .catchError((_) => mounted ? setState(() => _previews = []) : null),
     );
   }
+
+  void _guideStep(int step) => setState(() => _step = step);
 
   void _done() {
     ref
@@ -102,6 +116,7 @@ class _FirstRunState extends ConsumerState<FirstRun> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final steps = [l.stepImport, l.stepAppearance, l.stepReady];
+    if (Vigia.of(context)) return _guide(context, theme);
     return Scaffold(
       backgroundColor: c.window,
       body: Column(
@@ -327,13 +342,16 @@ class _FirstRunState extends ConsumerState<FirstRun> {
     void choose(ThemeChoice t) =>
         ref.read(settingsProvider.notifier).update((s) => s.copyWith(theme: t));
     return [
-      Semantics(
-        header: true,
-        child: Text(
-          l.appearanceStepTitle,
-          style: theme.textTheme.headlineSmall,
+      if (Vigia.of(context))
+        VigiaHeading(l.vigiaGuideTheme)
+      else
+        Semantics(
+          header: true,
+          child: Text(
+            l.appearanceStepTitle,
+            style: theme.textTheme.headlineSmall,
+          ),
         ),
-      ),
       const SizedBox(height: 8),
       Text(l.appearanceStepBody, style: TextStyle(color: c.textMuted)),
       const SizedBox(height: 18),
@@ -361,20 +379,21 @@ class _FirstRunState extends ConsumerState<FirstRun> {
         ],
       ),
       const SizedBox(height: 24),
-      Row(
-        children: [
-          const Spacer(),
-          OutlinedButton(
-            onPressed: () => setState(() => _step = 0),
-            child: Text(l.back),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: () => setState(() => _step = 2),
-            child: Text(l.next),
-          ),
-        ],
-      ),
+      if (!Vigia.of(context))
+        Row(
+          children: [
+            const Spacer(),
+            OutlinedButton(
+              onPressed: () => setState(() => _step = 0),
+              child: Text(l.back),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: () => setState(() => _step = 2),
+              child: Text(l.next),
+            ),
+          ],
+        ),
     ];
   }
 
@@ -394,10 +413,13 @@ class _FirstRunState extends ConsumerState<FirstRun> {
       ),
     );
     return [
-      Semantics(
-        header: true,
-        child: Text(l.readyTitle, style: theme.textTheme.headlineSmall),
-      ),
+      if (Vigia.of(context))
+        VigiaHeading(l.vigiaGuideShortcuts)
+      else
+        Semantics(
+          header: true,
+          child: Text(l.readyTitle, style: theme.textTheme.headlineSmall),
+        ),
       const SizedBox(height: 8),
       Text(l.readyBody, style: TextStyle(color: c.textMuted)),
       const SizedBox(height: 16),
@@ -406,17 +428,18 @@ class _FirstRunState extends ConsumerState<FirstRun> {
       shortcut(AppShortcut.newHost.label(l), l.shortcutNewHost),
       shortcut(AppShortcut.settings.label(l), l.shortcutSettings),
       const SizedBox(height: 24),
-      Row(
-        children: [
-          const Spacer(),
-          OutlinedButton(
-            onPressed: () => setState(() => _step = 1),
-            child: Text(l.back),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(onPressed: _done, child: Text(l.start)),
-        ],
-      ),
+      if (!Vigia.of(context))
+        Row(
+          children: [
+            const Spacer(),
+            OutlinedButton(
+              onPressed: () => setState(() => _step = 1),
+              child: Text(l.back),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _done, child: Text(l.start)),
+          ],
+        ),
     ];
   }
 }
@@ -534,7 +557,13 @@ class _ThemeCard extends StatelessWidget {
                   child: Row(
                     children: [
                       for (final t in themes)
-                        Expanded(child: _MiniWindow(theme: t)),
+                        Expanded(
+                          child: _MiniWindow(
+                            theme: Vigia.of(context)
+                                ? vigiaTheme(t, const Settings())
+                                : t,
+                          ),
+                        ),
                     ],
                   ),
                 ),

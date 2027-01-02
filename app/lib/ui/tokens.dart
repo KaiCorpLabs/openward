@@ -499,6 +499,9 @@ abstract final class OwWeight {
 
   /// Titles, and the main button.
   static const strong = FontWeight.w600;
+
+  /// Match Text when the OS requests bold text, including in measurements.
+  static const accessibility = FontWeight.bold;
 }
 
 /// Text sizes by role, as the theme's text styles have them: a
@@ -527,6 +530,12 @@ abstract final class OwText {
 
   /// The largest title (`headlineSmall`).
   static const double display = 24;
+
+  /// Section titles, page titles and the masthead of the desktop home.
+  static const double section = 19;
+  static const double wordmark = 30;
+  static const double desktopPage = 34;
+  static const double hero = 38;
 }
 
 /// Time: how long the interface takes to move, and to answer a pointer.

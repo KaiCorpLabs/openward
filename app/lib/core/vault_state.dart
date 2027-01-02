@@ -14,10 +14,15 @@ class SecurityNotifier extends Notifier<SecurityView> {
   @override
   SecurityView build() {
     final app = ref.read(vaelikProvider);
+    _lock = app.lockVault;
     final subscription = app.watchSecurity().listen((view) => state = view);
     ref.onDispose(subscription.cancel);
     return app.securityState();
   }
+
+  late Future<void> Function() _lock;
+
+  Future<void> lock() => _lock();
 
   /// As it is right now, without waiting for the core to tell it.
   void sync() => state = ref.read(vaelikProvider).securityState();

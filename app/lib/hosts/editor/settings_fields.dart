@@ -34,6 +34,7 @@ class SettingsFields extends ConsumerStatefulWidget {
     required this.connectionTitle,
     this.itemId,
     this.system,
+    this.organization,
     this.inheritors,
     this.show,
   });
@@ -49,6 +50,10 @@ class SettingsFields extends ConsumerStatefulWidget {
   /// A host's «Sistema» block (its logo and what told it); reading
   /// os-release goes under it. Groups have none: it goes in «Advanced».
   final Widget? system;
+
+  /// Desktop host editor: organization follows the connection details.
+  /// Keep all inherited controls in a single form when changing order.
+  final Widget? organization;
 
   /// How many hosts a group's settings reach, when it has any.
   final int? inheritors;
@@ -223,56 +228,70 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
       ref.watch(settingsProvider);
       if (_inheritance.startupRow) ref.watch(snippetsProvider);
     }
+    List<Widget> environment() => [
+      EditorSection(l.sectionEnvironment),
+      if (widget.system == null)
+        Padding(
+          padding: const EdgeInsets.only(
+            bottom: OwSpace.s6,
+            right: editorResetWidth,
+          ),
+          child: Text(l.envHint, style: TextStyle(color: c.textMuted)),
+        ),
+      _inheritance.row(
+        l,
+        field: 'environment',
+        label: l.environment,
+        editor: EnvPicker(
+          itemId: widget.itemId,
+          chosen: f.envKind == EnvironmentKind.mark
+              ? EnvironmentView(
+                  name: f.envName,
+                  short: f.envShort,
+                  color: f.envColor,
+                )
+              : null,
+          onChanged: f.setEnv,
+        ),
+      ),
+      if (widget.inheritors case final n? when n > 0)
+        Padding(
+          padding: const EdgeInsets.only(
+            left: editorLabelWidth,
+            right: editorResetWidth,
+            bottom: OwSpace.s5,
+          ),
+          child: Text(
+            l.envInheritors(n),
+            style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+          ),
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // How inheriting reads, before the first inherited value.
         const InheritLegend(),
-        EditorSection(l.sectionEnvironment),
-        if (widget.system == null)
-          Padding(
-            padding: const EdgeInsets.only(
-              bottom: OwSpace.s6,
-              right: editorResetWidth,
-            ),
-            child: Text(l.envHint, style: TextStyle(color: c.textMuted)),
-          ),
-        _inheritance.row(
-          l,
-          field: 'environment',
-          label: l.environment,
-          editor: EnvPicker(
-            itemId: widget.itemId,
-            chosen: f.envKind == EnvironmentKind.mark
-                ? EnvironmentView(
-                    name: f.envName,
-                    short: f.envShort,
-                    color: f.envColor,
-                  )
-                : null,
-            onChanged: f.setEnv,
-          ),
-        ),
-        if (widget.inheritors case final n? when n > 0)
-          Padding(
-            padding: const EdgeInsets.only(
-              left: editorLabelWidth,
-              right: editorResetWidth,
-              bottom: OwSpace.s5,
-            ),
-            child: Text(
-              l.envInheritors(n),
-              style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-            ),
-          ),
+        if (widget.organization == null) ...environment(),
         EditorSection(widget.connectionTitle),
         ConnectionSection(
           inheritance: _inheritance,
           hosts: widget.hosts,
+          organization: widget.organization == null
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...environment(),
+                    widget.organization!,
+                    EditorSection(l.vigiaMoreSettings),
+                  ],
+                ),
           authentication: protocol == ProtocolKind.serial
               ? null
               : AuthenticationSection(
                   inheritance: _inheritance,
+                  connectionFirst: widget.organization != null,
                   onNewIdentity: () => unawaited(_newIdentity()),
                   onEditIdentity: _editIdentity,
                 ),

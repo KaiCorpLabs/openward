@@ -4,6 +4,8 @@
 
 | Documento | Contenido |
 |---|---|
+| [Vigía en escritorio](plan/vigia-escritorio.md) | Rediseño de Vaelik, cambios de Q6, hallazgos reproducidos y criterios de revisión |
+| [Validación de Vigía](plan/vigia-validacion.md) | Copia local, prueba de SSH y SFTP, mediciones, auditoría y comprobaciones de lanzamiento pendientes |
 | [plan/estado.md](plan/estado.md) | Estado actual, PR, beta y backlog con hitos/issues y puertas comprobables |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Arquitectura, stack, fases y riesgos |
 | [THREAT_MODEL.md](THREAT_MODEL.md) | Modelo de amenazas: qué se protege, de quién, lo que hay en el disco, las garantías de la v0.4 y lo que queda fuera (D0; sus decisiones, aceptadas) |

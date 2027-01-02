@@ -17,6 +17,8 @@ cap-std = "=4.0.3"
 cap-fs-ext = "=4.0.3"
 
 [dev-dependencies]
+# Throwaway host key for the optional desktop review fixture.
+rand = { version = "0.10", features = ["thread_rng"] }
 # What each look at the queue copies.
 vaelik-measure = { path = "../vaelik-measure" }
 vaelik-ssh = { path = "../vaelik-ssh", features = ["test-auth"] }

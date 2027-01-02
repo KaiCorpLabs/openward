@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import 'svg_path.dart';
 import 'tokens.dart';
+import 'vigia.dart';
+import 'vigia_art.dart';
 
 enum WolfPose { calm, connecting, locked }
 
@@ -18,13 +20,22 @@ class Wolf extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: RepaintBoundary(
-      child: pose == WolfPose.connecting
-          ? _Connecting(_size)
-          : CustomPaint(size: _size, painter: WolfPainter(pose)),
-    ),
-  );
+  Widget build(BuildContext context) => Vigia.of(context)
+      ? VigiaPortrait(
+          pose: switch (pose) {
+            WolfPose.calm => VigiaPose.watch,
+            WolfPose.connecting => VigiaPose.connecting,
+            WolfPose.locked => VigiaPose.asleep,
+          },
+          height: height,
+        )
+      : ExcludeSemantics(
+          child: RepaintBoundary(
+            child: pose == WolfPose.connecting
+                ? _Connecting(_size)
+                : CustomPaint(size: _size, painter: WolfPainter(pose)),
+          ),
+        );
 
   Size get _size =>
       Size(height * WolfPainter.box.width / WolfPainter.box.height, height);

@@ -22,6 +22,7 @@ class ConnectionSection extends ConsumerWidget {
     required this.inheritance,
     required this.hosts,
     this.authentication,
+    this.organization,
   });
 
   final SettingsInheritance inheritance;
@@ -32,6 +33,7 @@ class ConnectionSection extends ConsumerWidget {
   /// Who logs in, between the protocol and the route. None over a serial
   /// port.
   final Widget? authentication;
+  final Widget? organization;
 
   Future<void> _addJumpHost(BuildContext context, WidgetRef ref) async {
     final id = await pickHost(
@@ -106,6 +108,7 @@ class ConnectionSection extends ConsumerWidget {
             ),
           ),
         ?authentication,
+        ?organization,
         if (protocol != ProtocolKind.serial)
           inheritance.row(
             l,

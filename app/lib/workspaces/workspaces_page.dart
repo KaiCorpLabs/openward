@@ -1,6 +1,8 @@
 // The «Espacios de trabajo» page: layouts of tabs and panes saved by name,
 // to open again, bring up to date with what is open, rename or delete.
 
+import '../core/library.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +15,10 @@ import '../ui/confirm.dart';
 import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_art.dart';
+import '../ui/vigia_controls.dart';
+import 'vigia_workspace.dart';
 import 'workspaces.dart';
 
 /// "Guardar como espacio de trabajo": names the open tabs and saves them.
@@ -207,12 +213,14 @@ class _TabChips extends ConsumerWidget {
                   color: c.textMuted,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  t.title ??
-                      tabTargets(t)
-                          .map((x) => targetLabel(l, ref, x))
-                          .join(' · '),
-                  style: const TextStyle(fontSize: OwText.small),
+                Flexible(
+                  child: Text(
+                    t.title ??
+                        tabTargets(t)
+                            .map((x) => targetLabel(l, ref, x))
+                            .join(' · '),
+                    style: const TextStyle(fontSize: OwText.small),
+                  ),
                 ),
               ],
             ),
@@ -239,6 +247,11 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
       _error = null;
     });
     announce(context, note);
+  }
+
+  Future<void> _create() async {
+    final name = await createWorkspaceFromHosts(context, ref);
+    if (name != null && mounted) _say(context.l10n.workspaceSaved(name));
   }
 
   Future<void> _save() async {
@@ -319,37 +332,66 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     final l = context.l10n;
     final all = ref.watch(workspacesProvider);
     final open = captureTabs(ref.watch(tabsProvider));
+    final desktop = Vigia.of(context);
+    final empty = desktop && all.isEmpty;
+    final missing =
+        empty && ref.watch(libraryProvider.select((lib) => lib.hosts.isEmpty));
+    final newSpace = VigiaButton(
+      l.vigiaNewSpace,
+      key: const ValueKey('vigia.space.new'),
+      tone: VigiaTone.primary,
+      icon: Glyph.plus,
+      onPressed: _create,
+    );
+    final save = VigiaButton(
+      l.vigiaSaveTabs,
+      key: const ValueKey('workspaces.save'),
+      icon: Glyph.panelsTopLeft,
+      tooltip: open.isEmpty ? l.saveTabsNeedsTabs : l.saveOpenTabs,
+      onPressed: open.isEmpty ? null : _save,
+    );
     return ColoredBox(
       color: c.surface,
       child: ListView(
-        padding: pagePadding,
+        padding: libraryPadding(context),
         children: [
           OwPageHeader(
             title: l.workspaces,
-            intro: l.workspacesIntro,
-            // Greyed out, it says why.
-            action: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                FilledButton.icon(
-                  key: const ValueKey('workspaces.save'),
-                  onPressed: open.isEmpty ? null : _save,
-                  icon: const Icon(Icons.bookmark_add_outlined, size: 16),
-                  label: Text(l.saveOpenTabs),
-                ),
-                if (open.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: OwSpace.s3),
-                    child: Text(
-                      l.saveTabsNeedsTabs,
-                      style: TextStyle(
-                        fontSize: OwText.small,
-                        color: c.textMuted,
+            intro: empty
+                ? null
+                : desktop
+                ? l.vigiaWorkspacesIntro
+                : l.workspacesIntro,
+            action: empty
+                ? null
+                : desktop
+                ? Wrap(
+                    spacing: OwSpace.s4,
+                    runSpacing: OwSpace.s4,
+                    children: [if (open.isNotEmpty) save, newSpace],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      FilledButton.icon(
+                        key: const ValueKey('workspaces.save'),
+                        onPressed: open.isEmpty ? null : _save,
+                        icon: const Icon(Icons.bookmark_add_outlined, size: 16),
+                        label: Text(l.saveOpenTabs),
                       ),
-                    ),
+                      if (open.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: OwSpace.s3),
+                          child: Text(
+                            l.saveTabsNeedsTabs,
+                            style: TextStyle(
+                              fontSize: OwText.small,
+                              color: c.textMuted,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
           if (_note != null || _error != null)
             Padding(
@@ -366,7 +408,41 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
             OwEmptyState(
               icon: Icons.dashboard_outlined,
               title: l.noWorkspaces,
-              body: l.noWorkspacesBody,
+              body: !desktop
+                  ? l.noWorkspacesBody
+                  : open.isNotEmpty
+                  ? l.vigiaSaveLayout
+                  : missing
+                  ? l.vigiaNoSpaceHosts
+                  : l.vigiaSpacesEmpty,
+              action: desktop
+                  ? Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: OwSpace.s4,
+                      runSpacing: OwSpace.s4,
+                      children: [
+                        if (open.isNotEmpty) save,
+                        if (!missing) newSpace,
+                        if (open.isEmpty)
+                          VigiaButton(
+                            l.vigiaViewHosts,
+                            key: const ValueKey('vigia.spaces.hosts'),
+                            tone: missing
+                                ? VigiaTone.primary
+                                : VigiaTone.outline,
+                            icon: Glyph.server,
+                            onPressed: () => ref
+                                .read(tabsProvider.notifier)
+                                .openPage(PageKind.hosts),
+                          ),
+                      ],
+                    )
+                  : null,
+            )
+          else if (desktop)
+            WorkspaceCards(
+              spaces: all,
+              menu: (w) => _menu(w, canUpdate: open.isNotEmpty),
             )
           else
             for (final w in all) _card(context, w, canUpdate: open.isNotEmpty),
@@ -425,30 +501,45 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
             child: Text(l.open),
           ),
           const SizedBox(width: 4),
-          PopupMenuButton<String>(
-            key: ValueKey('workspace.menu.${w.id}'),
-            tooltip: l.moreActions,
-            icon: Icon(Icons.more_horiz, size: 18, color: c.textMuted),
-            onSelected: (v) => switch (v) {
-              'update' => _update(w),
-              'rename' => _rename(w),
-              _ => _delete(w),
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'update',
-                enabled: canUpdate,
-                child: Text(l.updateWithOpenTabs),
-              ),
-              PopupMenuItem(value: 'rename', child: Text(l.rename)),
-              PopupMenuItem(
-                value: 'delete',
-                child: Text(l.delete, style: TextStyle(color: c.danger)),
-              ),
-            ],
-          ),
+          _menu(w, canUpdate: canUpdate),
         ],
       ),
+    );
+  }
+
+  Widget _menu(WorkspaceView w, {required bool canUpdate}) {
+    final c = context.ow.colors;
+    final l = context.l10n;
+    return PopupMenuButton<String>(
+      key: ValueKey('workspace.menu.${w.id}'),
+      tooltip: l.moreActions,
+      icon: Vigia.of(context)
+          ? VigiaIcon(
+              Glyph.ellipsis,
+              color: VigiaArt.snow,
+              semanticLabel: l.vigiaWorkspacesActions,
+            )
+          : Icon(Icons.more_horiz, size: 18, color: c.textMuted),
+      padding: Vigia.of(context)
+          ? EdgeInsets.zero
+          : const EdgeInsets.all(OwSpace.s4),
+      onSelected: (v) => switch (v) {
+        'update' => _update(w),
+        'rename' => _rename(w),
+        _ => _delete(w),
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'update',
+          enabled: canUpdate,
+          child: Text(l.updateWithOpenTabs),
+        ),
+        PopupMenuItem(value: 'rename', child: Text(l.rename)),
+        PopupMenuItem(
+          value: 'delete',
+          child: Text(l.delete, style: TextStyle(color: c.danger)),
+        ),
+      ],
     );
   }
 }

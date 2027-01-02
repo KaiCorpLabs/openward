@@ -1,5 +1,7 @@
 // The «Snippets» page: every snippet with what it sends and asks.
 
+import '../core/library.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,13 +9,21 @@ import '../core/platform.dart' show touchFirst;
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
 import '../tabs/tabs.dart';
+import '../ui/vigia_host.dart';
+import '../tabs/session_navigation.dart';
+import '../terminal/send_target.dart';
+import '../core/visible_text.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/page.dart';
 import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
 import 'run_on_hosts.dart';
 import 'snippet_editor.dart';
 import 'snippets.dart';
+
+part 'vigia_snippets.dart';
 
 class SnippetsPage extends ConsumerStatefulWidget {
   const SnippetsPage({super.key});
@@ -55,27 +65,40 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
     final all = ref.watch(snippetsProvider);
     final shown = all.where(_matches).toList();
     final shortcut = AppShortcut.snippets.label(l);
+    final empty = Vigia.of(context) && all.isEmpty;
+    final actions = Vigia.of(context)
+        ? VigiaButton(
+            l.newSnippet,
+            key: const ValueKey('snippets.new'),
+            icon: Glyph.plus,
+            tone: VigiaTone.primary,
+            onPressed: () => showSnippetEditor(context, ref),
+          )
+        : FilledButton.icon(
+            key: const ValueKey('snippets.new'),
+            onPressed: () => showSnippetEditor(context, ref),
+            icon: const Icon(Icons.add, size: 16),
+            label: Text(l.newSnippet),
+          );
     return ColoredBox(
       color: c.surface,
       child: ListView(
-        padding: pagePadding,
+        padding: libraryPadding(context),
         children: [
           OwPageHeader(
             title: l.snippets,
-            intro: l.snippetsIntro('{{${l.bracesWord}}}'),
-            action: FilledButton.icon(
-              key: const ValueKey('snippets.new'),
-              onPressed: () => showSnippetEditor(context, ref),
-              icon: const Icon(Icons.add, size: 16),
-              label: Text(l.newSnippet),
-            ),
+            intro: empty ? null : l.snippetsIntro('{{${l.bracesWord}}}'),
+            action: empty ? null : actions,
           ),
           const SizedBox(height: 16),
           if (all.isEmpty)
             OwEmptyState(
               icon: Icons.text_snippet_outlined,
               title: l.noSnippets,
-              body: l.noSnippetsBody('{{${l.bracesWord}}}'),
+              body: empty
+                  ? l.vigiaNoSnippetBody
+                  : l.noSnippetsBody('{{${l.bracesWord}}}'),
+              action: empty ? actions : null,
             )
           else ...[
             OwFilterField(
@@ -90,6 +113,9 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
                 filter: _filter.text.trim(),
                 onClear: () => setState(_filter.clear),
               )
+            else if (Vigia.of(context))
+              for (final snippet in shown)
+                _SnippetRow(key: ValueKey(snippet.id), snippet: snippet)
             else
               OwDataTable(
                 widths: _widths,
@@ -105,7 +131,9 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  l.snippetsHowToRun(shortcut),
+                  Vigia.of(context)
+                      ? l.vigiaSnippetGuide(shortcut)
+                      : l.snippetsHowToRun(shortcut),
                   style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
                 ),
               ),

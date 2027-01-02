@@ -61,6 +61,7 @@ final class SftpTab extends OpenTab {
 
 enum PageKind {
   hosts,
+  sessions,
   settings,
   tunnels,
   identities,

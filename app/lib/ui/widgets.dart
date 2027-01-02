@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/platform.dart';
 import 'focus_ring.dart';
 import 'tokens.dart';
+import 'vigia.dart';
 
 /// A small button's text: 12 px in the interface's font. A button style's
 /// own text style replaces the theme's instead of merging with it, so it
@@ -306,8 +307,16 @@ double textWidth(BuildContext context, String text, TextStyle style) {
 }
 
 /// The text of fields and menus: body size, never Material's title style.
-TextStyle fieldTextStyle(BuildContext context) =>
-    TextStyle(fontSize: OwText.body, color: context.ow.colors.text);
+TextStyle fieldTextStyle(BuildContext context) {
+  final ow = context.ow;
+  final desktop = Vigia.of(context);
+  return TextStyle(
+    fontSize: OwText.body,
+    color: ow.colors.text,
+    fontFamily: desktop ? ow.fonts.ui : null,
+    fontFamilyFallback: desktop ? ow.fonts.uiFallback : null,
+  );
+}
 
 /// Monospace text for addresses and fingerprints.
 TextStyle monoStyle(
@@ -443,6 +452,17 @@ class OwBusyButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FilledButton(
+    style: Vigia.of(context)
+        ? FilledButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            visualDensity: VisualDensity.standard,
+            textStyle: TextStyle(
+              fontFamily: context.ow.fonts.ui,
+              fontSize: OwText.lead,
+              fontWeight: OwWeight.strong,
+            ),
+          )
+        : null,
     onPressed: busy ? null : onPressed,
     child: busy
         ? Row(

@@ -11,6 +11,10 @@ void main() {
       multiLine: true,
     ).firstMatch(pubspec)!.group(1);
     expect(appVersion, version);
+    expect(
+      pubspec.split('\n'),
+      contains('version: $appVersion+$manifestBuild'),
+    );
   });
 
   /// The core's version is the workspace's (`coreVersion()` reads it from

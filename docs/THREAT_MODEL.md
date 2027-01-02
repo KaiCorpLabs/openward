@@ -172,8 +172,8 @@ Cada una es una prueba que se escribe en su hito.
   - y puede borrar, quedarse atrás o devolver versiones viejas. Los cursores y las firmas lo detectan, y la app lo dice.
 - **Un equipo comprometido con la clave de cuenta** escribe ítems válidos. Los que ejecutan algo (ProxyCommand, el snippet al conectar, la ruta de `mosh-server`, las variables de entorno) deben llegar desactivados o pedir confirmación la primera vez, con su texto a la vista.
 - **Revocar un equipo** rota la generación de clave. Lo que ya vio queda visto ([ADR-004](adr/ADR-004-vault-y-jerarquia-de-claves.md)).
-- **El servidor y las cuentas:**
-  - la identidad de KaiCorp Labs autentica, pero no descifra. Quien la comprometa consigue sobres cifrados y puede negar el servicio;
+- **El servidor y las cuentas (v0.6):**
+  - Supabase Auth autentica la cuenta de Vaelik. Una sesión comprometida puede exponer metadatos o interrumpir el servicio. El diseño exige una autorización adicional para admitir un dispositivo y mantiene las claves de descifrado del vault en el cliente. Véase el [ADR-010](adr/ADR-010-monorepo-go-supabase.md).
   - el paquete de la clave de cuenta que se sube es el punto delicado. Va envuelto con la contraseña y con el secreto del kit, así que el servidor no puede probar contraseñas con él ([D0-1](#11-decisiones-que-salen-de-d0));
   - C1 amplía este documento con el servidor.
 - **Vaults de equipo:** la clave pública de un miembro nuevo se puede sustituir. Se defiende con la huella o con una atestación del servidor ([ADR-004](adr/ADR-004-vault-y-jerarquia-de-claves.md)).
@@ -209,7 +209,7 @@ Lo que impide hacer afirmaciones fuertes hasta que se resuelva:
   - en macOS, el `.dmg` va firmado ad hoc y sin notarizar;
   - en Windows y Linux, sin firmar;
   - no hay SBOM, ni builds reproducibles, ni firmas de los artefactos;
-  - quien controle la cuenta de Hesperia Labs en GitHub puede publicar un cask o un paquete malicioso.
+  - quien obtenga permisos de publicación en los repositorios de Vaelik o de su tap de Hesperia Labs puede publicar un cask o un paquete malicioso.
 
   La firma y la notarización van con el lanzamiento.
 - **libghostty-vt** (Zig y C) lee todo lo que manda el servidor: es la superficie de análisis más grande. Se construye desde un commit fijado, y el fuzzing de VT está pendiente.

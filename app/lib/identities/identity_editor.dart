@@ -12,6 +12,7 @@ import '../l10n/l10n.dart';
 import '../keys/key_picker.dart';
 import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/confirm.dart';
 import '../ui/notices.dart';
 import '../ui/page.dart';
@@ -234,6 +235,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
       child: child,
     );
     return EditorFrame(
+      icon: Glyph.userRound,
       title: old == null ? l.newIdentity : l.editIdentity,
       subtitle: old == null
           ? l.identityEditorHint

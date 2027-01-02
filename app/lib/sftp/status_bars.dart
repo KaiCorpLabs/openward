@@ -1,6 +1,9 @@
 // What an SFTP tab says of what goes on: the tasks over a list, the files
 // being edited here and the connection.
 
+import '../ui/vigia.dart';
+import '../tabs/session_navigation.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -156,7 +159,8 @@ class SftpStatusBar extends ConsumerWidget {
         final k = s.phase == Phase.connected && !stalled ? s.connected : null;
         final pq = k?.postQuantum ?? false;
         final failure = s.phase == Phase.closed ? s.closed?.failure : null;
-        final failed = failure != null;
+        final cancelled = Vigia.of(context) && connectionCancelled(s);
+        final failed = failure != null && !cancelled;
         // One that had connected before has no card to say it.
         if (shortLayout(context) && !stalled && !(failed && s.everConnected)) {
           return const SizedBox.shrink();
@@ -181,6 +185,8 @@ class SftpStatusBar extends ConsumerWidget {
                       ? Icons.wifi_tethering_error
                       : failed
                       ? Icons.error_outline
+                      : cancelled
+                      ? Icons.stop_circle_outlined
                       : Icons.hourglass_empty,
                   size: 14,
                   color: k != null && pq
@@ -202,6 +208,8 @@ class SftpStatusBar extends ConsumerWidget {
                                   ?viaText(l, s),
                                   k.cipher,
                                 ].join(' · ')
+                              : cancelled
+                              ? l.vigiaCancelled
                               : statusText(l, s),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

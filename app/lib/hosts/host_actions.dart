@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/host_address.dart';
 import '../core/errors.dart';
 import '../core/library.dart';
 import '../import/import_dialog.dart';
@@ -12,34 +13,23 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
 import '../tunnels/tunnels.dart';
+import '../core/visible_text.dart' show visibleName;
 import '../ui/confirm.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_dialog.dart';
+import '../ui/widgets.dart' show monoStyle;
 import '../ui/environment.dart';
 import '../ui/notices.dart';
 import '../ui/undo.dart';
-import 'editor/serial_fields.dart';
 import 'editors.dart';
-import '../ui/tokens.dart' show OwSize;
+import '../ui/tokens.dart' show OwSize, OwSpace;
 
-/// How a host is reached, written out: `user@address` with the port when
-/// it is not 22, `telnet://address` with it when not 23, or a serial
-/// port with its speed and format.
-String hostAddress(HostView h) => switch (h.protocol) {
-  ProtocolKind.ssh =>
-    '${h.user.isEmpty ? '' : '${h.user}@'}${h.address}'
-        '${h.port == 22 ? '' : ':${h.port}'}',
-  ProtocolKind.telnet =>
-    'telnet://${h.address}${h.port == 23 ? '' : ':${h.port}'}',
-  ProtocolKind.serial =>
-    '${h.address} · ${h.serial?.baud ?? 9600} ${h.serial?.frame ?? '8N1'}',
-};
+export '../core/host_address.dart' show hostAddress, overSsh, destinationOf;
 
 /// What a host's system is called: as it says itself, or by its code.
 String systemText(AppLocalizations l, SystemView s) =>
     s.name.isEmpty ? systemName(l, s.code) : s.name;
-
-/// What only SSH gives: files, tunnels, keys copied over, the server's
-/// system told.
-bool overSsh(HostView h) => h.protocol == ProtocolKind.ssh;
 
 /// The actions, for the widget at `context`.
 class HostActions {
@@ -207,6 +197,57 @@ class HostActions {
   Future<void> findOutSystem(HostView h) async {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    if (Vigia.of(context)) {
+      // This choice persists for this host. Show both the scope and the
+      // exact endpoint before running anything on a server.
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => VigiaDialog(
+          title: l.findOutSystem,
+          icon: Glyph.monitor,
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: OwSpace.s10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(visibleName(destinationOf(h)), style: monoStyle(context)),
+                if (h.environment case final env?) ...[
+                  const SizedBox(height: OwSpace.s3),
+                  EnvironmentName(env),
+                ],
+                const SizedBox(height: OwSpace.s6),
+                Text(l.vigiaSystemBody(visibleName(h.label))),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.cancel),
+            ),
+            VigiaButton(
+              l.vigiaSystemEnable,
+              key: const ValueKey('vigia.system.enable'),
+              tone: VigiaTone.primary,
+              onPressed: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !context.mounted) return;
+      final current = ref.read(libraryProvider).host(h.id);
+      if (current == null ||
+          current.address != h.address ||
+          current.user != h.user ||
+          current.port != h.port ||
+          current.label != h.label ||
+          current.environment != h.environment ||
+          !overSsh(current)) {
+        showAnswerNotice(messenger, l.vigiaHostChanged);
+        return;
+      }
+    }
     String text;
     try {
       if (await _hosts.readOsRelease(h.id)) {

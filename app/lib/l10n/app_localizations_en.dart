@@ -8784,4 +8784,830 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sharedConnectionInfo =>
       'The sessions of this server go over this one connection, without asking again in each';
+
+  @override
+  String get vigiaSessions => 'Sessions';
+
+  @override
+  String get vigiaTools => 'Tools';
+
+  @override
+  String get vigiaSpaces => 'Spaces';
+
+  @override
+  String get vigiaNoSessions => 'No open sessions yet';
+
+  @override
+  String get vigiaNoSessionsBody =>
+      'Open a local terminal or choose a host to get started. Terminals and file browsers you leave open will appear here.';
+
+  @override
+  String get vigiaProtect => 'Protect the vault';
+
+  @override
+  String get vigiaFiles => 'Files';
+
+  @override
+  String get vigiaRecent => 'Recent';
+
+  @override
+  String get vigiaActive => 'Active session';
+
+  @override
+  String get vigiaClosed => 'Session ended';
+
+  @override
+  String get vigiaReconnecting => 'Reconnecting';
+
+  @override
+  String get vigiaQuickAction => 'Quick connect';
+
+  @override
+  String get vigiaViewHosts => 'View hosts';
+
+  @override
+  String get vigiaViewSpaces => 'View workspaces';
+
+  @override
+  String get vigiaSuggested => 'Get started';
+
+  @override
+  String get vigiaLastHost => 'Last connection';
+
+  @override
+  String get vigiaWelcomeTitle => 'Welcome to Vaelik';
+
+  @override
+  String get vigiaFirstSteps =>
+      'Save a host, import your SSH configuration or open a local terminal.';
+
+  @override
+  String get vigiaNothingSaved => 'Star a host to keep it handy here.';
+
+  @override
+  String get vigiaNothingRecent => 'Your recent connections will appear here.';
+
+  @override
+  String get vigiaInSession => 'In session';
+
+  @override
+  String get vigiaDetails => 'Host details';
+
+  @override
+  String get vigiaHideDetails => 'Hide details';
+
+  @override
+  String get vigiaHostImage => 'Change landscape';
+
+  @override
+  String get vigiaAutoImage => 'Match environment';
+
+  @override
+  String get vigiaLandscapeSummit => 'Summit';
+
+  @override
+  String get vigiaLandscapeBeacon => 'Lighthouse';
+
+  @override
+  String get vigiaLandscapeSunset => 'Sunset';
+
+  @override
+  String get vigiaLandscapeObservatory => 'Observatory';
+
+  @override
+  String get vigiaLandscapeIsland => 'Island';
+
+  @override
+  String get vigiaLandscapeIce => 'Glacier';
+
+  @override
+  String get vigiaCopySsh => 'Copy SSH destination';
+
+  @override
+  String get vigiaCopiedSsh => 'SSH destination copied';
+
+  @override
+  String get vigiaMoreSessions => 'View sessions';
+
+  @override
+  String get vigiaFavoriteHost => 'Favorite host';
+
+  @override
+  String get vigiaOpenTab => 'Go to tab';
+
+  @override
+  String vigiaHostCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts',
+      one: '1 host',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vigiaQuickHint => 'user@server:port';
+
+  @override
+  String get vigiaImport => 'Import';
+
+  @override
+  String get vigiaNoSpace => 'Save tabs together to open them in one step.';
+
+  @override
+  String get vigiaLocalHost => 'Shell on this computer';
+
+  @override
+  String get vigiaResumeFiles => 'Resume browsing';
+
+  @override
+  String get vigiaHostsSearch => 'Name, user or destination';
+
+  @override
+  String get vigiaHostSort => 'Sort hosts';
+
+  @override
+  String get vigiaLibraryOrder => 'Library order';
+
+  @override
+  String get vigiaAddress => 'Server';
+
+  @override
+  String get vigiaNotConnected => 'No previous connections';
+
+  @override
+  String get vigiaShowFilters => 'Filter hosts';
+
+  @override
+  String get vigiaAllEnvs => 'All environments';
+
+  @override
+  String get vigiaNoMatches => 'Change the filters or try a different search.';
+
+  @override
+  String get vigiaNameAsc => 'Name A to Z';
+
+  @override
+  String get vigiaNameDesc => 'Name Z to A';
+
+  @override
+  String get vigiaByEnvironment => 'By environment';
+
+  @override
+  String get vigiaNewConnection => 'New connection';
+
+  @override
+  String get vigiaCopyFailed => 'Could not copy the destination.';
+
+  @override
+  String get vigiaShowTools => 'Show tools';
+
+  @override
+  String get vigiaHideTools => 'Hide tools';
+
+  @override
+  String get vigiaFocus => 'Focus mode';
+
+  @override
+  String get vigiaLeaveFocus => 'Exit focus mode';
+
+  @override
+  String get vigiaToolsTitle => 'Terminal tools';
+
+  @override
+  String get vigiaManage => 'Manage snippets';
+
+  @override
+  String get vigiaHistoryEmpty =>
+      'Commands for this destination will appear here.';
+
+  @override
+  String get vigiaInsert => 'Insert into terminal';
+
+  @override
+  String get vigiaInsertOnly => 'Inserted without pressing Enter.';
+
+  @override
+  String get vigiaReview => 'Review before inserting';
+
+  @override
+  String get vigiaReviewLines =>
+      'Review line breaks. The shell may run part of the text when you paste it.';
+
+  @override
+  String get vigiaNoHistory => 'No recent commands';
+
+  @override
+  String get vigiaToolsWait =>
+      'Tools will be available when the session is ready.';
+
+  @override
+  String get vigiaHistoryOff => 'Command history is off on this computer.';
+
+  @override
+  String get vigiaConnectionInfo => 'Connection details';
+
+  @override
+  String get vigiaSessionActions => 'Session actions';
+
+  @override
+  String get vigiaNoSnippetBody =>
+      'Keep commands you use frequently within reach.';
+
+  @override
+  String get vigiaTerminalSize => 'Font size';
+
+  @override
+  String get vigiaShortHistory => 'History';
+
+  @override
+  String get vigiaWorkspacesActions => 'Workspace actions';
+
+  @override
+  String get vigiaSettingsTerminal => 'Terminal settings';
+
+  @override
+  String get vigiaNewSpace => 'New workspace';
+
+  @override
+  String get vigiaOpenSpace => 'Open workspace';
+
+  @override
+  String get vigiaChooseTargets =>
+      'Choose the hosts to open in new tabs. Saving the workspace does not start any connections.';
+
+  @override
+  String get vigiaWorkspacesIntro =>
+      'Arrange sessions in tabs and panes. Check each destination and environment before opening them together.';
+
+  @override
+  String get vigiaReviewSpace =>
+      'New sessions will open alongside your existing ones. Check the destinations before continuing.';
+
+  @override
+  String get vigiaSpaceMissing =>
+      'Deleted hosts will not connect. Their panes will be empty and their file tabs will be skipped.';
+
+  @override
+  String get vigiaSpaceChanged =>
+      'This workspace has changed. Open it again to review the destinations.';
+
+  @override
+  String vigiaSpaceNumber(int number) {
+    return 'Tab $number';
+  }
+
+  @override
+  String vigiaAdditionalTargets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more destinations',
+      one: '1 more destination',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vigiaSaveTabs => 'Save tabs';
+
+  @override
+  String get vigiaSpacesEmpty =>
+      'Create a workspace from your hosts or save your open tabs to restore their layout.';
+
+  @override
+  String get vigiaNoTargets => 'Add a host to your library to select it here.';
+
+  @override
+  String get vigiaFavoriteNote => 'show this host on Start';
+
+  @override
+  String vigiaSnippetGuide(String keys) {
+    return 'Use $keys to choose a snippet. Check the destination and whether Enter will be added before running it. The terminal sidebar only inserts text.';
+  }
+
+  @override
+  String get vigiaSnippetChanged =>
+      'The selected session is no longer active. Choose a destination again.';
+
+  @override
+  String get vigiaInsertText => 'Insert';
+
+  @override
+  String get vigiaSendText => 'Send';
+
+  @override
+  String get vigiaOnboardTitle => 'Your SSH terminal';
+
+  @override
+  String get vigiaOnboardIntro =>
+      'Your vault stores your keys and connections. Choose how to protect it on this computer.';
+
+  @override
+  String get vigiaPlainConfirm => 'Continue without encrypting the vault?';
+
+  @override
+  String get vigiaPlainWarning =>
+      'Anyone with access to your user files will be able to read your data. You can go back and choose an encrypted option.';
+
+  @override
+  String get vigiaStartRecovery => 'Recover with your kit';
+
+  @override
+  String get vigiaLockedBody =>
+      'Enter your vault password to return to Vaelik.';
+
+  @override
+  String get vigiaRecoveryHelp =>
+      'Use the recovery kit you saved when you protected your vault.';
+
+  @override
+  String get vigiaAccountPreview => 'Account and Sync · Demo';
+
+  @override
+  String get vigiaRecipients => 'Broadcast recipients';
+
+  @override
+  String vigiaBroadcastCount(int on, int total) {
+    return 'Broadcast · $on/$total';
+  }
+
+  @override
+  String get vigiaLeaveBroadcast => 'Exit';
+
+  @override
+  String get vigiaOrganization => 'Organization';
+
+  @override
+  String get vigiaAnotherLocal => 'Another local terminal';
+
+  @override
+  String get vigiaMoreSettings => 'More options';
+
+  @override
+  String get vigiaMoveHere => 'Move a tab here';
+
+  @override
+  String get vigiaRepeatSession => 'Same destination';
+
+  @override
+  String get vigiaSplitTitle => 'Open in this pane';
+
+  @override
+  String get vigiaResumeSession => 'Return to session';
+
+  @override
+  String get vigiaPalettePrompt => 'Search hosts, tabs or commands…';
+
+  @override
+  String vigiaNewTo(String host) {
+    return 'New connection to $host';
+  }
+
+  @override
+  String get vigiaPaletteRun => 'Run';
+
+  @override
+  String get vigiaPaletteNoMatch => 'Try a different name or address.';
+
+  @override
+  String vigiaTabAt(int n) {
+    return 'Tab $n';
+  }
+
+  @override
+  String get vigiaCancelled => 'Connection cancelled';
+
+  @override
+  String vigiaUntrusted(String host) {
+    return 'You declined the key for $host. Vaelik cancelled the connection without saving the key.';
+  }
+
+  @override
+  String get vigiaBackHosts => 'Back to Hosts';
+
+  @override
+  String get vigiaCheckTarget => 'Review destination';
+
+  @override
+  String get vigiaCheckAddress =>
+      'Check the address and port before reconnecting.';
+
+  @override
+  String get vigiaDenied => 'Identity could not be verified';
+
+  @override
+  String get vigiaCancelledNote =>
+      'The attempt was stopped. You can reconnect whenever you like.';
+
+  @override
+  String vigiaCloseGroup(int count) {
+    return 'Close tab and its $count panes';
+  }
+
+  @override
+  String vigiaCloseTabNamed(String tab) {
+    return 'Close “$tab” tab';
+  }
+
+  @override
+  String vigiaWholeTabNamed(String tab, int count) {
+    return 'Close “$tab” tab with $count panes';
+  }
+
+  @override
+  String vigiaClosePrompt(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'all $count tabs',
+      one: 'this tab',
+    );
+    return 'Close $_temp0?';
+  }
+
+  @override
+  String vigiaCloseAffected(int panes, int sessions) {
+    String _temp0 = intl.Intl.pluralLogic(
+      panes,
+      locale: localeName,
+      other: '$panes panes',
+      one: '1 pane',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      sessions,
+      locale: localeName,
+      other: '$sessions active sessions',
+      one: '1 active session',
+    );
+    return '$_temp0 with $_temp1 will close.';
+  }
+
+  @override
+  String get vigiaReopenNotice =>
+      'Reopening the layout starts new connections. Running processes may stop.';
+
+  @override
+  String get vigiaReopenLayout => 'Reopen with new connections';
+
+  @override
+  String get vigiaCloseShortcut => 'Close active pane or unsplit tab';
+
+  @override
+  String vigiaClosePanePrompt(String name) {
+    return 'Close “$name” pane?';
+  }
+
+  @override
+  String vigiaCloseTabPrompt(String name) {
+    return 'Close “$name” tab?';
+  }
+
+  @override
+  String get vigiaMenuSession => 'Session';
+
+  @override
+  String get vigiaMenuPane => 'Pane';
+
+  @override
+  String get vigiaMoveTabLeft => 'Move tab left';
+
+  @override
+  String get vigiaMoveTabRight => 'Move tab right';
+
+  @override
+  String get vigiaGoLeft => 'Focus left pane';
+
+  @override
+  String get vigiaGoRight => 'Focus right pane';
+
+  @override
+  String get vigiaGoUp => 'Focus pane above';
+
+  @override
+  String get vigiaGoDown => 'Focus pane below';
+
+  @override
+  String get vigiaLocalPort => 'Local port';
+
+  @override
+  String get vigiaServerPort => 'Remote port';
+
+  @override
+  String get vigiaDestinationPort => 'Destination port';
+
+  @override
+  String get vigiaTunnelIntroLocal =>
+      'Open a port on this computer to reach a service through SSH.';
+
+  @override
+  String get vigiaTunnelIntroRemote =>
+      'Make a service reachable from this computer available on the server.';
+
+  @override
+  String get vigiaTunnelIntroProxy =>
+      'Create a SOCKS5 proxy on this computer. The SSH host connects to the destinations each app chooses.';
+
+  @override
+  String get vigiaTunnelHost => 'SSH host';
+
+  @override
+  String get vigiaTunnelComplete =>
+      'Choose a host and enter both ports and the destination.';
+
+  @override
+  String get vigiaTunnelPorts => 'Enter both ports and the destination.';
+
+  @override
+  String get vigiaTunnelProxy => 'Choose a host and enter the local port.';
+
+  @override
+  String get vigiaTunnelListen => 'Enter a local port for the proxy.';
+
+  @override
+  String get vigiaOpenWithHost => 'Open when connecting to the host';
+
+  @override
+  String get vigiaSnippetEditor =>
+      'Choose how to send the command. Saving it does not run it.';
+
+  @override
+  String get vigiaSnippetMode => 'When sending';
+
+  @override
+  String get vigiaSnippetReview => 'Insert for review';
+
+  @override
+  String get vigiaSnippetExecute => 'Run when sent';
+
+  @override
+  String get vigiaSnippetReviewNote =>
+      'Vaelik inserts the text without adding Enter. Check line breaks before pasting.';
+
+  @override
+  String get vigiaSnippetExecuteNote =>
+      'Vaelik adds Enter to the command. Check the recipients before sending.';
+
+  @override
+  String get vigiaSnippetNoTargets =>
+      'Choose a destination when sending. This step only saves the snippet.';
+
+  @override
+  String vigiaSnippetPreview(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count recipients in the current session',
+      one: '1 recipient in the current session',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vigiaCommandExample => 'uptime';
+
+  @override
+  String vigiaLogSessions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sessions',
+      one: '1 session',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String vigiaRecordings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count recordings',
+      one: '1 recording',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vigiaWithRecording => 'Recorded';
+
+  @override
+  String get vigiaLogsRecords =>
+      'Each session keeps its destination, time and duration. Only recordings store what appears on screen.';
+
+  @override
+  String get vigiaLogsSeparate =>
+      'Command history is managed separately. Exported recordings may contain data visible in the terminal and are stored outside the vault.';
+
+  @override
+  String get vigiaLogsDelete =>
+      'Closed session entries and their recordings will be deleted, including saved ones. Open sessions, command history and exported files will remain. This cannot be undone.';
+
+  @override
+  String get vigiaLogsNoRecording =>
+      'Only session details were saved. There is no recording to play or export.';
+
+  @override
+  String get vigiaEmptyTunnels =>
+      'Connect a port on this computer to a service through an SSH host.';
+
+  @override
+  String get vigiaNoTunnelHosts =>
+      'Add an SSH host or import your configuration to create your first tunnel.';
+
+  @override
+  String get vigiaEmptyIdentity =>
+      'Save a username and keys shared by several hosts.';
+
+  @override
+  String get vigiaEmptyKeys =>
+      'Generate a key pair or import a key you already use to connect.';
+
+  @override
+  String get vigiaNoSpaceHosts =>
+      'Add a host or open a session to save your first workspace.';
+
+  @override
+  String get vigiaSaveLayout => 'Save the tabs and panes you have open now.';
+
+  @override
+  String vigiaSnippetVariables(String example) {
+    return 'Use $example to ask for a value when sending the command.';
+  }
+
+  @override
+  String get vigiaBuiltins => 'Destination variables';
+
+  @override
+  String get vigiaSnippetSecrets =>
+      'Keep secrets out of the command. Vaelik saves the text exactly as written.';
+
+  @override
+  String vigiaBuild(String version, int build) {
+    return '$version · Build $build';
+  }
+
+  @override
+  String get vigiaNewsTitle => 'Your workspace';
+
+  @override
+  String get vigiaNewsBody =>
+      'Resume a session from Home. In Hosts, select a row to check the server and environment before connecting. In the terminal, open Tools to insert a snippet or check your history.';
+
+  @override
+  String get vigiaNewsReport =>
+      'To report a problem, go to Settings › About Vaelik. You can review and copy a diagnostic report there.';
+
+  @override
+  String get vigiaNewsOlder => 'View earlier changes';
+
+  @override
+  String get vigiaLogsOff => 'No recording';
+
+  @override
+  String get vigiaLogsPlay => 'Open recording';
+
+  @override
+  String get vigiaLogsHere => 'Open at this point';
+
+  @override
+  String get vigiaLogsSearch => 'Search commands and text in recordings';
+
+  @override
+  String get vigiaLogsSearchNote =>
+      'Search covers recorded text only. You can play back recordings from tmux, GNU Screen or Mosh, but you cannot search their text.';
+
+  @override
+  String get vigiaLogsSaved =>
+      'Saved sessions are kept even when the time or storage limit is reached.';
+
+  @override
+  String get vigiaLogsExpiry =>
+      'The oldest sessions may be removed sooner if you reach the storage limit. Saved sessions are kept.';
+
+  @override
+  String get vigiaImportIntro =>
+      'Review the hosts before you save them. The original file stays intact and passwords are skipped.';
+
+  @override
+  String get vigiaImportFile => 'Choose file…';
+
+  @override
+  String get vigiaImportDrop =>
+      'You can also drop a file or folder here. Vaelik detects the format.';
+
+  @override
+  String get vigiaImportFormats =>
+      'CSV, PuTTY, KiTTY, MobaXterm, SecureCRT and Tabby';
+
+  @override
+  String get vigiaImportGuide => 'How to export your data';
+
+  @override
+  String get vigiaImportBackups =>
+      'To restore a .vaelik backup, go to Settings › Security. Restoring requires an empty vault.';
+
+  @override
+  String get vigiaImportOne =>
+      'Choose a single file or folder to review its contents.';
+
+  @override
+  String get vigiaImportUnavailable =>
+      'The system file picker could not open. Try again or drop the file here.';
+
+  @override
+  String get vigiaImportNone =>
+      'No supported configurations were found on this computer.';
+
+  @override
+  String vigiaPreviewPick(int selected, int total) {
+    return '$selected of $total to import';
+  }
+
+  @override
+  String vigiaContrastText(String ratio) {
+    return 'Default terminal text against its background · $ratio:1. Meets the 4.5:1 target.';
+  }
+
+  @override
+  String vigiaContrastLow(String ratio) {
+    return 'Default terminal text against its background · $ratio:1. Below the 4.5:1 target.';
+  }
+
+  @override
+  String vigiaSnippetParameters(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count variables',
+      one: '1 variable',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vigiaGuideStart => 'Getting started';
+
+  @override
+  String get vigiaGuideGo => 'Go to Start';
+
+  @override
+  String get vigiaGuideConnect => 'Enter a server address or save a host.';
+
+  @override
+  String get vigiaGuideImport => 'Import hosts';
+
+  @override
+  String get vigiaGuideImportHint =>
+      'Review your SSH configuration or an export from another app.';
+
+  @override
+  String get vigiaGuideRestore => 'Restore a backup';
+
+  @override
+  String get vigiaGuideRestoreHint =>
+      'Recover your Vaelik data before adding any hosts.';
+
+  @override
+  String get vigiaGuidePersonalize => 'Choose appearance';
+
+  @override
+  String get vigiaGuideTheme => 'Choose how Vaelik looks';
+
+  @override
+  String get vigiaGuideShortcuts => 'Keyboard shortcuts';
+
+  @override
+  String get vigiaSetupVault => 'Create password and kit';
+
+  @override
+  String get vigiaPrepareKit => 'Prepare kit';
+
+  @override
+  String get vigiaCheckKit => 'Check your kit';
+
+  @override
+  String get vigiaCheckKitHint =>
+      'Enter groups 3 and 12 from the copy you saved to check that you can read it.';
+
+  @override
+  String get vigiaVaultScope =>
+      'Your vault protects hosts, keys, credentials, history, recent connections and logs. Vaelik copies external SSH files only at your request.';
+
+  @override
+  String get vigiaVaultCompatibility =>
+      'Confirming the kit enables encryption. Older versions will be unable to open the vault. Vaelik will not create an unencrypted copy.';
+
+  @override
+  String vigiaSystemBody(String name) {
+    return 'Vaelik will run a command on “$name” to read /etc/os-release and identify the system. It will run now if connected and on future connections. You can turn this off in the host settings.';
+  }
+
+  @override
+  String get vigiaSystemEnable => 'Enable detection';
+
+  @override
+  String get vigiaHostChanged =>
+      'The host changed. Reopen the details to review the destination.';
 }

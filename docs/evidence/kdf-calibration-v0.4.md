@@ -46,11 +46,11 @@ teléfono.
 
 ## Corrección de noviembre
 
-13 de noviembre de 2026. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+13 de noviembre de 2026. Seguimiento: [D8 #37](https://github.com/hesperialabs/vaelik/issues/37).
 
 ### Regresión confirmada
 
-La [CI de D8](https://github.com/KaiCorpLabs/openward/actions/runs/43323082739)
+La [CI de D8](https://github.com/hesperialabs/vaelik/actions/runs/43323082739)
 midió Windows en **1006,1 ms**, con 128 MiB y 16 pasadas. La calibración anterior
 aceptaba cualquier medida >=500 ms, sin comprobar el extremo superior de 1 s.
 Al agotar las pasadas de 64 MiB también duplicaba la memoria manteniendo las

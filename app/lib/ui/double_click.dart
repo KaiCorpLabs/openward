@@ -61,5 +61,12 @@ class DoubleClicks {
     _last = null;
   }
 
+  /// A drag may win before the tap recognizer even sends down. Discard
+  /// both the old click and any pending second click in that case.
+  void reset() {
+    cancel();
+    _forget();
+  }
+
   void dispose() => _forget();
 }

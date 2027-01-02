@@ -3,6 +3,7 @@
 // it, in words and with Enter, and its star are the same in both.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -23,6 +24,14 @@ import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'host_actions.dart';
 import 'status.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_destination.dart';
+import '../window/shortcuts.dart' show withKeys;
+import '../ui/vigia_host.dart';
+import 'vigia_inspector.dart';
+
+part 'vigia_host_item.dart';
 
 /// What a screen reader can do to a host from its row.
 Map<CustomSemanticsAction, VoidCallback> hostSemantics(
@@ -205,6 +214,7 @@ class HostItem extends StatefulWidget {
     required this.last,
     required this.selected,
     required this.node,
+    this.docked = false,
     required this.onSelect,
     required this.actions,
   });
@@ -224,6 +234,7 @@ class HostItem extends StatefulWidget {
   /// What takes the keyboard in it.
   final FocusNode node;
   final VoidCallback onSelect;
+  final bool docked;
   final HostActions actions;
 
   @override
@@ -290,22 +301,27 @@ class _HostItemState extends State<HostItem> {
               _pick();
               if (_clicks.second(h.id)) a.connect(h);
             },
-      child: widget.card ? _card(context) : _row(context),
+      child: Vigia.of(context)
+          ? _destination(context)
+          : widget.card
+          ? _card(context)
+          : _row(context),
     );
     return WindowDraggable(
       data: HostDrag(h),
+      onStarted: Vigia.of(context) ? _clicks.reset : null,
       subtitle: hostAddress(h),
       child: GestureDetector(
         excludeFromSemantics: true,
         onSecondaryTapDown: (d) {
           _pick();
-          unawaited(a.menu(d.globalPosition, a.hostMenu(h)));
+          unawaited(a.menu(d.globalPosition, _hostMenu(context)));
         },
         // A touch screen's right click.
         onLongPressStart: touchFirst
             ? ((d) {
                 widget.onSelect();
-                unawaited(a.menu(d.globalPosition, a.hostMenu(h)));
+                unawaited(a.menu(d.globalPosition, _hostMenu(context)));
               })
             : null,
         child: MouseRegion(
@@ -313,7 +329,7 @@ class _HostItemState extends State<HostItem> {
           onExit: (_) => setState(() => _hovered = false),
           child: RowKeys(
             focusNode: widget.node,
-            onMenu: (at) => unawaited(a.menu(at, a.hostMenu(h))),
+            onMenu: (at) => unawaited(a.menu(at, _hostMenu(context))),
             bindings: {
               ..._onEnter(() => a.connect(h)),
               const SingleActivator(LogicalKeyboardKey.enter, alt: true): () =>
@@ -338,7 +354,14 @@ class _HostItemState extends State<HostItem> {
                       : Colors.transparent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(radius),
-                    side: widget.card
+                    side: Vigia.of(context) && widget.selected
+                        ? BorderSide(
+                            color: Color.alphaBlend(
+                              c.accent.withValues(alpha: .35),
+                              c.border,
+                            ),
+                          )
+                        : widget.card
                         ? BorderSide(color: c.outline)
                         : BorderSide.none,
                   ),
@@ -457,6 +480,10 @@ class _HostItemState extends State<HostItem> {
     final c = context.ow.colors;
     final h = widget.host;
     final env = h.environment;
+    final stacked =
+        !touchFirst &&
+        (!widget.cols.address || (env != null && !widget.cols.environment));
+    if (stacked) return _compactDestination(context);
     return SizedBox(
       height: 44,
       child: Padding(

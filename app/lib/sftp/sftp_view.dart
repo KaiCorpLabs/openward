@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
@@ -17,8 +18,13 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
 import '../tabs/connection_panels.dart';
 import '../tabs/prompt_card.dart';
+import '../tabs/session_navigation.dart'
+    show desktopStatus, connectionStateLabel;
+import '../tabs/status_bar.dart' show Delayed;
 import '../ui/page.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/widgets.dart';
 import '../window/shortcuts.dart';
 import 'file_pane_actions.dart';
@@ -106,13 +112,15 @@ class _SftpViewState extends State<SftpView> {
     });
   }
 
-  FilePaneView _pane(Side side, {Key? key, double? width}) => FilePaneView(
-    key: key,
-    controller: widget.controller,
-    side: side,
-    focus: _panes[side]!,
-    width: width,
-  );
+  FilePaneView _pane(Side side, {Key? key, double? width, double? height}) =>
+      FilePaneView(
+        key: key,
+        controller: widget.controller,
+        side: side,
+        focus: _panes[side]!,
+        width: width,
+        height: height,
+      );
 
   /// One beside the other, each told how wide it is.
   Widget _sides() => LayoutBuilder(
@@ -121,9 +129,13 @@ class _SftpViewState extends State<SftpView> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: _pane(Side.local, width: width)),
+          Expanded(
+            child: _pane(Side.local, width: width, height: box.maxHeight),
+          ),
           const SizedBox(width: 8),
-          Expanded(child: _pane(Side.remote, width: width)),
+          Expanded(
+            child: _pane(Side.remote, width: width, height: box.maxHeight),
+          ),
         ],
       );
     },
@@ -204,6 +216,7 @@ class FilePaneView extends ConsumerStatefulWidget {
     required this.side,
     required this.focus,
     this.width,
+    this.height,
   });
 
   final SftpController controller;
@@ -213,6 +226,7 @@ class FilePaneView extends ConsumerStatefulWidget {
   /// How wide it is beside the other; null on a phone, where it is alone and
   /// shows what fits there.
   final double? width;
+  final double? height;
 
   @override
   ConsumerState<FilePaneView> createState() => _FilePaneViewState();
@@ -242,7 +256,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     super.initState();
     _actions = FilePaneActions(ref, _c, widget.side)..addListener(_rebuild);
     _path = FilePanePath(_actions, _focus)..addListener(_rebuild);
-    _rows = FilePaneRows(_actions, _focus, menu: _menu);
+    _rows = FilePaneRows(
+      _actions,
+      _focus,
+      menu: _menu,
+      width: () => widget.width,
+    );
     _keys = FilePaneKeys(
       _actions,
       _path,
@@ -447,7 +466,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                   _c.phase == Phase.reconnecting &&
                   _c.prompts.isEmpty)
                 ReconnectBanner(controller: _c),
-              if (!short) FileColumnHeads(pane, columns),
+              if (!short && !_compactHeight) FileColumnHeads(pane, columns),
             ],
           ),
         ),
@@ -476,7 +495,16 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       children: [
         Positioned.fill(child: body),
         if (_dropping) Positioned.fill(child: _dropOverlay()),
-        if (card != null) Positioned.fill(child: OverPane(child: card)),
+        if (card != null)
+          Positioned.fill(
+            child: Vigia.of(context) && card is ConnectingCard
+                ? Delayed(
+                    key: ObjectKey(_c),
+                    delay: OwMotion.showAfter,
+                    child: OverPane(child: card),
+                  )
+                : OverPane(child: card),
+          ),
       ],
     );
     // Not while another copy is being looked into: it would be lost.
@@ -564,7 +592,10 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final width = widget.width;
     // With no room for it all, the path goes before the name of the side,
     // which the picture tells, and the buttons that the menu has too.
-    final tight = width != null && width < 300;
+    if (Vigia.of(context)) return _desktopHeader();
+    final tight =
+        width != null &&
+        width < (Device.mobile ? 300 : heightForText(context, 390));
     return Container(
       height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s2),
@@ -645,9 +676,166 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
   }
 
+  // At large text sizes or with a transfer queue open, trade the column
+  // headings for an explicit folder menu. Leave space for the file rows.
+  bool get _compactHeight =>
+      Vigia.of(context) &&
+      (widget.height ?? double.infinity) < heightForText(context, 275);
+
+  /// Give the path an entire line, including while typing. The pane and
+  /// its tools must never compete with the last segment for space.
+  Widget _desktopHeader() {
+    final c = context.ow.colors;
+    final l = context.l10n;
+    final pane = _pane;
+    final label = _remote ? _c.label : l.thisComputer;
+    final roomy =
+        (widget.width ?? double.infinity) >= heightForText(context, 314);
+    final ready = pane.path.isNotEmpty;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.raised,
+        border: Border(bottom: BorderSide(color: c.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OwSpace.s6,
+          OwSpace.s3,
+          OwSpace.s4,
+          OwSpace.s3,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                VigiaIcon(
+                  _remote ? Glyph.server : Glyph.laptop,
+                  color: c.accentText,
+                ),
+                const SizedBox(width: OwSpace.s4),
+                Expanded(
+                  child: Tooltip(
+                    message: label,
+                    excludeFromSemantics: true,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: OwText.lead,
+                        fontWeight: OwWeight.strong,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_remote) ...[
+                  Tooltip(
+                    message: connectionStateLabel(l, _c),
+                    child: StatusDot(desktopStatus(_c), size: OwSpace.s4),
+                  ),
+                  const SizedBox(width: OwSpace.s4),
+                ],
+                VigiaAction(
+                  Glyph.arrowUp,
+                  withKeys(l.upOneLevel, keysFor('⌘↑', 'Ctrl+↑')),
+                  onPressed: ready ? pane.up : null,
+                ),
+                if (roomy || !_compactHeight)
+                  VigiaAction(
+                    Glyph.refreshCw,
+                    withKeys(l.reload, keysFor('⌘R', 'F5')),
+                    onPressed: ready ? pane.refresh : null,
+                  ),
+                if (roomy || !_compactHeight)
+                  VigiaAction(
+                    Glyph.folderPlus,
+                    withKeys(
+                      l.newFolder,
+                      keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N'),
+                    ),
+                    key: ValueKey('${widget.side.name}.newFolder'),
+                    onPressed: ready
+                        ? () => _actions.newFolder(pane.folder)
+                        : null,
+                  ),
+                if (_compactHeight)
+                  VigiaMenu<VoidCallback>(
+                    key: ValueKey('${widget.side.name}.folderActions'),
+                    icon: Glyph.ellipsis,
+                    outlined: false,
+                    size: OwSpace.s16,
+                    tooltip: l.moreActions,
+                    items: (context) => [
+                      if (!roomy)
+                        PopupMenuItem(
+                          enabled: ready,
+                          value: pane.refresh,
+                          child: Text(l.reload),
+                        ),
+                      if (!roomy)
+                        PopupMenuItem(
+                          enabled: ready,
+                          value: () => _actions.newFolder(pane.folder),
+                          child: Text(l.newFolder),
+                        ),
+                      PopupMenuItem(
+                        enabled: ready,
+                        value: pane.toggleHidden,
+                        child: Text(
+                          pane.showHidden
+                              ? l.hideHiddenFiles
+                              : l.showHiddenFiles,
+                        ),
+                      ),
+                      const PopupMenuDivider(),
+                      for (final (name, by) in [
+                        (l.sortByName, SortBy.name),
+                        (l.sortBySize, SortBy.size),
+                        (l.sortByModified, SortBy.modified),
+                      ])
+                        PopupMenuItem(
+                          value: () => pane.sort(by),
+                          child: Text(
+                            by == pane.sortBy
+                                ? '$name ${pane.ascending ? '↑' : '↓'}'
+                                : name,
+                          ),
+                        ),
+                    ],
+                    onSelected: (action) => action(),
+                  )
+                else if (roomy)
+                  VigiaAction(
+                    pane.showHidden ? Glyph.eye : Glyph.eyeOff,
+                    withKeys(
+                      pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
+                      keysFor('⌘⇧.', 'Ctrl+H'),
+                    ),
+                    onPressed: pane.toggleHidden,
+                    selected: pane.showHidden,
+                  ),
+              ],
+            ),
+            SizedBox(
+              height: _path.typing
+                  ? math.max(38.0, heightForText(context, 23))
+                  : math.max(28.0, heightForText(context, 18)),
+              child: _path.typing ? PathField(_path) : PathBreadcrumb(_path),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _filterField() {
     final c = context.ow.colors;
     final l = context.l10n;
+    final desktop = Vigia.of(context);
+    final height = desktop
+        ? math.max(OwSpace.s16, heightForText(context, 18) + OwSpace.s5)
+        : heightForText(context, OwSize.control(30));
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OwSpace.s4,
@@ -656,20 +844,36 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         OwSpace.s1,
       ),
       child: SizedBox(
-        height: heightForText(context, OwSize.control(30)),
+        height: height,
         child: TextField(
           key: ValueKey('${widget.side.name}.filter'),
           controller: _filter,
           focusNode: _filterFocus,
           onChanged: _pane.setFilter,
+          textAlignVertical: desktop ? TextAlignVertical.center : null,
           onSubmitted: (_) => _focus.requestFocus(),
           style: const TextStyle(fontSize: OwText.small),
           decoration: InputDecoration(
             isDense: OwSize.dense,
+            constraints: desktop
+                ? BoxConstraints.tightFor(height: height)
+                : null,
             hintText: l.filterFolder,
-            prefixIcon: Icon(Icons.search, size: 15, color: c.textSubtle),
-            prefixIconConstraints: const BoxConstraints(minWidth: 32),
-            suffixIcon: touchFirst
+            prefixIcon: desktop
+                ? VigiaIcon(
+                    Glyph.search,
+                    size: OwIcon.normal,
+                    color: c.textMuted,
+                  )
+                : Icon(Icons.search, size: 15, color: c.textSubtle),
+            prefixIconConstraints: desktop
+                ? BoxConstraints(minWidth: OwSpace.s16, minHeight: height)
+                : const BoxConstraints(minWidth: 32),
+            suffixIcon:
+                touchFirst ||
+                    (desktop &&
+                        (widget.width ?? double.infinity) <
+                            heightForText(context, 230))
                 ? null
                 : Padding(
                     padding: const EdgeInsets.only(right: OwSpace.s4),
@@ -679,7 +883,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                     ),
                   ),
             suffixIconConstraints: const BoxConstraints(minHeight: 0),
-            contentPadding: const EdgeInsets.symmetric(vertical: OwSpace.s3),
+            contentPadding: desktop
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(vertical: OwSpace.s3),
           ),
         ),
       ),
@@ -713,6 +919,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       style: TextStyle(fontSize: OwText.small, color: c.textMuted),
     );
     final button = compactButtonStyle(context, quiet: true);
+    final transfer = _remote ? l.downloadArrow : l.uploadToArrow(_otherName);
+    final compactCopy =
+        !Device.mobile &&
+        (widget.width ?? double.infinity) <
+            heightForText(context, 320 + (_remote ? 0 : _c.label.length * 7.0));
     return Container(
       height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s4),
@@ -748,18 +959,25 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               child: Text(l.reload),
             ),
           const SizedBox(width: 6),
-          OutlinedButton(
-            key: ValueKey('${widget.side.name}.copy'),
-            onPressed: _actions.canCopy ? _actions.copySelection : null,
-            style: compactButtonStyle(
-              context,
-              foreground: c.accentText,
-              background: _actions.canCopy ? c.accentSoft : null,
+          if (compactCopy)
+            VigiaAction(
+              _remote ? Glyph.download : Glyph.upload,
+              transfer,
+              key: ValueKey('${widget.side.name}.copy'),
+              onPressed: _actions.canCopy ? _actions.copySelection : null,
+              outlined: true,
+            )
+          else
+            OutlinedButton(
+              key: ValueKey('${widget.side.name}.copy'),
+              onPressed: _actions.canCopy ? _actions.copySelection : null,
+              style: compactButtonStyle(
+                context,
+                foreground: c.accentText,
+                background: _actions.canCopy ? c.accentSoft : null,
+              ),
+              child: Text(transfer),
             ),
-            child: Text(
-              _remote ? l.downloadArrow : l.uploadToArrow(_otherName),
-            ),
-          ),
         ],
       ),
     );

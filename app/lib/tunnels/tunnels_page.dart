@@ -2,12 +2,19 @@
 // count in a terminal's status bar with its popover, and the notice of one
 // that did not open on connect.
 
+import '../core/library.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/address.dart' show hostAndPort;
+import '../ui/vigia_host.dart';
+import '../core/visible_text.dart';
+import '../hosts/host_actions.dart' show overSsh;
+import '../tabs/tabs.dart' show PageKind, tabsProvider;
 import '../hosts/import_ssh_config.dart';
 import '../l10n/l10n.dart';
 import '../sftp/format.dart' show formatDate;
@@ -15,10 +22,14 @@ import '../src/rust/api/tunnels.dart';
 import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/widgets.dart';
 import 'format.dart';
 import 'tunnel_editor.dart';
 import 'tunnels.dart';
+
+part 'vigia_tunnel.dart';
 
 /// Whom a tunnel lets in besides the machine that listens; `null` for
 /// nobody.
@@ -161,6 +172,9 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
+    final noHosts =
+        Vigia.of(context) &&
+        !ref.watch(libraryProvider.select((lib) => lib.hosts.any(overSsh)));
     return ColoredBox(
       color: c.surface,
       child: ListenableBuilder(
@@ -168,35 +182,67 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
         builder: (context, _) {
           final all = _board.tunnels;
           final shown = all.where(_matches).toList();
+          final empty = Vigia.of(context) && all.isEmpty;
+          final missing = empty && noHosts;
+          final actions = Wrap(
+            alignment: empty ? WrapAlignment.center : WrapAlignment.start,
+            spacing: OwSpace.s4,
+            runSpacing: OwSpace.s4,
+            children: [
+              if (Vigia.of(context))
+                VigiaButton(
+                  l.importFromSshConfig,
+                  icon: Glyph.fileUp,
+                  onPressed: _import,
+                )
+              else
+                OutlinedButton(
+                  onPressed: _import,
+                  child: Text(l.importFromSshConfig),
+                ),
+              if (missing)
+                VigiaButton(
+                  l.vigiaViewHosts,
+                  key: const ValueKey('vigia.tunnels.hosts'),
+                  icon: Glyph.server,
+                  tone: VigiaTone.primary,
+                  onPressed: () =>
+                      ref.read(tabsProvider.notifier).openPage(PageKind.hosts),
+                )
+              else if (Vigia.of(context))
+                VigiaButton(
+                  l.newTunnel,
+                  key: const ValueKey('tunnels.new'),
+                  icon: Glyph.plus,
+                  tone: VigiaTone.primary,
+                  onPressed: () => showTunnelEditor(context, ref),
+                )
+              else
+                FilledButton.icon(
+                  key: const ValueKey('tunnels.new'),
+                  onPressed: () => showTunnelEditor(context, ref),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: Text(l.newTunnel),
+                ),
+            ],
+          );
           return ListView(
-            padding: pagePadding,
+            padding: libraryPadding(context),
             children: [
               OwPageHeader(
                 title: l.tunnels,
-                intro: l.tunnelsIntro,
-                action: Wrap(
-                  spacing: OwSpace.s4,
-                  runSpacing: OwSpace.s4,
-                  children: [
-                    OutlinedButton(
-                      onPressed: _import,
-                      child: Text(l.importFromSshConfig),
-                    ),
-                    FilledButton.icon(
-                      key: const ValueKey('tunnels.new'),
-                      onPressed: () => showTunnelEditor(context, ref),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: Text(l.newTunnel),
-                    ),
-                  ],
-                ),
+                intro: empty ? null : l.tunnelsIntro,
+                action: empty ? null : actions,
               ),
               const SizedBox(height: 16),
               if (all.isEmpty)
                 OwEmptyState(
                   icon: Icons.swap_horiz,
                   title: l.noTunnels,
-                  body: l.noTunnelsBody,
+                  body: empty
+                      ? (missing ? l.vigiaNoTunnelHosts : l.vigiaEmptyTunnels)
+                      : l.noTunnelsBody,
+                  action: empty ? actions : null,
                 )
               else ...[
                 OwFilterField(
@@ -211,6 +257,8 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                     filter: _filter.text.trim(),
                     onClear: () => setState(_filter.clear),
                   )
+                else if (Vigia.of(context))
+                  for (final tunnel in shown) _row(context, tunnel)
                 else
                   OwDataTable(
                     widths: _widths,
@@ -255,6 +303,7 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
+    final desktop = Vigia.of(context);
     final failed = t.state == TunnelStateKind.failed;
     final waiting = t.state == TunnelStateKind.waiting;
     final tone = switch (t.state) {
@@ -285,6 +334,106 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
         child: Text(failed ? l.retry : l.openAction),
       ),
     };
+    late final failure = Text(
+      _sentence(tunnelErrorText(l, t)),
+      style: const TextStyle(fontSize: OwText.small),
+    );
+    late final failureActions = <Widget>[
+      if (_details(t) case final e?) DetailsButton(e),
+      if (suggestion != null)
+        OutlinedButton(
+          style: small,
+          onPressed: () => useOtherPort(context, ref, t, suggestion),
+          child: Text(l.usePort(suggestion)),
+        ),
+      TextButton(
+        onPressed: () => showTunnelEditor(context, ref, tunnel: t),
+        child: Text(l.editEllipsis),
+      ),
+    ];
+    final notices = <Widget>[
+      if (waiting) ...[
+        const SizedBox(height: 8),
+        Callout(
+          tone: Tone.warn,
+          padding: const EdgeInsets.fromLTRB(
+            OwSpace.s6,
+            OwSpace.s3,
+            OwSpace.s3,
+            OwSpace.s3,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l.tunnelWaitingBody(t.hostLabel),
+                  style: const TextStyle(fontSize: OwText.small),
+                ),
+              ),
+              OutlinedButton(
+                key: ValueKey('tunnel.open.${t.spec.label}'),
+                style: small,
+                onPressed: () => openTunnel(context, ref, t),
+                child: Text(l.openAction),
+              ),
+            ],
+          ),
+        ),
+      ],
+      if (t.outOfFiles) ...[
+        const SizedBox(height: 8),
+        Callout(
+          tone: Tone.warn,
+          padding: const EdgeInsets.symmetric(
+            horizontal: OwSpace.s6,
+            vertical: OwSpace.s3,
+          ),
+          child: Text(
+            l.tunnelOutOfFiles,
+            key: ValueKey('tunnel.files.${t.spec.label}'),
+            style: const TextStyle(fontSize: OwText.small),
+          ),
+        ),
+      ],
+      if (t.refused != null) ...[
+        const SizedBox(height: 8),
+        _refused(context, t),
+      ],
+      if (failed) ...[
+        const SizedBox(height: 8),
+        Callout(
+          tone: Tone.danger,
+          padding: const EdgeInsets.fromLTRB(
+            OwSpace.s6,
+            OwSpace.s3,
+            OwSpace.s3,
+            OwSpace.s3,
+          ),
+          child: desktop
+              ? OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: OwSpace.s5,
+                  overflowSpacing: OwSpace.s3,
+                  children: [failure, ...failureActions],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: failure),
+                    ...failureActions,
+                  ],
+                ),
+        ),
+      ],
+    ];
+    if (desktop) {
+      return _TunnelCard(
+        key: ValueKey('vigia.tunnel.${t.id}'),
+        t: t,
+        notices: notices,
+        onToggle: (on) => _setAutostart(t, on),
+        onStop: () => _board.close(t.id),
+      );
+    }
     return FocusOutline(
       radius: 0,
       child: InkWell(
@@ -380,88 +529,7 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                   },
                 ),
               ]),
-              if (waiting) ...[
-                const SizedBox(height: 8),
-                Callout(
-                  tone: Tone.warn,
-                  padding: const EdgeInsets.fromLTRB(
-                    OwSpace.s6,
-                    OwSpace.s3,
-                    OwSpace.s3,
-                    OwSpace.s3,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l.tunnelWaitingBody(t.hostLabel),
-                          style: const TextStyle(fontSize: OwText.small),
-                        ),
-                      ),
-                      OutlinedButton(
-                        key: ValueKey('tunnel.open.${t.spec.label}'),
-                        style: small,
-                        onPressed: () => openTunnel(context, ref, t),
-                        child: Text(l.openAction),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (t.outOfFiles) ...[
-                const SizedBox(height: 8),
-                Callout(
-                  tone: Tone.warn,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: OwSpace.s6,
-                    vertical: OwSpace.s3,
-                  ),
-                  child: Text(
-                    l.tunnelOutOfFiles,
-                    key: ValueKey('tunnel.files.${t.spec.label}'),
-                    style: const TextStyle(fontSize: OwText.small),
-                  ),
-                ),
-              ],
-              if (t.refused != null) ...[
-                const SizedBox(height: 8),
-                _refused(context, t),
-              ],
-              if (failed) ...[
-                const SizedBox(height: 8),
-                Callout(
-                  tone: Tone.danger,
-                  padding: const EdgeInsets.fromLTRB(
-                    OwSpace.s6,
-                    OwSpace.s3,
-                    OwSpace.s3,
-                    OwSpace.s3,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _sentence(tunnelErrorText(l, t)),
-                          style: const TextStyle(fontSize: OwText.small),
-                        ),
-                      ),
-                      if (_details(t) case final e?) DetailsButton(e),
-                      if (suggestion != null)
-                        OutlinedButton(
-                          style: small,
-                          onPressed: () =>
-                              useOtherPort(context, ref, t, suggestion),
-                          child: Text(l.usePort(suggestion)),
-                        ),
-                      TextButton(
-                        onPressed: () =>
-                            showTunnelEditor(context, ref, tunnel: t),
-                        child: Text(l.editEllipsis),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ...notices,
             ],
           ),
         ),

@@ -17,8 +17,45 @@ class MainFlutterWindow: NSWindow {
   private var privacyPending = false
   private var securityReady = false
 
+  // Launch Services need not propagate LSEnvironment. Set the profile
+  // before Flutter starts, exclusively for the local tool's bundle ID.
+  // The Dart review entry point also checks the environment before it
+  // will load the core. The distributed app never uses this profile.
+  private func prepareReviewProfile() {
+    guard Bundle.main.bundleIdentifier == "com.hesperialabs.vaelik.vigia.review" else { return }
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("Vaelik-Vigia-\(UUID().uuidString)")
+    do {
+      for folder in [root, root.appendingPathComponent("home"), root.appendingPathComponent("tmp")] {
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false,
+                                    attributes: [.posixPermissions: 0o700])
+      }
+      let home = root.appendingPathComponent("home").path
+      let environment = [
+        "HOME": home, "ZDOTDIR": home, "USER": "demo", "LOGNAME": "demo",
+        "SHELL": "/bin/zsh", "TMPDIR": root.appendingPathComponent("tmp").path + "/",
+        "SSH_AUTH_SOCK": root.appendingPathComponent("no-agent").path
+      ]
+      for (key, value) in environment {
+        guard setenv(key, value, 1) == 0 else { return }
+      }
+      setenv("VAELIK_REVIEW_ROOT", root.path, 1)
+    } catch {
+      // No VAELIK_REVIEW_ROOT: the review UI will refuse to start.
+    }
+  }
+
   override func awakeFromNib() {
+    prepareReviewProfile()
     let flutterViewController = FlutterViewController()
+    // Match the default Grafito and Papel surfaces until Flutter supplies
+    // the chosen theme. AppKit and the Flutter view have separate backdrops.
+    let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let backdrop = dark
+      ? NSColor(srgbRed: 15/255, green: 21/255, blue: 29/255, alpha: 1)
+      : NSColor(srgbRed: 243/255, green: 240/255, blue: 234/255, alpha: 1)
+    self.backgroundColor = backdrop
+    flutterViewController.backgroundColor = backdrop
     self.contentViewController = flutterViewController
     // A sidebar and an 80-column terminal fit; size and place are
     // remembered between runs.

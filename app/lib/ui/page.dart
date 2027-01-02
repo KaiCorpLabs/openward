@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import 'focus_ring.dart';
 import 'tokens.dart';
+import 'vigia.dart';
+import 'vigia_controls.dart';
 import 'widgets.dart' show FocusOutline, smallButtonText;
 
 /// Pages of the Library: the room around them.
@@ -15,6 +17,10 @@ const pagePadding = EdgeInsets.symmetric(
   horizontal: OwSpace.s14,
   vertical: OwSpace.s12,
 );
+
+EdgeInsets libraryPadding(BuildContext context) => Vigia.of(context)
+    ? vigiaPagePadding(MediaQuery.sizeOf(context).width * .8)
+    : pagePadding;
 
 /// A page's top: its title, a header for screen readers; what it is for;
 /// and its main action, on the right.
@@ -34,6 +40,36 @@ class OwPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
+    final action = this.action;
+    if (Vigia.of(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.start,
+            spacing: OwSpace.s10,
+            overflowSpacing: OwSpace.s6,
+            children: [VigiaHeading(title), ?action],
+          ),
+          if (intro case final intro?) ...[
+            const SizedBox(height: OwSpace.s5),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: introWidth),
+              child: Text(
+                intro,
+                style: TextStyle(
+                  fontSize: OwText.lead,
+                  height: 1.5,
+                  color: c.textMuted,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: OwSpace.s5),
+        ],
+      );
+    }
     final heading = Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
@@ -53,7 +89,6 @@ class OwPageHeader extends StatelessWidget {
         ),
       ),
     );
-    final action = this.action;
     if (action == null) return heading;
     return LayoutBuilder(
       builder: (context, box) => box.maxWidth < _narrow
@@ -116,6 +151,7 @@ class OwEmptyState extends StatelessWidget {
     final c = context.ow.colors;
     final l = context.l10n;
     final none = filter != null;
+    final desktop = Vigia.of(context) && !compact;
     final iconSize = switch ((none, compact)) {
       (true, _) => 28.0,
       (_, true) => 30.0,
@@ -129,18 +165,54 @@ class OwEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              none ? Icons.search_off : icon,
-              size: iconSize,
-              color: c.textSubtle,
-            ),
+            if (desktop)
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: c.accentSoft,
+                  borderRadius: BorderRadius.circular(
+                    context.ow.shape.radiusLarge,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: VigiaIcon(
+                  none
+                      ? Glyph.search
+                      : switch (icon) {
+                          Icons.dashboard_outlined => Glyph.layoutGrid,
+                          Icons.swap_horiz => Glyph.waypoints,
+                          Icons.text_snippet_outlined => Glyph.squareTerminal,
+                          Icons.badge_outlined => Glyph.userRound,
+                          Icons.key ||
+                          Icons.key_outlined ||
+                          Icons.vpn_key_outlined => Glyph.keyRound,
+                          Icons.history ||
+                          Icons.article_outlined => Glyph.history,
+                          _ => Glyph.shieldCheck,
+                        },
+                  color: c.accentText,
+                  size: OwSpace.s14,
+                ),
+              )
+            else
+              Icon(
+                none ? Icons.search_off : icon,
+                size: iconSize,
+                color: c.textSubtle,
+              ),
             SizedBox(height: compact ? OwSpace.s5 : OwSpace.s6),
             Semantics(
               liveRegion: none,
               child: Text(
                 none ? l.noMatches(filter!) : title!,
                 textAlign: TextAlign.center,
-                style: compact
+                style: desktop
+                    ? const TextStyle(
+                        fontWeight: OwWeight.strong,
+                        fontSize: OwText.section,
+                      )
+                    : compact
                     ? Theme.of(context).textTheme.titleSmall
                     : const TextStyle(fontWeight: OwWeight.strong),
               ),
@@ -152,7 +224,11 @@ class OwEmptyState extends StatelessWidget {
                 child: Text(
                   body,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: c.textMuted),
+                  style: TextStyle(
+                    color: c.textMuted,
+                    fontSize: desktop ? OwText.lead : null,
+                    height: desktop ? 1.5 : null,
+                  ),
                 ),
               ),
             ],
@@ -187,6 +263,8 @@ class OwFilterField extends StatelessWidget {
     this.textInputAction,
     this.onEditingComplete,
     this.onSubmitted,
+    this.autofocus = false,
+    this.suffix,
   });
 
   final TextEditingController controller;
@@ -196,6 +274,8 @@ class OwFilterField extends StatelessWidget {
   /// The most it takes; a `bar` takes all there is.
   final double width;
   final bool bar;
+  final bool autofocus;
+  final Widget? suffix;
 
   /// As the [TextField]'s own.
   final Key? fieldKey;
@@ -213,7 +293,8 @@ class OwFilterField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
-    OutlineInputBorder? edge(Color color, [double width = 1]) => bar
+    final desktop = Vigia.of(context);
+    OutlineInputBorder? edge(Color color, [double width = 1]) => bar || desktop
         ? OutlineInputBorder(
             borderRadius: BorderRadius.circular(context.ow.shape.control),
             borderSide: BorderSide(color: color, width: width),
@@ -221,6 +302,7 @@ class OwFilterField extends StatelessWidget {
         : null;
     final field = TextField(
       key: fieldKey,
+      autofocus: autofocus,
       controller: controller,
       focusNode: focusNode,
       onChanged: onChanged,
@@ -231,17 +313,44 @@ class OwFilterField extends StatelessWidget {
       decoration: InputDecoration(
         isDense: OwSize.dense,
         hintText: hint,
+        suffix: suffix,
         hintStyle: TextStyle(fontSize: OwText.body, color: c.textSubtle),
-        prefixIcon: Icon(
-          Icons.search,
-          size: OwIcon.normal,
-          color: c.textSubtle,
-        ),
-        prefixIconConstraints: bar ? const BoxConstraints(minWidth: 34) : null,
-        contentPadding: bar
+        prefixIcon: desktop
+            ? Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: VigiaIcon(Glyph.search, color: c.textMuted),
+              )
+            : Icon(Icons.search, size: OwIcon.normal, color: c.textSubtle),
+        prefixIconConstraints: desktop
+            ? const BoxConstraints(minWidth: 42, minHeight: 42)
+            : bar
+            ? const BoxConstraints(minWidth: 34)
+            : null,
+        contentPadding: desktop
+            ? const EdgeInsets.symmetric(
+                vertical: OwSpace.s6,
+                horizontal: OwSpace.s6,
+              )
+            : bar
             ? const EdgeInsets.symmetric(vertical: OwSpace.s4)
             : null,
         enabledBorder: edge(c.control),
+        fillColor: desktop ? c.sunken : null,
+        suffixIcon: desktop && controller.text.isNotEmpty
+            ? VigiaAction(
+                Glyph.x,
+                context.l10n.clearFilter,
+                onPressed: () {
+                  controller.clear();
+                  onChanged('');
+                  focusNode?.requestFocus();
+                },
+              )
+            : null,
+        suffixIconConstraints: desktop
+            ? const BoxConstraints(minWidth: 40, minHeight: 40)
+            : null,
         focusedBorder: edge(c.accent, 1.5),
       ),
     );
@@ -298,6 +407,7 @@ class OwDataTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final ow = context.ow;
     final c = ow.colors;
+    final desktop = Vigia.of(context);
     final head = TextStyle(
       fontSize: OwText.small,
       fontWeight: OwWeight.strong,
@@ -309,13 +419,18 @@ class OwDataTable extends StatelessWidget {
         shown: [
           for (var i = 0; i < widths.length; i++)
             switch (hideBelow?.elementAtOrNull(i)) {
-              final below? => box.maxWidth >= below,
+              final below? =>
+                box.maxWidth >=
+                    (desktop
+                        ? MediaQuery.textScalerOf(context).scale(below)
+                        : below),
               null => true,
             },
         ],
         child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
+            color: desktop ? c.raised : null,
             border: Border.all(color: c.border),
             borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
           ),

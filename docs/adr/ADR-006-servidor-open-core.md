@@ -68,7 +68,7 @@ El texto de arriba era el plan del 2026-10-08, confirmado el 2026-11-10. Esta re
 - **La edición gratuita, la Community, es el cliente completo funcionando en local.** La app sigue sin pedir cuenta: todo lo que no es sincronizar funciona sin registrarse y sin servidor.
 - **La cuenta es gratuita** y trae un periodo de prueba de la sync. Después, sincronizar pide el plan de pago. La duración de la prueba está por decidir.
 - **El servidor es privado.** No se publica al lanzar ni sale con AGPL-3.0, y su código no vive en este repositorio.
-- **Quedan sin efecto** los puntos 1 (todo el servidor con AGPL-3.0), 2 (la CLA de `server/`, que ya no recibe contribuciones de fuera) y la parte del 5 que mantenía SQLite para autoalojar con un único binario. C1 del [camino a la Community](../plan/community.md#etapa-4--v06-servidor-y-cuentas-de-kaicorp-labs) decide si el `Store` en SQLite se conserva para las pruebas.
+- **Quedan sin efecto** los puntos 1 (todo el servidor con AGPL-3.0), 2 (la CLA de `server/`, que ya no recibe contribuciones de fuera) y la parte del 5 que mantenía SQLite para autoalojar con un único binario. C1 del [camino a la Community](../plan/community.md#etapa-4--v06-servidor-y-cuentas-de-vaelik) decide si el `Store` en SQLite se conserva para las pruebas.
 - **La fase 4** (`ee/` y las licencias para que una empresa autoaloje) se decide al llegar a ella, con los mismos datos que pide «Validación y revisión». No se promete.
 
 **Por qué:**

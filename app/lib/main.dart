@@ -11,13 +11,19 @@ import 'src/rust/api/app.dart';
 import 'startup.dart';
 import 'ui/error_handlers.dart';
 import 'ui/focus_ring.dart';
+import 'ui/vigia.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   installErrorHandlers();
   KeyboardMode.watch();
   registerLicenses();
-  runApp(const Startup(dataDir: _dataDir, open: _open));
+  runApp(
+    const Vigia(
+      enabled: bool.fromEnvironment('VAELIK_VIGIA', defaultValue: true),
+      child: Startup(dataDir: _dataDir, open: _open),
+    ),
+  );
 }
 
 /// VAELIK_DATA: another data directory, to try things without touching

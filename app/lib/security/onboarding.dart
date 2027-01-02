@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../src/rust/api/app.dart' show Vaelik;
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
 import '../ui/tokens.dart';
+import '../ui/confirm.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../window/vigia_entry.dart';
 import '../ui/vaelik_mark.dart';
 import '../window/chrome.dart';
 import '../src/rust/api/security.dart';
@@ -15,6 +20,8 @@ import 'backups.dart';
 import 'failure.dart';
 import 'settings.dart';
 import 'unlock.dart';
+
+part 'vigia_onboarding.dart';
 
 class VaultOnboarding extends ConsumerStatefulWidget {
   const VaultOnboarding({super.key});
@@ -25,6 +32,18 @@ class VaultOnboarding extends ConsumerStatefulWidget {
 class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
   /// What was chosen, while it is done.
   _Way? busy;
+  _Protection selection = _Protection.password;
+
+  void selectProtection(_Protection value) {
+    setState(() {
+      selection = value;
+      error = null;
+      cause = null;
+    });
+  }
+
+  void acknowledgeLinux(bool? value) =>
+      setState(() => acknowledged = value ?? false);
   bool acknowledged = false;
   String? error;
 
@@ -61,6 +80,15 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
     final app = ref.read(vaelikProvider);
     final linux = app.nativeProtection() == NativeProtection.sessionKeyring;
     final topBar = customTitleBar && !ref.watch(fullScreenProvider);
+    if (Vigia.of(context) && view.phase != VaultPhase.legacyPaused) {
+      return _vigia(
+        context,
+        app,
+        topBar: topBar,
+        linux: linux,
+        pending: pending,
+      );
+    }
     return Material(
       color: c.surface,
       child: Stack(

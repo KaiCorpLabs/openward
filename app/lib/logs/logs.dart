@@ -15,6 +15,11 @@ import '../l10n/formats.dart';
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 
+/// Count session metadata and captured output separately. The space used
+/// is the recording files, not the number of commands in the history.
+String sessionCounts(AppLocalizations l, LogsUsage usage) =>
+    '${l.vigiaLogSessions(usage.entries)} · ${l.vigiaRecordings(usage.recorded)}';
+
 class LogsNotifier extends Notifier<List<LogEntry>> {
   StreamSubscription<String?>? _changes;
 

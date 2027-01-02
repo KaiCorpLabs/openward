@@ -22,6 +22,7 @@ import '../ui/confirm.dart';
 import '../ui/notices.dart'
     show appMessenger, appNavigator, showPlainErrorNotice;
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
 import '../ui/widgets.dart';
 
 /// The saved snippets, by name.
@@ -282,6 +283,9 @@ Future<void> _run(
         (target: t, text: renderFor(ref, s, t.terminal, const {})),
     ];
     if (again ||
+        (only &&
+            Vigia.of(context) &&
+            approved.any((send) => hasHidden(send.text, lines: false))) ||
         s.requiresReview ||
         s.variables.builtins.isNotEmpty ||
         targets.length > 1) {
@@ -473,6 +477,15 @@ Future<bool> reviewSnippetCommands(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(l.snippetReviewHelp),
+                  if (typeOnly &&
+                      Vigia.of(context) &&
+                      commands.any(
+                        (command) => command.text.contains(RegExp(r'[\r\n]')),
+                      ))
+                    Text(
+                      l.vigiaReviewLines,
+                      style: TextStyle(color: context.ow.colors.warn),
+                    ),
                   for (final command in commands)
                     snippetCommandPreview(context, command),
                   Text(typeOnly ? l.snippetTypeOnlyNote : l.snippetWithEnter),

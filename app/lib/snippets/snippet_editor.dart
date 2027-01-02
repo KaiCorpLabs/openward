@@ -7,6 +7,10 @@ import '../core/visible_text.dart' show visibleName;
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
+import '../tabs/tabs.dart';
+import '../tabs/session_navigation.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/confirm.dart';
 import '../ui/notices.dart';
 import '../ui/tokens.dart';
@@ -61,7 +65,17 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     for (final d in _old?.defaults ?? const <SnippetValue>[])
       d.name: TextEditingController(text: d.value),
   };
-  late bool _enter = !(_old?.typeOnly ?? false);
+  // The default is chosen once. Existing snippets keep their stored mode.
+  bool? _mode;
+  bool get _enter => _mode!;
+  set _enter(bool value) => _mode = value;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _mode ??= !(_old?.typeOnly ?? Vigia.of(context));
+  }
+
   late SnippetVariables _vars = snippetVariables(script: _script.text);
   String? _error;
   Object? _cause;
@@ -167,37 +181,112 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     );
   }
 
+  Widget _modePicker(BuildContext context) {
+    final l = context.l10n;
+    final c = context.ow.colors;
+    final state = ref.watch(tabsProvider);
+    final library = ref.watch(libraryProvider);
+    final here = ProviderScope.containerOf(context, listen: false);
+    final targets = snippetTargetsNow(context, here, snippetTargets(here));
+    final color = _enter ? c.warn : c.textMuted;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.vigiaSnippetMode, style: TextStyle(color: c.textMuted)),
+        const SizedBox(height: OwSpace.s4),
+        VigiaChoices<bool>(
+          key: const ValueKey('snippet.enter'),
+          name: 'vigia.enter',
+          choices: [
+            (false, l.vigiaSnippetReview),
+            (true, l.vigiaSnippetExecute),
+          ],
+          value: _enter,
+          onChanged: (on) => setState(() => _enter = on),
+        ),
+        const SizedBox(height: OwSpace.s4),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            _enter ? l.vigiaSnippetExecuteNote : l.vigiaSnippetReviewNote,
+            style: TextStyle(fontSize: OwText.small, color: color),
+          ),
+        ),
+        const SizedBox(height: OwSpace.s5),
+        if (state.currentSession == null || targets.isEmpty)
+          Text(
+            l.vigiaSnippetNoTargets,
+            style: TextStyle(color: c.textMuted, fontSize: OwText.small),
+          )
+        else ...[
+          Text(
+            l.vigiaSnippetPreview(targets.length),
+            style: TextStyle(
+              color: targets.length > 1 ? c.warn : c.text,
+              fontWeight: OwWeight.strong,
+            ),
+          ),
+          for (final target in targets)
+            Text(
+              visibleName(
+                '${target.name} · ${liveDestination(l, target.terminal, target.terminal.hostId == null ? null : library.host(target.terminal.hostId!))}',
+              ),
+              style: monoStyle(context, color: c.textMuted, size: OwText.small),
+            ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
+    final desktop = Vigia.of(context);
     final mono = monoStyle(context, size: 13, color: c.text);
     Widget labelled(String text, Widget field, {String? hint}) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(text, style: TextStyle(color: c.textMuted)),
-            if (hint != null) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
+        if (desktop)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: TextStyle(color: c.textMuted)),
+              if (hint != null)
+                Text(
                   hint,
                   style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
                 ),
-              ),
             ],
-          ],
-        ),
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(text, style: TextStyle(color: c.textMuted)),
+              if (hint != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    hint,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textSubtle,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         const SizedBox(height: 6),
         field,
       ],
     );
     return EditorFrame(
+      icon: Glyph.squareTerminal,
       title: widget.snippet == null ? l.newSnippet : l.editSnippet,
-      subtitle: l.snippetEditorHint,
+      subtitle: desktop ? l.vigiaSnippetEditor : l.snippetEditorHint,
       error: _error,
       errorCause: _cause,
       onSave: _save,
@@ -215,7 +304,9 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
         const SizedBox(height: 16),
         labelled(
           l.command,
-          hint: l.commandHint('{{', r'\{{'),
+          hint: desktop
+              ? l.vigiaSnippetVariables('{{${l.bracesWord}}}')
+              : l.commandHint('{{', r'\{{'),
           TextField(
             key: const ValueKey('snippet.script'),
             controller: _script,
@@ -225,64 +316,71 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
             onChanged: (text) =>
                 setState(() => _vars = snippetVariables(script: text)),
             decoration: InputDecoration(
-              hintText: l.snippetScriptExample('{{', '}}'),
+              hintText: desktop
+                  ? l.vigiaCommandExample
+                  : l.snippetScriptExample('{{', '}}'),
               hintStyle: monoStyle(context, size: 13, color: c.textSubtle),
             ),
           ),
         ),
         const SizedBox(height: 16),
-        labelled(
-          l.askedWhenRun,
-          hint: l.askedWhenRunHint,
-          Container(
-            padding: const EdgeInsets.all(OwSpace.s6),
-            decoration: BoxDecoration(
-              color: c.sunken,
-              border: Border.all(color: c.border),
-              borderRadius: BorderRadius.circular(ow.shape.radius),
-            ),
-            child: _vars.asked.isEmpty
-                ? Text(
-                    l.asksNothing('{{${l.exampleVariable}}}'),
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: c.textMuted,
-                    ),
-                  )
-                : Column(
-                    children: [
-                      for (final name in _vars.asked)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: OwSpace.s2,
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 120,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Pill(name, tone: PillTone.warm),
-                                ),
-                              ),
-                              Expanded(
-                                child: TextField(
-                                  key: ValueKey('snippet.default.$name'),
-                                  controller: _default(name),
-                                  style: mono,
-                                  decoration: InputDecoration(
-                                    isDense: OwSize.dense,
-                                    hintText: l.defaultValueOptional,
+        if (desktop) ...[
+          _modePicker(context),
+          const SizedBox(height: OwSpace.s8),
+        ],
+        if (!desktop || _vars.asked.isNotEmpty)
+          labelled(
+            l.askedWhenRun,
+            hint: l.askedWhenRunHint,
+            Container(
+              padding: const EdgeInsets.all(OwSpace.s6),
+              decoration: BoxDecoration(
+                color: c.sunken,
+                border: Border.all(color: c.border),
+                borderRadius: BorderRadius.circular(ow.shape.radius),
+              ),
+              child: _vars.asked.isEmpty
+                  ? Text(
+                      l.asksNothing('{{${l.exampleVariable}}}'),
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: c.textMuted,
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (final name in _vars.asked)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: OwSpace.s2,
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 120,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Pill(name, tone: PillTone.warm),
                                   ),
                                 ),
-                              ),
-                            ],
+                                Expanded(
+                                  child: TextField(
+                                    key: ValueKey('snippet.default.$name'),
+                                    controller: _default(name),
+                                    style: mono,
+                                    decoration: InputDecoration(
+                                      isDense: OwSize.dense,
+                                      hintText: l.defaultValueOptional,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           ),
-        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 4,
@@ -290,7 +388,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              l.filledInEachPane,
+              desktop ? l.vigiaBuiltins : l.filledInEachPane,
               style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
             ),
             for (final b in const ['host', 'address', 'user', 'port'])
@@ -298,24 +396,25 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
           ],
         ),
         const SizedBox(height: 16),
-        Material(
-          color: c.surface,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: c.border),
-            borderRadius: BorderRadius.circular(ow.shape.radius),
-          ),
-          child: SwitchListTile(
-            key: const ValueKey('snippet.enter'),
-            value: _enter,
-            onChanged: (v) => setState(() => _enter = v),
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(l.pressEnterAtTheEnd),
-            subtitle: Text(
-              l.pressEnterAtTheEndNote,
-              style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+        if (!desktop)
+          Material(
+            color: c.surface,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: c.border),
+              borderRadius: BorderRadius.circular(ow.shape.radius),
+            ),
+            child: SwitchListTile(
+              key: const ValueKey('snippet.enter'),
+              value: _enter,
+              onChanged: (v) => setState(() => _enter = v),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(l.pressEnterAtTheEnd),
+              subtitle: Text(
+                l.pressEnterAtTheEndNote,
+                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 16),
         Callout(
           tone: Tone.info,
@@ -332,7 +431,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  l.snippetNoSecrets,
+                  desktop ? l.vigiaSnippetSecrets : l.snippetNoSecrets,
                   style: TextStyle(fontSize: OwText.small, color: c.textMuted),
                 ),
               ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/tokens.dart';
+import '../../ui/vigia.dart';
 import '../../ui/widgets.dart';
 
 import 'form.dart';
@@ -648,6 +649,26 @@ class EditorSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: OwSpace.s4, bottom: OwSpace.s6),
-    child: SectionLabel(title),
+    child: Vigia.of(context)
+        ? Semantics(
+            header: true,
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      color: context.ow.colors.accentText,
+                      fontWeight: OwWeight.strong,
+                      fontSize: OwText.title,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: OwSpace.s6),
+                const Expanded(child: Divider()),
+              ],
+            ),
+          )
+        : SectionLabel(title),
   );
 }

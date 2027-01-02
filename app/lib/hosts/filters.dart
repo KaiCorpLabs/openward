@@ -33,7 +33,7 @@ const _tagsShownCompact = 6;
 
 /// The system's filter: unknown («?») whether connecting could not tell
 /// it or has not yet.
-String _systemKey(HostView h) {
+String hostSystemKey(HostView h) {
   final code = h.system?.code;
   return systemKnown(code) ? code! : '?';
 }
@@ -47,6 +47,8 @@ class HostFilters {
   /// An environment, by its name.
   String? env;
   bool favorites = false;
+  bool inSession = false;
+  Set<String> activeIds = const {};
   final Set<String> tags = {};
   final Set<String> systems = {};
 
@@ -56,6 +58,7 @@ class HostFilters {
       query.text.trim().isNotEmpty ||
       env != null ||
       favorites ||
+      inSession ||
       tags.isNotEmpty ||
       systems.isNotEmpty;
 
@@ -63,6 +66,7 @@ class HostFilters {
     query.clear();
     env = null;
     favorites = false;
+    inSession = false;
     tags.clear();
     systems.clear();
   }
@@ -75,20 +79,25 @@ class HostFilters {
     if (!hosts.any((h) => h.favorite != null)) favorites = false;
     final left = {for (final h in hosts) ...h.tags};
     tags.removeWhere((t) => !left.contains(t));
-    final known = {for (final h in hosts) _systemKey(h)};
+    final known = {for (final h in hosts) hostSystemKey(h)};
     systems.removeWhere((s) => !known.contains(s) || !known.any(systemKnown));
   }
 
   /// What the filters leave, in the order it is shown, with the groups
   /// `folded` by hand closed.
-  List<HostSection> sections(Library library, {Set<String> folded = const {}}) {
+  List<HostSection> sections(
+    Library library, {
+    Set<String> folded = const {},
+    Comparator<HostView>? compare,
+  }) {
     final matcher = HostMatcher(query.text, library);
     bool keep(HostView h) {
       if (!matcher.isEmpty && !matcher.matches(h)) return false;
       if (env != null && h.environment?.name != env) return false;
       if (favorites && h.favorite == null) return false;
+      if (inSession && !activeIds.contains(h.id)) return false;
       if (tags.isNotEmpty && !h.tags.any(tags.contains)) return false;
-      if (systems.isNotEmpty && !systems.contains(_systemKey(h))) {
+      if (systems.isNotEmpty && !systems.contains(hostSystemKey(h))) {
         return false;
       }
       return true;
@@ -124,15 +133,22 @@ class HostFilters {
     if (loose.isNotEmpty) {
       sections.add(HostSection(null, 0, loose.length, true, loose));
     }
+    if (compare != null) {
+      for (final section in sections) {
+        if (section.hosts.length > 1) section.hosts.sort(compare);
+      }
+    }
     return sections;
   }
 
   /// Enter in the search: the host called what was typed, or else the first
   /// one in sight.
-  HostView? found(Library library) {
+  HostView? found(Library library, {Comparator<HostView>? compare}) {
     final matcher = HostMatcher(query.text, library);
     if (matcher.isEmpty) return null;
-    final all = [for (final s in sections(library)) ...s.hosts];
+    final all = [
+      for (final s in sections(library, compare: compare)) ...s.hosts,
+    ];
     return all.where(matcher.isExact).firstOrNull ?? all.firstOrNull;
   }
 }
@@ -173,7 +189,7 @@ class FilterBar extends StatelessWidget {
       for (final t in h.tags) {
         tags[t] = (tags[t] ?? 0) + 1;
       }
-      final system = _systemKey(h);
+      final system = hostSystemKey(h);
       systems[system] = (systems[system] ?? 0) + 1;
     }
     int byCount(MapEntry<String, int> a, MapEntry<String, int> b) {

@@ -15,7 +15,7 @@ Vaelik es un cliente SSH para Windows, macOS, Linux, iOS y Android. Es local-fir
 | SSH | `russh` + `russh-sftp`, con un trait `Signer` para claves en software, agente, Secure Enclave, Keystore, TPM y FIDO2 | [ADR-003](adr/ADR-003-ssh-russh-y-firmantes.md) |
 | Vault | **Aceptado.** Cifrado por ítem (XChaCha20-Poly1305) sobre SQLite. Jerarquía de claves con HPKE (X-Wing, `hpke-rs` y libcrux) y kit de recuperación, obligatorio con contraseña. | [ADR-004](adr/ADR-004-vault-y-jerarquia-de-claves.md) |
 | Sync | **Aceptado, revisado el 2026-11-13** (la segunda parte de S4 puede reabrirlo). Registros inmutables por dispositivo, firmados y cifrados, con merge por relojes de campo. Su único backend es el relay del servicio alojado; no hay backends de almacenamiento propio. | [ADR-005](adr/ADR-005-sync-por-registros-de-dispositivo.md) |
-| Servidor | **Decisión vigente:** Go mínimo en el monorepo con Flutter/Rust, Supabase gestionado para Auth/datos y un proyecto de producción por ahora. Edge Functions secundaria. Sync alojada: 4,99 €/mes o 49 €/año, 14 días sin tarjeta. Runtime el proveedor de alojamiento previsto, sin desplegar. | [ADR-010](adr/ADR-010-monorepo-go-supabase.md) |
+| Servidor | **Decisión vigente:** Go mínimo en el monorepo con Flutter/Rust, Supabase gestionado para Auth/datos y un proyecto de producción por ahora. Edge Functions secundaria. Sync alojada: 4,99 €/mes o 49 €/año, 14 días sin tarjeta. El servicio Go sigue sin desplegarse. | [ADR-010](adr/ADR-010-monorepo-go-supabase.md) |
 | Licencias | **Revisado el 2026-12-31.** Todos los derechos reservados en todo el repositorio. Abrir el código del cliente, que las revisiones de noviembre daban por hecho al lanzar la Community, no está decidido. La licencia/publicación del Go en monorepo requiere conciliación antes de publicar código ([ADR-010](adr/ADR-010-monorepo-go-supabase.md)); no cambia LICENSE. | [ADR-007](adr/ADR-007-licencias-y-contribuciones.md) y [ADR-011](adr/ADR-011-nombre-y-marca.md) |
 | Nombre y marca | El producto se llama **Vaelik** y la marca que lo publica es **Hesperia Labs**. Identificador `com.hesperialabs.vaelik` en todas las plataformas. | [ADR-011](adr/ADR-011-nombre-y-marca.md) |
 | IA | Servidor MCP local ("el agente usa SSH, pero nunca ve la clave") y modelos BYOK o locales. No pagamos inferencia. | [ADR-008](adr/ADR-008-ia-mcp-y-byok.md) |
@@ -346,7 +346,7 @@ El backend será un trait (`put_object`, `list(prefix, after)`, `get_object`, `w
 
 ### 7.1 Monolito modular
 
-**Vigente:** Go mínimo en el monorepo y Supabase gestionado para Auth/datos ([ADR-010](adr/ADR-010-monorepo-go-supabase.md)). Cuenta, dispositivo, descifrado y pago son autoridades distintas. El contrato y los callbacks siguen abiertos en #62; no se requiere una identidad KaiCorp autoalojada ni un proxy OIDC propio. API cerrada `design_pending`; [estado y límites](plan/estado.md).
+Vaelik usa **Supabase Auth y datos gestionados en un proyecto propio de Vaelik bajo Hesperia Labs**. La aplicación local funciona sin cuenta. El alta, el inicio de sesión, la verificación y la recuperación de la cuenta pertenecen a Vaelik. La autorización de dispositivos y Sync corresponde al servidor Go del monorepo. La apertura del vault sigue siendo local e independiente de la cuenta y del pago. El [ADR-010](adr/ADR-010-monorepo-go-supabase.md) fija esta separación. El contrato y los retornos del navegador siguen abiertos en #62. La API permanece en `design_pending`. [Estado y límites](plan/estado.md).
 
 La tabla conserva el inventario modular de horizonte del diseño anterior, no módulos desplegados ni alcance obligatorio del Go de la beta. Equipos/Enterprise quedan para fases posteriores.
 
@@ -370,8 +370,8 @@ Facturación, autorización de entitlement y webhooks que requieran servidor se 
 ### 7.2 Almacenamiento y API
 
 - **Sin autoalojamiento** (decidido el 2026-11-13, [ADR-006](adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)): el servidor solo corre como servicio alojado.
-- **Servicio alojado:** Supabase gestionado para Auth/datos; runtime Go previsto en el proveedor de alojamiento, sin desplegar. Un proyecto de producción por ahora; aislamiento de ensayos, backups/restauración y topología pendientes en #40. No se presupone otra base de identidad ni proyecto alojado de staging.
-- **Capa de persistencia:** interfaz `Store` sobre Postgres, con `sqlc` y migraciones probadas en CI. La implementación en SQLite, pensada para autoalojar con un único binario, deja de ser un requisito; C1 del [camino a la Community](plan/community.md#etapa-4--v06-servidor-y-cuentas-de-kaicorp-labs) decide si se conserva para las pruebas.
+- **Servicio alojado:** Supabase gestionado para Auth/datos; el despliegue del servicio Go está pendiente. Un proyecto de producción por ahora; aislamiento de ensayos, backups/restauración y topología pendientes en #40. No se presupone otra base de identidad ni proyecto alojado de staging.
+- **Capa de persistencia:** interfaz `Store` sobre Postgres, con `sqlc` y migraciones probadas en CI. La implementación en SQLite, pensada para autoalojar con un único binario, deja de ser un requisito; C1 del [camino a la Community](plan/community.md#etapa-4--v06-servidor-y-cuentas-de-vaelik) decide si se conserva para las pruebas.
 - **API objetivo:** HTTPS y notificaciones del relay, con contrato/fixtures versionados aún pendientes en #62. No se declara implementado un contrato de producción por existir un spike o un adaptador local. La API permanece cerrada `design_pending`. El servidor **no enlaza el núcleo Rust**.
 
 ### 7.3 Capacidad estimada (servicio alojado)

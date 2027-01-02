@@ -22,7 +22,8 @@ build="$(sed -n 's/^version: *[^+]*+\([0-9]*\).*/\1/p' "$pubspec")"
 next=$((build + 1))
 
 sed -i.bak "s/^version: .*/version: $version+$next/" "$pubspec"
-sed -i.bak "s/^const appVersion = '.*';/const appVersion = '$version';/" \
+sed -i.bak -e "s/^const appVersion = '.*';/const appVersion = '$version';/" \
+  -e "s/^const manifestBuild = [0-9]*;/const manifestBuild = $next;/" \
   app/lib/core/version.dart
 # The workspace's own version, the only top-level `version =` line.
 sed -i.bak "s/^version = \".*\"/version = \"$version\"/" core/Cargo.toml
