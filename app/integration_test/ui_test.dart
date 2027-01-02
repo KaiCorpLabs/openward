@@ -1969,7 +1969,12 @@ done
       () => find.byKey(const ValueKey('system.offer')).evaluate().isNotEmpty,
       'the offer',
     );
-    expect(host(alpine)?.system?.code, '?');
+    // The offer does not wait for the library, which is read a moment later.
+    await _until(
+      tester,
+      () => host(alpine)?.system?.code == '?',
+      'the host without a system',
+    );
     expect(
       find.text('«alpine» no dice su sistema al conectar.'),
       findsOneWidget,
