@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../hosts/import_ssh_config.dart';
 import '../identities/identities.dart';
@@ -12,8 +13,13 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/programs.dart';
 import '../src/rust/api/vault.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_dialog.dart';
 import '../ui/widgets.dart';
 import 'programs.dart';
+
+part 'vigia_import.dart';
 
 /// «Import…»: from what is on this computer (Termius, `~/.ssh/config`,
 /// Tabby…) or from a file another program exported; a file or folder can
@@ -25,12 +31,13 @@ Future<void> showImport(
   bool sshConfig = true,
 }) async {
   final app = ref.read(vaelikProvider);
+  final hosts = ref.read(hostsRepositoryProvider);
   final file = ref.read(sshConfigFileProvider);
   final pick = await showDialog<ImportSource>(
     context: context,
     builder: (_) => _Origin(
       programs: app.installedPrograms,
-      sshConfig: sshConfig ? () => app.previewSshConfig(file: file) : null,
+      sshConfig: sshConfig ? () => hosts.previewSshConfig(file) : null,
     ),
   );
   if (pick == null || !context.mounted) return;
@@ -89,8 +96,13 @@ class ProgramTile extends StatelessWidget {
     final c = ow.colors;
     return ExcludeSemantics(
       child: Container(
-        width: 34,
-        height: 34,
+        constraints: Vigia.of(context)
+            ? BoxConstraints(minWidth: heightForText(context, 38))
+            : const BoxConstraints.tightFor(width: 34),
+        padding: Vigia.of(context)
+            ? const EdgeInsets.symmetric(horizontal: OwSpace.s3)
+            : null,
+        height: Vigia.of(context) ? heightForText(context, 38) : 34,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: accent ? c.accentSoft : c.sunken,
@@ -99,6 +111,7 @@ class ProgramTile extends StatelessWidget {
         ),
         child: Text(
           text,
+          maxLines: Vigia.of(context) ? 1 : null,
           style: TextStyle(
             fontWeight: FontWeight.w600,
             color: accent ? c.accentText : c.text,
@@ -184,6 +197,7 @@ class _OriginState extends State<_Origin> {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
+    final desktop = Vigia.of(context);
     final looking = _programs == null || _sshConfig == null;
     final ssh = _sshConfig ?? const <ImportPreview>[];
     final existing = ssh.where((p) => p.existing).length;
@@ -193,34 +207,91 @@ class _OriginState extends State<_Origin> {
       String title,
       String sub,
       Widget action,
-    ) => Padding(
-      key: ValueKey('import.from.$from'),
-      padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
-      child: Row(
-        children: [
-          tile,
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    ) => desktop
+        ? Container(
+            key: ValueKey('import.from.$from'),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: c.border)),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: OwSpace.s7),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final compact =
+                    box.maxWidth < MediaQuery.textScalerOf(context).scale(450);
+                return Row(
+                  crossAxisAlignment: compact
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  children: [
+                    tile,
+                    const SizedBox(width: OwSpace.s7),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: OwText.lead,
+                              fontWeight: OwWeight.strong,
+                            ),
+                          ),
+                          const SizedBox(height: OwSpace.s2),
+                          Text(
+                            sub,
+                            style: TextStyle(
+                              fontSize: OwText.body,
+                              height: 1.4,
+                              color: c.textMuted,
+                            ),
+                          ),
+                          if (compact) ...[
+                            const SizedBox(height: OwSpace.s4),
+                            action,
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (!compact) ...[
+                      const SizedBox(width: OwSpace.s6),
+                      action,
+                    ],
+                  ],
+                );
+              },
+            ),
+          )
+        : Padding(
+            key: ValueKey('import.from.$from'),
+            padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
+            child: Row(
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                tile,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        sub,
+                        style: TextStyle(
+                          fontSize: OwText.small,
+                          color: c.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  sub,
-                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-                ),
+                const SizedBox(width: 12),
+                action,
               ],
             ),
-          ),
-          const SizedBox(width: 12),
-          action,
-        ],
-      ),
-    );
+          );
     // All at once: one found later would push the others from under the
     // pointer, on its way to them.
     final installed = [
@@ -274,6 +345,58 @@ class _OriginState extends State<_Origin> {
           ),
         ),
     ];
+    if (desktop) {
+      final sub = TextStyle(
+        color: c.textMuted,
+        fontSize: OwText.body,
+        height: 1.4,
+      );
+      return VigiaDialog(
+        title: l.importHostsTitle,
+        width: 690,
+        height: 620,
+        icon: Glyph.fileUp,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: OwSpace.s8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l.vigiaImportIntro, style: sub),
+              const SizedBox(height: OwSpace.s8),
+              const _ExportedFile(),
+              const SizedBox(height: OwSpace.s7),
+              SectionLabel(l.onThisComputer),
+              if (installed.isNotEmpty)
+                ...installed
+              else ...[
+                const SizedBox(height: OwSpace.s6),
+                Text(l.vigiaImportNone, style: sub),
+              ],
+              const SizedBox(height: OwSpace.s8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  VigiaIcon(
+                    Glyph.archive,
+                    size: OwIcon.normal,
+                    color: c.textMuted,
+                  ),
+                  const SizedBox(width: OwSpace.s6),
+                  Expanded(child: Text(l.vigiaImportBackups, style: sub)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          VigiaButton(
+            l.close,
+            key: const ValueKey('vigia.import.close'),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      );
+    }
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -364,9 +487,14 @@ class _OriginState extends State<_Origin> {
                   color: c.textSubtle,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  l.dropToImport,
-                  style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
+                Flexible(
+                  child: Text(
+                    l.dropToImport,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textSubtle,
+                    ),
+                  ),
                 ),
               ],
             ),

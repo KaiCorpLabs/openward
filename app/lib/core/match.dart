@@ -4,7 +4,7 @@
 import 'dart:math' as math;
 
 import '../src/rust/api/vault.dart' show HostView;
-import 'providers.dart' show Library;
+import 'library.dart' show Library;
 import 'systems.dart';
 
 /// How well `text` matches `q` (lowercase): lower is better, null is no

@@ -4,16 +4,17 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showAnswerNotice, showPlainErrorNotice;
+import '../core/palette.dart';
+import '../core/schemes.dart';
 import '../core/settings.dart';
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
-import '../terminal/palette.dart';
 import '../terminal/scheme_import.dart';
-import '../terminal/schemes.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart' show showAnswerNotice, showPlainErrorNotice;
 import '../ui/page.dart';
 import '../ui/themes.dart';
+import '../ui/vigia.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
@@ -59,7 +60,11 @@ class AppearanceSection extends ConsumerWidget {
     final preview = _Preview(theme: context.ow);
     return LayoutBuilder(
       builder: (context, box) {
-        final wide = box.maxWidth > 900;
+        final wide =
+            box.maxWidth >
+            (Vigia.of(context)
+                ? MediaQuery.textScalerOf(context).scale(900)
+                : 900);
         final form = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -287,7 +292,9 @@ class _ThemeChoiceState extends ConsumerState<_ThemeChoice> {
               if (f.variant(slot) case final theme?)
                 _FamilyCard(
                   family: f,
-                  theme: theme,
+                  theme: Vigia.of(context)
+                      ? vigiaTheme(theme, const Settings())
+                      : theme,
                   current: theme.id == chosen,
                   onTap: () => pick(f),
                 ),
@@ -326,11 +333,23 @@ class _FamilyCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
         child: Container(
-          width: 134,
+          width: Vigia.of(context)
+              ? MediaQuery.textScalerOf(context).scale(154).clamp(154.0, 255.0)
+              : 134,
           padding: const EdgeInsets.all(OwSpace.s3),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-            border: Border.all(color: current ? c.accent : c.control, width: 2),
+            color: !Vigia.of(context)
+                ? null
+                : current
+                ? c.accentSoft
+                : c.raised,
+            border: Border.all(
+              color: current
+                  ? c.accent
+                  : (Vigia.of(context) ? c.outline : c.control),
+              width: current || !Vigia.of(context) ? 2 : 1,
+            ),
           ),
           child: ExcludeSemantics(
             child: Column(
@@ -971,7 +990,11 @@ class _Preview extends ConsumerWidget {
       span('~/app', 4),
       span('\$ '),
     ];
-    final contrast = TermPalette.contrast(t.foreground, t.background);
+    final desktop = Vigia.of(context);
+    final contrast = TermPalette.contrast(
+      desktop ? fg(t.foreground) : t.foreground,
+      t.background,
+    );
     final passes = contrast >= 4.5;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1019,9 +1042,14 @@ class _Preview extends ConsumerWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                passes
-                    ? l.contrastPasses(_ratio(l, contrast))
-                    : l.contrastFails(_ratio(l, contrast)),
+                desktop
+                    ? (passes ? l.vigiaContrastText : l.vigiaContrastLow)(
+                        _ratio(l, contrast),
+                      )
+                    : (passes ? l.contrastPasses : l.contrastFails)(
+                        _ratio(l, contrast),
+                      ),
+                key: const ValueKey('appearance.terminalContrast'),
                 style: TextStyle(fontSize: OwText.small, color: c.textMuted),
               ),
             ),

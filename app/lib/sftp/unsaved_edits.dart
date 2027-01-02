@@ -8,11 +8,12 @@ import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/material.dart';
 
 import '../core/errors.dart';
+import '../core/visible_text.dart' show visibleName;
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../security/lock_routes.dart' show ClosesOnLock;
-import '../terminal/visible_text.dart' show visibleName;
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'remote_edit.dart';

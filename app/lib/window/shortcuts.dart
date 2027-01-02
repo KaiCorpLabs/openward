@@ -5,9 +5,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/keys.dart';
 import '../l10n/l10n.dart';
-import '../terminal/keys.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
 import '../ui/widgets.dart';
 import 'shortcut_table.dart';
 
@@ -35,7 +36,11 @@ class ShortcutGroup {
 
 /// The shortcuts of the window (`AppShortcut`), and those that the terminal,
 /// the SFTP browser and the editors have for themselves, for macOS or not.
-List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
+List<ShortcutGroup> shortcutGroups(
+  AppLocalizations l, {
+  bool? apple,
+  bool vigia = false,
+}) {
   final mac = apple ?? macShortcuts;
   final cs = l.ctrlShiftPrefix;
   // In the SFTP browser and the editors, Ctrl alone elsewhere.
@@ -58,8 +63,8 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
         (l.newHost, AppShortcut.newHost),
         (l.shortcutHosts, AppShortcut.hosts),
         (l.logs, AppShortcut.logs),
-        (l.closeTab, AppShortcut.closeTab),
-        (l.reopenTab, AppShortcut.reopenTab),
+        (vigia ? l.vigiaCloseShortcut : l.closeTab, AppShortcut.closeTab),
+        (vigia ? l.vigiaReopenLayout : l.reopenTab, AppShortcut.reopenTab),
         (l.toggleSidebar, AppShortcut.toggleSidebar),
         (l.settings, AppShortcut.settings),
         (l.vaultLock, AppShortcut.lockVault),
@@ -98,6 +103,10 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
     ShortcutGroup(l.shortcutsForms, [
       ShortcutRow(l.save, [c('↩')]),
       ShortcutRow(l.close, ['Esc']),
+      if (vigia) ...[
+        ShortcutRow(l.vigiaQuickAction, ['/']),
+        ShortcutRow(l.vigiaDetails, ['F6']),
+      ],
       ShortcutRow(l.shortcutConnectTyped, [k('⌥↩', 'Alt+↩')]),
     ]),
     ShortcutGroup(l.shortcutsTerminal, [
@@ -214,7 +223,10 @@ class _ShortcutsSheetState extends State<ShortcutsSheet> {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final groups = filterShortcuts(shortcutGroups(l), _query.text);
+    final groups = filterShortcuts(
+      shortcutGroups(l, vigia: Vigia.of(context)),
+      _query.text,
+    );
     // Two columns when there is room: the window's on the left, the
     // terminal's and the SFTP browser's on the right.
     final split = groups.indexWhere((g) => g.title == l.shortcutsTerminal);

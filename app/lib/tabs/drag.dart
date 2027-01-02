@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/platform.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
+import '../core/visible_text.dart';
+import '../ui/vigia.dart';
 import '../ui/tokens.dart';
 import 'tabs.dart';
 
@@ -44,8 +46,10 @@ final class HostDrag extends WindowDrag {
 
 /// What a pane is called before numbering: its session's title, or «new
 /// pane» while it asks what to open.
-String paneTitle(BuildContext context, Pane pane) =>
-    pane.controller?.displayTitle ?? context.l10n.newPane;
+String paneTitle(BuildContext context, Pane pane) {
+  final title = pane.controller?.displayTitle ?? context.l10n.newPane;
+  return Vigia.of(context) ? visibleName(title) : title;
+}
 
 /// Esc while dragging: nothing is dropped. It does not reach the terminal
 /// either.

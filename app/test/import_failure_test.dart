@@ -9,16 +9,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show DetailsButton;
 import 'package:vaelik/hosts/editors.dart' show EditorFrame;
+import 'package:vaelik/identities/identities.dart';
 import 'package:vaelik/import/programs.dart';
 import 'package:vaelik/import/termius_consent.dart';
 import 'package:vaelik/keys/keys.dart';
 import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
 import 'package:vaelik/src/rust/api/keychain.dart';
 import 'package:vaelik/src/rust/api/programs.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/notices.dart' show DetailsButton;
 import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
@@ -119,10 +121,23 @@ class _Core extends FakeVaelik {
   Future<ProgramReport> importProgramSelection({
     required ProgramData data,
     required ProgramChoice choice,
-  }) {
+  }) async {
     choices.add(choice);
     answers.add(Completer());
+    // The vault tells of its change before the files of its keys are in
+    // their place; with nothing but keys to save, it has nothing to tell.
+    if (tells) tellChange();
     return answers.last.future;
+  }
+
+  bool tells = true;
+
+  var identityReads = 0;
+
+  @override
+  Future<List<IdentityView>> identities() async {
+    identityReads++;
+    return const [];
   }
 
   @override
@@ -414,12 +429,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(core.keyReads, 1);
     frame(tester).onSave();
+    await tester.pump(const Duration(milliseconds: 40));
     await tester.pump();
+    expect(core.keyReads, 2, reason: 'the vault told, before the files came');
     core.answers.last.complete(
       _report(2, savedKeys: const ['~/.ssh/putty-web']),
     );
     await tester.pumpAndSettle();
-    expect(core.keyReads, 2);
+    expect(core.keyReads, 3, reason: 'the files are there now');
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    await done;
+  });
+
+  /// An identity that was here and had its key missing has it now, and
+  /// nothing changed in the vault.
+  testWidgets('a key saved alone is no longer missing', (tester) async {
+    final (core, done) = await open(tester, _Core()..tells = false);
+    final identities = container.listen(identitiesProvider, (_, _) {});
+    addTearDown(identities.close);
+    await tester.pumpAndSettle();
+    expect(core.identityReads, 1);
+    frame(tester).onSave();
+    await tester.pump();
+    core.answers.last.complete(
+      _report(0, savedKeys: const ['~/.ssh/putty-web']),
+    );
+    await tester.pumpAndSettle();
+    expect(core.identityReads, 2);
     await tester.tap(find.byType(FilledButton).last);
     await tester.pumpAndSettle();
     await done;

@@ -6,11 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
-import '../ui/announcer.dart';
+import '../ui/announce.dart';
+import '../ui/notices.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_art.dart';
+import '../ui/vigia_controls.dart';
+import '../window/vigia_entry.dart';
 import '../ui/widgets.dart';
 import '../ui/wolf.dart';
 import '../window/chrome.dart';
@@ -18,7 +24,6 @@ import '../src/rust/api/app.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart';
 import 'failure.dart';
-import 'state.dart';
 
 /// Returns the active [OwTheme], falling back to the matching default theme
 /// when a widget is mounted without [OwTheme] (for example in unit tests).
@@ -205,6 +210,178 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
     final topBar = customTitleBar && !ref.watch(fullScreenProvider);
     // A phone has its keyboard up with this.
     final low = touchFirst || MediaQuery.sizeOf(context).height < 620;
+    final desktop = Vigia.of(context);
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (desktop) ...[
+          VigiaHeading(
+            paused
+                ? l.vaultPaused
+                : kit
+                ? l.vigiaStartRecovery
+                : l.vaultLocked,
+          ),
+          if (!paused && !deviceOnly) ...[
+            const SizedBox(height: OwSpace.s5),
+            Text(
+              kit ? l.vigiaRecoveryHelp : l.vigiaLockedBody,
+              style: TextStyle(
+                color: c.textMuted,
+                fontSize: OwText.lead,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ] else ...[
+          Center(
+            child: paused
+                ? const VaelikMark(size: 56)
+                : Wolf(WolfPose.locked, height: low ? 96 : 132),
+          ),
+          const SizedBox(height: 20),
+          if (!paused) ...[
+            // Which app asks for the password.
+            Text(
+              'Vaelik',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w600, color: c.textMuted),
+            ),
+            const SizedBox(height: 4),
+          ],
+          Semantics(
+            header: true,
+            child: Text(
+              paused ? 'Vaelik' : l.vaultLocked,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+        ],
+        if (!desktop && paused) ...[
+          const SizedBox(height: 8),
+          Text(
+            l.vaultPaused,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.textMuted),
+          ),
+        ],
+        const SizedBox(height: 24),
+        if (paused)
+          FilledButton(
+            onPressed: () => ref.read(vaelikProvider).resumeLegacyVault(),
+            child: Text(l.vaultResume),
+          )
+        else if (deviceOnly) ...[
+          Text(
+            Device.mobile ? l.vaultDeviceWarningMobile : l.vaultDeviceWarning,
+            style: TextStyle(color: c.textMuted),
+          ),
+          const SizedBox(height: 16),
+          OwBusyButton(
+            busy: busy,
+            onPressed: unlock,
+            label: Device.mobile
+                ? l.vaultDeviceUnlockMobile
+                : l.vaultDeviceUnlock,
+            busyLabel: l.vaultBusy,
+          ),
+        ] else ...[
+          TextField(
+            key: const ValueKey('vault.password'),
+            controller: password,
+            focusNode: focus,
+            autofocus: true,
+            obscureText: obscure,
+            enableSuggestions: false,
+            autocorrect: false,
+            maxLength: kit ? 256 : 4096,
+            // Disabled, it would let the keyboard go.
+            readOnly: busy,
+            decoration: InputDecoration(
+              labelText: kit ? l.vaultKit : l.vaultPassword,
+              counterText: '',
+              errorText: error,
+              errorMaxLines: 6,
+              suffixIcon: IconButton(
+                key: const ValueKey('vault.password.visibility'),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(40, 40),
+                  padding: EdgeInsets.zero,
+                ),
+                icon: Icon(
+                  obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                tooltip: obscure ? l.vaultShowPassword : l.vaultHidePassword,
+                onPressed: busy
+                    ? null
+                    : () => setState(() => obscure = !obscure),
+              ),
+            ),
+            onSubmitted: (_) => unlock(),
+          ),
+          if (cause case final cause?)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DetailsButton(cause),
+            ),
+          const SizedBox(height: 16),
+          OwBusyButton(
+            key: const ValueKey('vault.unlock'),
+            busy: busy,
+            onPressed: unlock,
+            label: l.vaultUnlock,
+            busyLabel: l.vaultBusy,
+          ),
+          if (view.nativeEnabled) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: busy ? null : () => unlock(native: true),
+              child: Text(
+                nativeLabel(l, ref.read(vaelikProvider).nativeProtection()),
+              ),
+            ),
+          ],
+          if (view.recoveryAvailable) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      password.clear();
+                      setState(() {
+                        kit = !kit;
+                        obscure = true;
+                        error = null;
+                        cause = null;
+                      });
+                    },
+              child: Text(kit ? l.vaultPassword : l.vaultRecovery),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text(
+            l.vaultSessions,
+            textAlign: desktop ? TextAlign.start : TextAlign.center,
+            style: TextStyle(color: c.textMuted),
+          ),
+        ],
+        // With a field, it is said under it.
+        if (error case final text? when deviceOnly)
+          VaultFailure(text, cause: cause),
+      ],
+    );
+    if (desktop) {
+      return VigiaEntry(
+        width: 440,
+        topBar: topBar,
+        pose: error != null || paused ? null : VigiaPose.asleep,
+        body: content,
+      );
+    }
     return Material(
       color: c.surface,
       child: Stack(
@@ -219,178 +396,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                   child: Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(OwSpace.s8),
-                      child: SizedBox(
-                        width: 420,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Center(
-                              child: paused
-                                  ? const VaelikMark(size: 56)
-                                  : Wolf(
-                                      WolfPose.locked,
-                                      height: low ? 96 : 132,
-                                    ),
-                            ),
-                            const SizedBox(height: 20),
-                            if (!paused) ...[
-                              // Which app asks for the password.
-                              Text(
-                                'Vaelik',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: c.textMuted,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                            ],
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                paused ? 'Vaelik' : l.vaultLocked,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall,
-                              ),
-                            ),
-                            if (paused) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                l.vaultPaused,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: c.textMuted),
-                              ),
-                            ],
-                            const SizedBox(height: 24),
-                            if (paused)
-                              FilledButton(
-                                onPressed: () => ref
-                                    .read(vaelikProvider)
-                                    .resumeLegacyVault(),
-                                child: Text(l.vaultResume),
-                              )
-                            else if (deviceOnly) ...[
-                              Text(
-                                Device.mobile
-                                    ? l.vaultDeviceWarningMobile
-                                    : l.vaultDeviceWarning,
-                                style: TextStyle(color: c.textMuted),
-                              ),
-                              const SizedBox(height: 16),
-                              OwBusyButton(
-                                busy: busy,
-                                onPressed: unlock,
-                                label: Device.mobile
-                                    ? l.vaultDeviceUnlockMobile
-                                    : l.vaultDeviceUnlock,
-                                busyLabel: l.vaultBusy,
-                              ),
-                            ] else ...[
-                              TextField(
-                                key: const ValueKey('vault.password'),
-                                controller: password,
-                                focusNode: focus,
-                                autofocus: true,
-                                obscureText: obscure,
-                                enableSuggestions: false,
-                                autocorrect: false,
-                                maxLength: kit ? 256 : 4096,
-                                // Disabled, it would let the keyboard go.
-                                readOnly: busy,
-                                decoration: InputDecoration(
-                                  labelText: kit ? l.vaultKit : l.vaultPassword,
-                                  counterText: '',
-                                  errorText: error,
-                                  errorMaxLines: 6,
-                                  suffixIcon: IconButton(
-                                    key: const ValueKey(
-                                      'vault.password.visibility',
-                                    ),
-                                    style: IconButton.styleFrom(
-                                      minimumSize: const Size(40, 40),
-                                      padding: EdgeInsets.zero,
-                                    ),
-                                    icon: Icon(
-                                      obscure
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                    ),
-                                    tooltip: obscure
-                                        ? l.vaultShowPassword
-                                        : l.vaultHidePassword,
-                                    onPressed: busy
-                                        ? null
-                                        : () => setState(
-                                            () => obscure = !obscure,
-                                          ),
-                                  ),
-                                ),
-                                onSubmitted: (_) => unlock(),
-                              ),
-                              if (cause case final cause?)
-                                Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: DetailsButton(cause),
-                                ),
-                              const SizedBox(height: 16),
-                              OwBusyButton(
-                                key: const ValueKey('vault.unlock'),
-                                busy: busy,
-                                onPressed: unlock,
-                                label: l.vaultUnlock,
-                                busyLabel: l.vaultBusy,
-                              ),
-                              if (view.nativeEnabled) ...[
-                                const SizedBox(height: 8),
-                                OutlinedButton(
-                                  onPressed: busy
-                                      ? null
-                                      : () => unlock(native: true),
-                                  child: Text(
-                                    nativeLabel(
-                                      l,
-                                      ref
-                                          .read(vaelikProvider)
-                                          .nativeProtection(),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              if (view.recoveryAvailable) ...[
-                                const SizedBox(height: 8),
-                                TextButton(
-                                  onPressed: busy
-                                      ? null
-                                      : () {
-                                          password.clear();
-                                          setState(() {
-                                            kit = !kit;
-                                            obscure = true;
-                                            error = null;
-                                            cause = null;
-                                          });
-                                        },
-                                  child: Text(
-                                    kit ? l.vaultPassword : l.vaultRecovery,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              Text(
-                                l.vaultSessions,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: c.textMuted),
-                              ),
-                            ],
-                            // With a field, it is said under it.
-                            if (error case final text? when deviceOnly)
-                              VaultFailure(text, cause: cause),
-                          ],
-                        ),
-                      ),
+                      child: SizedBox(width: 420, child: content),
                     ),
                   ),
                 ),

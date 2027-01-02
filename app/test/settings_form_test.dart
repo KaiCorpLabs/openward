@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/settings.dart' show Language;
 import 'package:vaelik/hosts/editor/form.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/vault.dart';

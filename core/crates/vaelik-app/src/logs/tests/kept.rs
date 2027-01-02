@@ -204,7 +204,6 @@ fn a_pipe_takes_an_export() {
 fn an_export_that_began_is_whole_whatever_happens_to_the_recording() {
     use std::io::Read as _;
     type Export = fn(&Logs, &str, &Path) -> std::io::Result<()>;
-    let master = || LocalKey::from_secret(Zeroizing::new([7; 32]));
     let dir = tempfile::tempdir().unwrap();
     let files = protected::Files::new(dir.path(), true);
     files.bind(master());

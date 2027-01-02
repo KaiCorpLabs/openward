@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/connection.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/tunnels.dart';
@@ -12,11 +13,11 @@ import '../tabs/connection_panels.dart';
 import '../tabs/prompt_card.dart';
 
 /// The saved tunnels and how they stand: asked again when the core says a
-/// tunnel changed.
+/// tunnel changed, and with the vault.
 class TunnelBoard extends ChangeNotifier {
   TunnelBoard(this.app) {
     _changes = app.watchTunnels().listen((_) => _soon());
-    refresh();
+    _read();
   }
 
   final Vaelik app;
@@ -30,12 +31,12 @@ class TunnelBoard extends ChangeNotifier {
   void _soon() {
     _pending ??= Timer(const Duration(milliseconds: 50), () {
       _pending = null;
-      refresh();
+      _read();
     });
   }
 
   /// Asks again now.
-  void refresh() {
+  void _read() {
     if (_disposed || !vaultOpen(app)) return;
     final next = app.tunnels();
     if (!_same(next, tunnels)) {
@@ -63,7 +64,7 @@ class TunnelBoard extends ChangeNotifier {
 
   void close(String id) {
     app.closeTunnel(id: id);
-    refresh();
+    _read();
   }
 
   @override
@@ -88,9 +89,61 @@ String listenText(TunnelView t) {
 
 final tunnelBoardProvider = Provider<TunnelBoard>((ref) {
   final board = TunnelBoard(ref.watch(vaelikProvider));
-  ref.onDispose(board.dispose);
+  ref
+    ..onDispose(board.dispose)
+    // Deleting a host takes its tunnels with it.
+    ..listen(vaultChangesProvider, (_, _) => board._read());
   return board;
 });
+
+/// What is asked of the core about the saved tunnels, and what changes them.
+/// Not in [TunnelBoard]: asking for that reads them all.
+///
+/// Take it before the first `await`: by the time it is needed the widget
+/// may be gone, and its `ref` with it.
+class TunnelsRepository {
+  TunnelsRepository(this._ref);
+
+  final Ref _ref;
+
+  Vaelik get _app => _ref.read(vaelikProvider);
+  VaultChanges get _changes => _ref.read(vaultChangesProvider.notifier);
+
+  /// Returns its id.
+  Future<String> create(TunnelSpec spec) =>
+      _changes.write((app) => app.createTunnel(spec: spec));
+
+  /// Saves `spec` over `old`, as it was read. What changed meanwhile and what
+  /// was changed here go together; only the same field fails, and for that
+  /// who it lets in and where it takes them are one.
+  Future<void> update(TunnelView old, TunnelSpec spec) => _changes.write(
+    (app) =>
+        app.updateTunnel(id: old.id, rev: old.rev, spec: spec, base: old.spec),
+  );
+
+  /// Closes it too, if it is open.
+  Future<void> delete(String id) => _changes.write((app) => app.delete(id: id));
+
+  /// Only the last one deleted, and not once the vault has locked. It comes
+  /// back closed.
+  Future<void> undoDelete(String id) =>
+      _changes.write((app) => app.undoDelete(id: id));
+
+  /// What would keep a tunnel from listening there right now, here; null
+  /// for nothing.
+  Future<TunnelErrorView?> listenProblem({
+    String? listenAddress,
+    required int port,
+  }) => _app.listenProblem(listenAddress: listenAddress, port: port);
+
+  /// A port near `port` that can be used here, or null.
+  int? freePortNear({String? listenAddress, required int port}) =>
+      _app.freePortNear(listenAddress: listenAddress, port: port);
+}
+
+final tunnelsRepositoryProvider = Provider<TunnelsRepository>(
+  TunnelsRepository.new,
+);
 
 /// Opening a tunnel: when its host is not connected, the connection's
 /// questions (a password, a new host key) show in a dialog.
@@ -141,10 +194,10 @@ Future<void> openTunnel(
 
   c.addListener(onChange);
   c.start();
-  board.refresh();
+  board._read();
   await done.future;
   c.removeListener(onChange);
-  board.refresh();
+  board._read();
   // Let the dialog see the end before the controller goes.
   await Future<void>.delayed(const Duration(milliseconds: 100));
   c.dispose();

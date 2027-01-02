@@ -23,16 +23,20 @@ use std::sync::{Arc, Mutex, Weak};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
-use vaelik_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
-use vaelik_ssh::client::NoSftp;
+use vaelik_sftp::{
+    Batch, Conflict, Direction, Entry, Link, Opener, Remote, Request, Transfers, Watch, Work,
+};
+use vaelik_vault::proto::{ItemId, Protocol};
 
+use crate::App;
 use crate::alive::Timing;
 use crate::connect::{self, Ctx, For, lock};
-use crate::events::{Connected, Event, Failure, Stage};
+use crate::events::{Connected, Event, EventSink, Failure, Stage};
 use crate::live::Live;
 use crate::login::{NoRoom, Visit};
-use crate::plan::{Plan, ReuseProfile};
-use crate::reconnect::{Ended, Reconnect};
+use crate::plan::{Plan, PlanError, ReuseProfile};
+use crate::reconnect::{Ended, Reconnect, unplannable};
+use crate::session::Target;
 use vaelik_vault::Vault;
 
 pub use vaelik_sftp::Error as SftpError;
@@ -490,7 +494,7 @@ async fn open(visit: &Visit, label: &str) -> Result<Result<Arc<Remote>, Failure>
     let (live, label) = (visit.live(), label.to_owned());
     let stream = match live.target().sftp().await {
         Ok(stream) => stream,
-        Err(e) if e.is::<NoSftp>() => {
+        Err(vaelik_ssh::Error::NoSftp) => {
             // Cut as it was asked, it says nothing of its SFTP. One that
             // does not answer to being asked has said that it has none.
             let cut = live.answers().await == Some(false);
@@ -532,10 +536,85 @@ fn another(live: &Arc<Live>) -> Opener {
     })
 }
 
+impl App {
+    /// A new SFTP browser, not connected yet.
+    pub fn sftp(&self) -> Arc<Sftp> {
+        Sftp::new(self.runtime.handle().clone())
+    }
+
+    /// Connects an SFTP browser to a saved host: over a terminal's
+    /// connection to it if one is up, otherwise on its own. Events as for
+    /// [`App::connect`]; `Connected` means it can browse.
+    pub fn connect_sftp(
+        &self,
+        sftp: &Arc<Sftp>,
+        host: ItemId,
+        sink: Arc<dyn EventSink>,
+    ) -> Result<(), PlanError> {
+        self.connect_sftp_to(sftp, Target::Host(host), sink)
+    }
+
+    /// As [`App::connect_sftp`], to an address that is not saved.
+    pub fn connect_sftp_address(
+        &self,
+        sftp: &Arc<Sftp>,
+        address: String,
+        user: Option<String>,
+        port: Option<u16>,
+        sink: Arc<dyn EventSink>,
+    ) -> Result<(), PlanError> {
+        let target = Target::Address {
+            address,
+            user,
+            port,
+            protocol: Protocol::Ssh,
+        };
+        self.connect_sftp_to(sftp, target, sink)
+    }
+
+    fn connect_sftp_to(
+        &self,
+        sftp: &Arc<Sftp>,
+        target: Target,
+        sink: Arc<dyn EventSink>,
+    ) -> Result<(), PlanError> {
+        let gate = self.security.gate();
+        let permission = gate.read()?;
+
+        let plan = target.plan(&self.vault(), &self.local)?.ssh()?;
+        let epoch = permission.epoch();
+        drop(permission);
+        let label = plan.hops.last().map_or("", |h| h.label.as_str());
+        let link = self.links.get(&plan, label, |live| {
+            connect::reusable_live(&plan, live, &self.vault, &self.security)
+        });
+        let (label, local) = (label.to_owned(), self.local.clone());
+        let plan_of = move |vault: &Vault| {
+            target
+                .plan(vault, &local)
+                .and_then(Plan::ssh)
+                .map_err(|e| unplannable(e, target.host(), &label))
+        };
+        let place = Place::new(sftp, Arc::clone(&self.links), link);
+        start(sftp, (plan, epoch), plan_of, place, self.ctx(&sink));
+        Ok(())
+    }
+
+    /// The transfer queue, every browser's.
+    pub fn transfers(&self) -> &Transfers {
+        &self.transfers
+    }
+
+    /// Queues a copy from or to the server at `site`; it goes on if the browser
+    /// closes, and on no other server.
+    pub fn transfer(&self, site: &Site, request: Request) -> u64 {
+        self.transfers.add(site.link(), request)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::EventSink;
     use crate::local::Local;
     use crate::test_host::{cut, in_a_minute, polled, reach};
     use std::time::Duration;

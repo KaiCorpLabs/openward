@@ -1,8 +1,8 @@
 # Modelo de amenazas
 
-- **Estado:** D0 de la [v0.4](plan/v0.4.md), sin auditoría externa. Sus tres decisiones están aceptadas (2026-11-10, [§11](#11-decisiones-que-salen-de-d0)). Revisado contra D3–D8 para 0.4.0-beta.1; conserva la 0.3.4 como base histórica, y C1 (etapa 4 del [camino a la Community](plan/community.md)) le añade el servidor y las cuentas.
-- **Fecha:** 2026-11-12.
-- **Alcance:** el cliente de escritorio en macOS, Windows y Linux. La sync (v0.5), el servidor y las cuentas (v0.6), el móvil y la IA tienen su sitio en el [§8](#8-lo-que-llega-después), con lo que ya se sabe que traerán.
+- **Estado:** D0 de la [v0.4](plan/v0.4.md), sin auditoría externa. Sus tres decisiones están aceptadas (2026-11-10, [§11](#11-decisiones-que-salen-de-d0)). Escrito contra D3–D8 y corregido después en los hitos Q2, Q3, Q4 y Q7 de la [auditoría de la 0.4](plan/auditoria-0.4.md); conserva la 0.3.4 como base histórica, y C1 (etapa 4 del [camino a la Community](plan/community.md)) le añade el servidor y las cuentas.
+- **Fecha:** 2026-11-12; últimos cambios, 2027-01-02, después de la 0.5.0-beta.1, sin volver a revisar cada fila.
+- **Alcance:** el cliente de escritorio en macOS, Windows y Linux. Android e iOS comparten el núcleo y el vault; lo que cambia en ellos está en el [§8](#8-lo-que-llega-después) y en el [plan móvil](plan/movil.md), y falta probarlo en dispositivos. La sync, el servidor, las cuentas y la IA no existen todavía: el §8 dice lo que ya se sabe que traerán.
 - **Base:** [ARCHITECTURE §11](ARCHITECTURE.md#11-seguridad-y-cadena-de-suministro), [ADR-003](adr/ADR-003-ssh-russh-y-firmantes.md) (SSH), [ADR-004](adr/ADR-004-vault-y-jerarquia-de-claves.md) (vault y claves) y [ADR-005](adr/ADR-005-sync-por-registros-de-dispositivo.md) (sync).
 
 ## Estado de implementación D4–D8 (2026-11-12)
@@ -18,9 +18,12 @@ La [recuperación D5](../spec/recovery-v1.md) completa kit, QR/PDF, regeneració
 cambio de contraseña y paquete de cuenta D0-1. [D6](../spec/protected-local-v1.md)
 añade claves privadas optativas, contraseñas/frases de paso solo por consentimiento
 y autenticación correcta, e historial, recientes y registros cifrados (D0-2).
-La versión3 del almacén bloquea clientes antiguos antes de cifrar datos auxiliares.
+El formato 3 del almacén bloquea clientes antiguos antes de cifrar datos auxiliares.
 Una grabación activa retiene solo su clave propia y continúa con la app bloqueada.
 Una migración incompleta o corrupta conserva datos y deja la app bloqueada.
+Una fila del vault o un archivo local que no autentica se aparta, y lo demás se abre
+([filas](../spec/vault-sqlite-v2.md#rows-set-aside),
+[archivos](../spec/protected-local-v1.md#files-set-aside)).
 
 [D7](../spec/vault-backup-v1.md) añade copias `.vaelik` autenticadas, abiertas
 por contraseña o kit, o solo por el kit, y JSON en claro solo con aviso y contraseña actual.
@@ -39,7 +42,7 @@ opciones son contraseña con kit de recuperación y cifrado con una clave del
 llavero de la cuenta del sistema. Esta última opción exige
 aviso de sesión en Linux y mantiene un recordatorio permanente. No ofrece
 recuperación portable; perder el llavero puede perder el vault. La conversión
-a contraseña+kit conserva las claves y los datos. Formato4 impide abrir este
+a contraseña+kit conserva las claves y los datos. El formato 4 impide abrir este
 modo con lectores anteriores y nunca se rebaja al escribir o restaurar.
 Las claves por archivo son una opción explícita. Exportaciones y copias anteriores conservan su protección
 anterior. No se promete borrado forense ni limpiar de RAM todas las cadenas Dart.
@@ -74,13 +77,13 @@ No hay fallback silencioso de biometría a un llavero sin autenticación adicion
 - los saltos intermedios, la red y los proxies;
 - los archivos que se importan, lo que se pega y los enlaces;
 - los programas que la app busca en el `PATH` o ejecuta por ti (`mosh-client`, el ProxyCommand, tu shell de inicio, `xdg-open`, `secret-tool` al importar de Termius): son los tuyos, pero los encuentra el sistema;
-- desde la v0.5, el almacenamiento de la sync; desde la v0.6, el servidor de Vaelik.
+- cuando existan, el almacenamiento de la sync y el servidor de Vaelik.
 
 ## 3. Atacantes y escenarios
 
-| Amenaza | Base histórica 0.3.4 | Implementación 0.4.0-beta.1 | Lo que queda |
+| Amenaza | Base histórica 0.3.4 | Desde la 0.4 | Lo que queda |
 |---|---|---|---|
-| **Robo del equipo apagado o con la sesión bloqueada** | Solo el cifrado de disco del sistema (FileVault, BitLocker, LUKS), si está activo. Sin él, se lee todo lo del [§4](#4-lo-que-hay-en-el-disco) | El vault, cifrado con la contraseña maestra | Si la sesión del sistema y la app están abiertas, nada. Con «Más tarde» (sin contraseña todavía), quien abra tu sesión del sistema abre el vault ([§5](#5-garantías-de-la-v04-con-sus-condiciones)) |
+| **Robo del equipo apagado o con la sesión bloqueada** | Solo el cifrado de disco del sistema (FileVault, BitLocker, LUKS), si está activo. Sin él, se lee todo lo del [§4](#4-lo-que-hay-en-el-disco) | El vault, cifrado con la contraseña maestra | Si la sesión del sistema y la app están abiertas, nada. Con la clave del llavero (sin contraseña), quien abra tu sesión del sistema abre el vault ([§5](#5-garantías-de-la-v04-con-sus-condiciones)) |
 | **Una copia del disco o de su copia de seguridad** (Time Machine, una nube que copia la carpeta de la app) | Ninguna: el vault, el historial y los recientes van en claro | Los ítems, el historial, los recientes y los registros, cifrados. Se ve cuántos ítems hay, su tamaño y sus fechas | Las copias hechas con la 0.3 siguen en claro (la app no llega a ellas). Una contraseña débil se adivina sin conexión: Argon2id lo encarece, no lo impide |
 | **Alguien en tu silla con la app abierta** | Ninguna | Bloqueo a los 15 min, al suspender el equipo y con ⌘L | Las sesiones siguen vivas aunque no se vean. Hasta que se bloquea, todo está a su alcance |
 | **Otro usuario del mismo equipo** | `vault.db` y los registros, 0600, y la carpeta de datos, 0700, también si ya estaba ([AM-3](#9-hallazgos-de-d0)): así el historial, los recientes y los ajustes, en 0644, no los lee nadie más | Lo mismo, y además cifrado | Un túnel en 127.0.0.1 lo puede usar cualquier usuario del equipo, también el dinámico, que no pide contraseña (igual que `ssh -D`). Un administrador (root) lo lee todo |
@@ -97,13 +100,14 @@ No hay fallback silencioso de biometría a un llavero sin autenticación adicion
 
 En la carpeta de datos de la app (en macOS, `~/Library/Application Support/com.hesperialabs.vaelik`; en Linux, `$XDG_DATA_HOME/com.hesperialabs.vaelik`; en Windows, `%APPDATA%\Hesperia Labs\Vaelik`), salvo donde se dice otra cosa. Hasta la 0.4.0-beta.10 la app tenía otro nombre y otra carpeta, que Vaelik no lee ni borra: si copias tus datos, la carpeta antigua se queda con ellos hasta que la borres.
 
-| Archivo | Qué guarda | Permisos | En 0.4.0-beta.1 | Contrato |
+| Archivo | Qué guarda | Permisos | Desde la 0.4 | Contrato |
 |---|---|---|---|---|
 | `vault.db` (con `-wal`, `-shm` y `.lock`) | Hosts y grupos (etiquetas, direcciones, usuarios, notas, el texto con el que se detectó el sistema), identidades y secretos guardados explícitamente, claves de host de confianza, snippets, túneles y espacios de trabajo | 0600 | En claro si se elige; cifrado por ítem si se activa la protección | D3–D8 |
 | `history.json` | Cada orden, dónde y cuándo se ejecutó (hasta 2000) | 0600, carpeta 0700 | VKLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 |
 | `recent.json` | Las conexiones: a dónde, etiqueta y cuándo | 0600, carpeta 0700 | VKLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 (D0-2) |
 | `logs/` (`.json`, `.cast.gz`, `.txt.gz`) | Cada sesión (quién, a dónde, cuándo) y, si se graba, lo que se vio | 0700 y 0600 | Metadatos VKLD1 y flujos VKLF1, clave por sesión | Implementado D6 (D0-2); legado en claro hasta activar |
 | `settings.json` | Aspecto, reglas de resaltado y el programa de «Abrir con…»; no nombra hosts | 0644 | En claro | Igual |
+| `window.ini`, solo en Linux (en Windows, el registro: `HKCU\Software\Hesperia Labs\Vaelik`) | El tamaño de la ventana y si estaba maximizada; en Windows, también dónde estaba. Lo escribe la ventana, no el núcleo | 0600; en Windows, los del usuario | En claro. No existía en la 0.5.0-beta.1 | Igual |
 | `~/.ssh/<clave>` | Las claves que genera o importa la app; las de una llave FIDO2 solo dicen qué llave usar | 0600 (`.pub` 0644) | Cifradas si tienen frase de paso | Opción explícita de archivo o Secret cifrado con referencia opaca (D6) |
 | `~/.ssh/known_hosts` | Se lee al conectar. Solo se escribe al olvidar una línea, con una copia en `known_hosts.old` | Los que tenía | — | Igual |
 | `<temporal>/vaelik-open-*` | Copias de archivos remotos abiertos aquí («Abrir», «Abrir con…») | 0700; la copia, sin bit de ejecución y con la marca de origen | En claro. Se borran al cerrar la pestaña, y las que queden, al arrancar otra vez ([AM-6](#9-hallazgos-de-d0)) | Igual |
@@ -114,12 +118,12 @@ Las contraseñas y frases de paso pueden guardarse con consentimiento explícito
 
 ## 5. Garantías de la v0.4, con sus condiciones
 
-- **Con la app cerrada o bloqueada, una copia del disco no dice qué hosts tienes, ni dónde están, ni qué guardaste.**
+- **Con un vault cifrado, y la app cerrada o bloqueada, una copia del disco no dice qué hosts tienes, ni dónde están, ni qué guardaste.**
   - Condiciones: una contraseña que no se adivine (Argon2id, 64 MiB como mínimo y de 0,5 a 1 s por intento); y que nada fuera del vault nombre un host ([I-5](#6-invariantes-que-se-comprueban), [D0-2](#11-decisiones-que-salen-de-d0)).
-  - Mientras se elige «Más tarde» al actualizar (durante la beta), el vault se cifra con una clave del llavero del sistema y sin contraseña: la copia del disco sola no basta, pero quien abra tu sesión del sistema abre el vault, y sin kit no hay recuperación. Un aviso fijo lo recuerda.
+  - Con la opción de la clave del llavero, el vault se cifra con una clave que guarda el sistema y sin contraseña: la copia del disco sola no basta, pero quien abra tu sesión del sistema abre el vault, y sin kit no hay recuperación. Un aviso fijo lo recuerda.
   - Se ve: cuántos ítems hay, su tamaño aproximado, sus identificadores, revisiones, padres y generación de clave, qué equipo escribió cada revisión, y las fechas de los archivos.
 - **Nadie cambia un ítem sin que se note:** la cabecera del sobre (`v`, `vault`, `item`, `device`, `key_gen`, `parents`) va como AAD, y la revisión es el SHA-256 del sobre ([S4 §5](spikes/S4-sync.md#5-el-sobre-v1)). Modificarlo o moverlo a otro ítem o a otro vault hace fallar el descifrado. Lo que llega por la sync se comprueba además con la firma del equipo que lo escribió.
-  - No se detecta volver a una copia anterior y entera del vault: sus sobres siguen siendo válidos. Tampoco que falte un ítem. La sync de la v0.5 lo detecta entre equipos, con registros firmados y cursores.
+  - No se detecta volver a una copia anterior y entera del vault: sus sobres siguen siendo válidos. Tampoco que falte un ítem. La sync lo detectará entre equipos, con registros firmados y cursores.
 - **Bloqueada, el núcleo no tiene nada del vault en claro.** Las sesiones abiertas siguen vivas, con sus claves de sesión en memoria, pero no se ven ni se escribe en ellas.
   - La interfaz sí conserva en memoria, sin mostrarlo, lo que ya había leído para dibujarse: nombres, direcciones, usuarios y etiquetas de los hosts, snippets, túneles, y lo que se estuviera editando. Nunca contraseñas, claves ni el contenido de los registros. Es lo que permite que un editor a medias siga ahí al desbloquear ([UI-107](plan/auditoria-0.4.md#q2--vault-cifrado-y-móvil-41-jornadas)).
 - **Sin la contraseña, con el kit:** el kit (256 bits) lo abre en cualquier equipo. Quien tenga el kit tiene el vault: se guarda como la contraseña, no junto al equipo.
@@ -132,7 +136,7 @@ Las contraseñas y frases de paso pueden guardarse con consentimiento explícito
   - Ni eso protege lo que ya se leyó: las claves SSH y las contraseñas que guardaba el vault se cambian en los servidores.
   - El vault anterior se queda en el disco, apartado y cifrado como estaba, hasta que se elimina desde la app.
 - **El desbloqueo rápido es tan fuerte como su sistema:**
-  - Touch ID y Windows Hello requieren la autenticación del sistema configurada para ese factor. Su funcionamiento físico y firma siguen pendientes en #33. Si no están disponibles, se mantiene la contraseña; no se sustituye silenciosamente por un llavero normal. «Más tarde» es una elección separada y explícita de menor protección;
+  - Touch ID y Windows Hello requieren la autenticación del sistema configurada para ese factor. Su funcionamiento físico y firma siguen pendientes en #33. Si no están disponibles, se mantiene la contraseña; no se sustituye silenciosamente por un llavero normal. La clave del llavero es una elección separada y explícita de menor protección;
   - el llavero de Linux se abre con tu sesión, sin biometría. Cualquiera que llegue a tu sesión abierta abre también el vault. Por eso viene apagado, y la app lo explica al encenderlo ([D0-3](#11-decisiones-que-salen-de-d0)).
 - **No se ofrece copiar al portapapeles el kit ni los secretos guardados.** El kit se presenta como texto/QR y se puede exportar a PDF con aviso. La caducidad a60s y las marcas contra historial/sync son requisitos de cualquier futuro flujo de copia de secretos; no son una garantía implementada para el portapapeles general ni para texto seleccionado del terminal.
 
@@ -162,34 +166,34 @@ Cada una es una prueba que se escribe en su hito.
 
 ## 8. Lo que llega después
 
-- **La sync (el motor de la v0.5), con el servidor de la v0.6 como único almacenamiento:**
+- **La sync, con el servidor como único almacenamiento:**
   - el almacenamiento no lee ni falsifica nada, porque los segmentos van cifrados y firmados;
   - pero ve cuántos equipos hay, cuándo escribe cada uno y cuánto;
   - y puede borrar, quedarse atrás o devolver versiones viejas. Los cursores y las firmas lo detectan, y la app lo dice.
 - **Un equipo comprometido con la clave de cuenta** escribe ítems válidos. Los que ejecutan algo (ProxyCommand, el snippet al conectar, la ruta de `mosh-server`, las variables de entorno) deben llegar desactivados o pedir confirmación la primera vez, con su texto a la vista.
 - **Revocar un equipo** rota la generación de clave. Lo que ya vio queda visto ([ADR-004](adr/ADR-004-vault-y-jerarquia-de-claves.md)).
 - **El servidor y las cuentas (v0.6):**
-  - la identidad de KaiCorp Labs autentica, pero no descifra. Quien la comprometa consigue sobres cifrados y puede negar el servicio;
+  - Supabase Auth autentica la cuenta de Vaelik. Una sesión comprometida puede exponer metadatos o interrumpir el servicio. El diseño exige una autorización adicional para admitir un dispositivo y mantiene las claves de descifrado del vault en el cliente. Véase el [ADR-010](adr/ADR-010-monorepo-go-supabase.md).
   - el paquete de la clave de cuenta que se sube es el punto delicado. Va envuelto con la contraseña y con el secreto del kit, así que el servidor no puede probar contraseñas con él ([D0-1](#11-decisiones-que-salen-de-d0));
   - C1 amplía este documento con el servidor.
 - **Vaults de equipo:** la clave pública de un miembro nuevo se puede sustituir. Se defiende con la huella o con una atestación del servidor ([ADR-004](adr/ADR-004-vault-y-jerarquia-de-claves.md)).
 - **Móvil** (primera implementación en #68, [plan](plan/movil.md)): lo que cambia respecto a este documento, a revisar antes de publicar:
   - la carpeta de datos y la del vault no comprueban quién es dueño de cada carpeta padre (AM-3), porque el contenedor de la app es del sistema; siguen siendo 0700;
-  - la clave de «Más tarde» y la del desbloqueo biométrico están en el Keychain (iOS, `ThisDeviceOnly`) o en el Keystore (Android, AES-GCM, StrongBox si lo hay; la biométrica, por uso e invalidada al cambiar las huellas). Llegan a Rust por JNI sin pasar por Dart;
+  - la clave del llavero y la del desbloqueo biométrico están en el Keychain (iOS) o en el Keystore (Android, AES-GCM, StrongBox si lo hay; la biométrica, por uso e invalidada al cambiar las huellas). Llegan a Rust sin pasar por Dart, en Android por JNI. En iOS, la biométrica es `ThisDeviceOnly`; la del llavero no se sincroniza, pero no lleva esa marca y puede ir en una copia cifrada del teléfono;
   - «Guardar como» escribe una copia temporal en la caché de la app antes de entregarla al sistema, también de una clave privada o un JSON en claro;
-  - Android no copia los datos a Google ni a otro teléfono; iOS sí los incluye en la copia de iCloud, sin la clave del Keychain.
+  - Android no copia los datos a Google ni a otro teléfono; iOS sí los incluye en sus copias, sin la clave del desbloqueo biométrico. La del llavero puede ir con ellos en una copia cifrada: quien la restaure en otro teléfono abre un vault sin contraseña.
 - **La IA con MCP** ([ADR-008](adr/ADR-008-ia-mcp-y-byok.md)): un agente con acceso a las sesiones es otro atacante posible, y tendrá su apartado cuando exista.
 
 ## 9. Hallazgos de D0
 
-Salieron al repasar el código para escribir este documento.
+Salieron al repasar el código para escribir este documento. Las líneas son las del código de entonces.
 
 | # | Gravedad | Qué pasa | Dónde | Arreglo | Cuándo |
 |---|---|---|---|---|---|
 | AM-1 | Alta | **En Windows, «Abrir» un archivo del SFTP pasa su ruta a `cmd /c start`.** El nombre lo elige el servidor, y Dart solo pone comillas si hay espacios. Un archivo llamado `informe&calc` ejecuta `calc` al abrirlo. Afecta al paquete de Windows de la 0.3.4-beta.1, en un borrador sin publicar, y a los de la CI desde P6, que se guardan 14 días como artefactos y puede bajar cualquiera con cuenta de GitHub | `app/lib/sftp/remote_edit.dart:209-214`, `core/crates/vaelik-sftp/src/lib.rs:96-98` | `ShellExecute` con la ruta como archivo, sin `cmd`: `url_launcher` con la ruta tal cual, sin una URL que codificar y decodificar por el camino. Si ningún programa abre ese tipo, el diálogo «Abrir con» de Windows | **Arreglado** (2026-11-07). La beta no se publica con el paquete de la 0.3.4-beta.1 |
 | AM-2 | Media | **«Abrir» lanza lo que el sistema ejecuta en vez de abrir** (`.exe`, `.bat`, `.cmd`, `.ps1`, `.lnk`, `.command`, `.desktop`, `.jar`…). El nombre y el bit de ejecución los pone el servidor, y la copia no lleva la marca de cuarentena de macOS ni la de Windows. En la lista del SFTP, un nombre con caracteres bidi o de ancho cero puede disfrazar la extensión (`factura`, U+202E y `fdp.exe` se ve como `facturaexe.pdf`) | `app/lib/sftp/remote_edit.dart:205-218`, `core/crates/vaelik-sftp/src/transfer.rs:1187-1200` | Preguntar antes con esos tipos, cada sistema los suyos (en Windows, sin los puntos y espacios del final, que quita al guardar); quitar el bit de ejecución a la copia; `com.apple.quarantine` en macOS y la marca de origen (`Zone.Identifier`, zona 3) en Windows; y enseñar los caracteres invisibles de los nombres, como al pegar, también saltos de línea y tabuladores | **Arreglado** (2026-11-07) |
-| AM-3 | Media | **La carpeta de datos queda en 0755**, porque la crea antes `path_provider` y el núcleo solo pone 0700 a una carpeta nueva. `history.json`, `recent.json` y `settings.json` se escriben con 0644. En Linux, otro usuario del equipo puede leer el historial si su carpeta personal lo deja | `core/crates/vaelik-app/src/lib.rs:1234-1249`, `app/lib/core/json_file.dart:28-33` | Al abrir la app, el núcleo pone 0700 a la carpeta de datos aunque ya estuviera (Unix). El historial, los recientes y los ajustes siguen en 0644, pero dentro de una carpeta que solo abre su dueño | **Arreglado** (2026-11-09) |
-| AM-4 | Baja | Buffers de secretos en FFI, importación Termius y respuestas SSH | `vaelik-ffi/api/keychain.rs`, `vaelik-import/termius`, parche `russh` documentado | Zeroizing en buffers propios y respuestas en cola; el borrado de Method/password de russh ya existía en main. No se promete limpieza forense de Dart o paquetes internos. | **Mitigado D6** (2026-11-12); [límites y pruebas](../spec/protected-local-v1.md) |
+| AM-3 | Media | **La carpeta de datos queda en 0755**, porque la crea antes `path_provider` y el núcleo solo pone 0700 a una carpeta nueva. `history.json`, `recent.json` y `settings.json` se escriben con 0644. En Linux, otro usuario del equipo puede leer el historial si su carpeta personal lo deja | `core/crates/vaelik-app/src/data_dir.rs`, `app/lib/core/json_file.dart:28-33` | Al abrir la app, el núcleo pone 0700 a la carpeta de datos aunque ya estuviera (Unix). El historial, los recientes y los ajustes siguen en 0644, pero dentro de una carpeta que solo abre su dueño | **Arreglado** (2026-11-09) |
+| AM-4 | Baja | Buffers de secretos en FFI, importación Termius y respuestas SSH | `core/crates/vaelik-ffi/src/api/keychain.rs`, `core/crates/vaelik-import/src/termius/`, parche `russh` documentado | Zeroizing en buffers propios y respuestas en cola; el borrado de Method/password de russh ya existía en main. No se promete limpieza forense de Dart o paquetes internos. | **Mitigado D6** (2026-11-12); [límites y pruebas](../spec/protected-local-v1.md) |
 | AM-5 | Baja | **Un túnel dinámico abierto a «Toda la red local» es un proxy SOCKS5 sin contraseña** hacia la red del servidor. El aviso de siempre («Cualquiera de tu red podrá usarlo») no dice que, en un dinámico, eso es entrar en toda la red del servidor | `core/crates/vaelik-app/src/tunnels.rs:156-179`, `core/crates/vaelik-ssh/src/forward.rs:110-200`, `app/lib/tunnels/tunnel_editor.dart:354-360` | Un aviso propio en el editor del túnel cuando el dinámico se abre a la red: es un proxy SOCKS sin contraseña, y por él se entra en todo lo que alcanza el host | **Arreglado** (2026-11-09) |
 | AM-6 | Baja | **Las copias de «Abrir» se quedan** si la app se cierra mal, o en Windows si otro programa las tiene abiertas | `app/lib/sftp/remote_edit.dart:190-200` | Cada carpeta lleva un cerrojo mientras está en uso. Al arrancar se borran las que lo tienen libre, porque su ejecución terminó, y las de antes del cerrojo, pasado un día. Las de otro Vaelik abierto se quedan | **Arreglado** (2026-11-07) |
 | AM-7 | Baja | Historial y grabaciones pueden contener secretos escritos o mostrados | `app/lib/history/line_tracker.dart`, almacenes locales Rust | La supresión por espacio inicial incluso tras editar ya estaba corregida en main. D6 cifra historial/recientes y grabaciones; no sanea órdenes ni salida. | **Mitigado D6** (2026-11-12); [pruebas y límites](../spec/protected-local-v1.md) |
@@ -199,13 +203,13 @@ Salieron al repasar el código para escribir este documento.
 ## 10. Riesgos abiertos
 
 Lo que impide hacer afirmaciones fuertes hasta que se resuelva:
-- **Puertas de beta aún abiertas:** migraciones personales, una semana de uso, recuperación personal independiente y biometría física ([guía](plan/prueba-v0.4.md), #37/#33).
+- **Puertas de beta aún abiertas:** migraciones personales, una semana de uso, recuperación personal independiente y biometría física ([guía de la 0.4](plan/prueba-v0.4.md), [de la 0.5](plan/prueba-v0.5.md), #37/#33).
 - **Sin auditoría externa.** Está prevista una del núcleo criptográfico y de la sync antes de lanzar Vaelik Cloud.
 - **Los paquetes no se pueden verificar:**
   - en macOS, el `.dmg` va firmado ad hoc y sin notarizar;
   - en Windows y Linux, sin firmar;
   - no hay SBOM, ni builds reproducibles, ni firmas de los artefactos;
-  - quien controle la cuenta de KaiCorpLabs en GitHub puede publicar un cask o un paquete malicioso.
+  - quien obtenga permisos de publicación en los repositorios de Vaelik o de su tap de Hesperia Labs puede publicar un cask o un paquete malicioso.
 
   La firma y la notarización van con el lanzamiento.
 - **libghostty-vt** (Zig y C) lee todo lo que manda el servidor: es la superficie de análisis más grande. Se construye desde un commit fijado, y el fuzzing de VT está pendiente.

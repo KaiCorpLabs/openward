@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 
 use flutter_rust_bridge::frb;
+use vaelik_app::library::{self, SnippetEdit};
 use vaelik_app::snippets::{BUILTINS, asked, render, variables};
-use vaelik_app::vault::proto::{Data, Snippet};
+use vaelik_app::vault::proto::Snippet;
 
 use super::app::Vaelik;
 use super::vault::VaultError;
@@ -57,19 +58,31 @@ fn variables_of(script: &str) -> SnippetVariables {
     }
 }
 
-fn spec_of(s: &Snippet) -> SnippetSpec {
-    SnippetSpec {
-        label: s.label.clone(),
-        script: s.script.clone(),
-        defaults: s
-            .defaults
-            .iter()
-            .map(|(name, value)| SnippetValue {
-                name: name.clone(),
-                value: value.clone(),
-            })
-            .collect(),
-        type_only: s.type_only,
+impl SnippetSpec {
+    fn of(edit: SnippetEdit) -> Self {
+        Self {
+            label: edit.label,
+            script: edit.script,
+            defaults: edit
+                .defaults
+                .into_iter()
+                .map(|(name, value)| SnippetValue { name, value })
+                .collect(),
+            type_only: edit.type_only,
+        }
+    }
+
+    fn into_edit(self) -> SnippetEdit {
+        SnippetEdit {
+            label: self.label,
+            script: self.script,
+            defaults: self
+                .defaults
+                .into_iter()
+                .map(|d| (d.name, d.value))
+                .collect(),
+            type_only: self.type_only,
+        }
     }
 }
 
@@ -77,23 +90,10 @@ fn view_of(id: String, rev: u64, s: &Snippet) -> SnippetView {
     SnippetView {
         id,
         rev,
-        spec: spec_of(s),
+        spec: SnippetSpec::of(SnippetEdit::of(s)),
         variables: variables_of(&s.script),
         requires_review: s.imported.is_some(),
     }
-}
-
-/// Writes `spec` over `s`, keeping what Vaelik does not know.
-fn apply(spec: &SnippetSpec, s: &mut Snippet) {
-    s.label = spec.label.trim().to_owned();
-    s.script = spec.script.trim_end_matches(['\n', '\r', ' ']).to_owned();
-    s.defaults = spec
-        .defaults
-        .iter()
-        .filter(|d| !d.value.is_empty())
-        .map(|d| (d.name.clone(), d.value.clone()))
-        .collect();
-    s.type_only = spec.type_only;
 }
 
 impl Vaelik {
@@ -115,26 +115,27 @@ impl Vaelik {
     pub fn create_snippet(&self, spec: SnippetSpec) -> Result<String, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let mut s = Snippet::default();
-            apply(&spec, &mut s);
-            Ok(self.app.vault().create(Data::Snippet(s))?.to_string())
+            let sid = library::create_snippet(&mut self.app.vault(), spec.into_edit())?;
+            Ok(sid.to_string())
         })?
     }
 
-    /// Returns the new revision. Fails if it changed since `rev`.
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`.
     pub fn update_snippet(
         &self,
         id: String,
         rev: u64,
         spec: SnippetSpec,
+        base: Option<SnippetSpec>,
     ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let sid = super::vault::id(&id)?;
-            let mut vault = self.app.vault();
-            let mut s = vault.snippet(sid)?.clone();
-            apply(&spec, &mut s);
-            Ok(vault.update(sid, rev, Data::Snippet(s))?)
+            let edit = spec.into_edit();
+            let base = base.map(SnippetSpec::into_edit);
+            let rev = library::update_snippet(&mut self.app.vault(), sid, rev, edit, base)?;
+            Ok(rev)
         })?
     }
 }
@@ -158,7 +159,8 @@ mod tests {
 
     #[test]
     fn imported_snippets_require_review_even_after_editing() {
-        use vaelik_app::vault::proto::Imported;
+        use vaelik_app::vault::Vault;
+        use vaelik_app::vault::proto::{Data, Imported};
 
         let spec = SnippetSpec {
             label: "Own".into(),
@@ -166,17 +168,23 @@ mod tests {
             defaults: vec![],
             type_only: false,
         };
-        let mut own = Snippet::default();
-        apply(&spec, &mut own);
-        assert!(!view_of("own".into(), 1, &own).requires_review);
-        let mut imported = Snippet {
+        let mut vault = Vault::open_in_memory().unwrap();
+        let own = library::create_snippet(&mut vault, spec.clone().into_edit()).unwrap();
+        let own = vault.snippet(own).unwrap();
+        assert!(!view_of("own".into(), 1, own).requires_review);
+        let imported = Snippet {
+            label: "Theirs".into(),
             imported: Some(Imported::new("termius", "source-id")),
             script: "echo ok; unexpected-command".into(),
             ..Snippet::default()
         };
         assert!(view_of("imported".into(), 1, &imported).requires_review);
-        apply(&spec, &mut imported);
-        assert!(view_of("imported".into(), 2, &imported).requires_review);
+        let id = vault.create(Data::Snippet(imported)).unwrap();
+        let rev = vault.get(id).unwrap().rev;
+        let rev = library::update_snippet(&mut vault, id, rev, spec.clone().into_edit(), None);
+        let view = view_of("imported".into(), rev.unwrap(), vault.snippet(id).unwrap());
+        assert_eq!(view.spec, spec);
+        assert!(view.requires_review);
     }
 
     #[test]
@@ -190,10 +198,8 @@ mod tests {
             }],
             type_only: true,
         };
-        let mut s = Snippet::default();
-        apply(&spec, &mut s);
-        assert_eq!(spec_of(&s), spec);
-        let vars = variables_of(&s.script);
+        assert_eq!(SnippetSpec::of(spec.clone().into_edit()), spec);
+        let vars = variables_of(&spec.script);
         assert_eq!(vars.asked, ["servicio", "líneas"]);
         assert_eq!(vars.builtins, ["host"]);
     }

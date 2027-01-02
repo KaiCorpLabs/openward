@@ -10,11 +10,18 @@
 
 #include "win32_window.h"
 
+// The property that marks the window of the single instance, for a second one
+// to find it (main.cpp). The class and the title are no use: the class is that
+// of any Flutter app, and with VAELIK_DATA the title is the same.
+constexpr const wchar_t kSingleInstanceMark[] =
+    L"com.hesperialabs.vaelik.main";
+
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
-  // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // Creates a new FlutterWindow hosting a Flutter view running |project|,
+  // marked as the one a second instance brings to the front if |single|.
+  FlutterWindow(const flutter::DartProject& project, bool single);
   virtual ~FlutterWindow();
 
  protected:
@@ -29,6 +36,7 @@ class FlutterWindow : public Win32Window {
   bool privacy_pending_ = false;
   bool security_ready_ = false;
   void RedactForSystemLock();
+  bool single_;
   // The project to run.
   flutter::DartProject project_;
 

@@ -3,8 +3,8 @@
 
 import 'dart:ui';
 
-import 'palette.dart';
-import 'schemes.dart';
+import '../core/palette.dart';
+import '../core/schemes.dart';
 
 /// The scheme in a file of either kind, or null if it is neither (or has
 /// no background and foreground). It is called as the file, or [unnamed] if

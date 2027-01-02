@@ -9,8 +9,12 @@ import 'core/providers.dart';
 import 'core/settings.dart';
 import 'src/rust/api/app.dart';
 import 'startup_error.dart';
+import 'ui/notices.dart' show tellSettingsNotSaved;
 import 'ui/themes.dart';
 import 'ui/tokens.dart';
+import 'ui/vaelik_signature.dart';
+import 'ui/vigia.dart';
+import 'window/vigia_entry.dart';
 
 /// The window from the first moment: the theme's background while the core
 /// opens the data, then the app, or what went wrong (UI-133).
@@ -66,10 +70,12 @@ class _StartupState extends State<Startup> {
 
   Future<void> _start() async {
     String? dir;
+    var preferences = const Settings();
     try {
       dir = await widget.dataDir();
       final settings = File('$dir/settings.json');
-      _show(_Opening(settings: readSettings(settings)));
+      preferences = readSettings(settings);
+      _show(_Opening(settings: preferences));
       // Loading the core's library holds this thread: the background first,
       // if there is anyone to see it.
       if (WidgetsBinding.instance.framesEnabled) {
@@ -81,13 +87,14 @@ class _StartupState extends State<Startup> {
           overrides: [
             vaelikProvider.overrideWithValue(core),
             settingsFileProvider.overrideWithValue(settings),
+            tellNotSavedProvider.overrideWithValue(tellSettingsNotSaved),
           ],
           child: const VaelikApp(),
         ),
       );
     } catch (e) {
       // Rather than an empty window: what happened, and where the data is.
-      _show(StartupErrorApp(error: e, dataDir: dir));
+      _show(StartupErrorApp(error: e, dataDir: dir, settings: preferences));
     }
   }
 
@@ -130,7 +137,7 @@ class _OpeningState extends State<_Opening> {
     final settings = widget.settings;
     final contrast =
         settings.systemContrast && MediaQuery.highContrastOf(context);
-    final ow = (contrast ? contrastTheme : resolveTheme)(
+    final base = (contrast ? contrastTheme : resolveTheme)(
       settings,
       switch (settings.theme) {
         ThemeChoice.system => MediaQuery.platformBrightnessOf(context),
@@ -138,20 +145,30 @@ class _OpeningState extends State<_Opening> {
         ThemeChoice.light => Brightness.light,
       },
     );
+    final desktop = Vigia.of(context);
+    final ow = desktop ? vigiaTheme(base, settings) : base;
+    final media = interfaceMedia(
+      MediaQuery.of(context),
+      textScale: settings.textScale,
+      motion: settings.motion,
+    );
+    final cover = desktop && !settings.welcomed;
+    final content = _slow
+        ? _Name(still: media.disableAnimations)
+        : const SizedBox.expand();
     return ColoredBox(
+      key: const ValueKey('startup.background'),
       color: ow.colors.surface,
-      child: !_slow
-          ? const SizedBox.expand()
-          : Theme(
-              data: materialTheme(ow),
-              child: _Name(
-                still: switch (settings.motion) {
-                  MotionChoice.system => MediaQuery.disableAnimationsOf(
-                    context,
-                  ),
-                  MotionChoice.reduce => true,
-                  MotionChoice.full => false,
-                },
+      child: !_slow && !cover
+          ? content
+          : MediaQuery(
+              data: media,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Theme(
+                  data: materialTheme(ow),
+                  child: cover ? VigiaEntryFrame(child: content) : content,
+                ),
               ),
             ),
     );
@@ -167,27 +184,27 @@ class _Name extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (Vigia.of(context))
+            const VaelikSignature()
+          else
             Text('Vaelik', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: OwSpace.s8),
-            ExcludeSemantics(
-              child: SizedBox(
-                width: 120,
-                child: LinearProgressIndicator(
-                  minHeight: 2,
-                  value: still ? 1 : null,
-                  color: c.accent,
-                  backgroundColor: c.accentSoft,
-                ),
+          const SizedBox(height: OwSpace.s8),
+          ExcludeSemantics(
+            child: SizedBox(
+              width: 120,
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                value: still ? 1 : null,
+                color: c.accent,
+                backgroundColor: c.accentSoft,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

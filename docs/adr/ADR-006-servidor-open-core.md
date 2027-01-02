@@ -2,7 +2,7 @@
 
 > **Historial de decisiones.** Las revisiones de este documento se conservan con su fecha. Para monorepo, Go mínimo, Supabase gestionado, precio/trial y límites de publicación prevalece [ADR-010](ADR-010-monorepo-go-supabase.md), reconciliado el 2026-11-14. Quedan sustituidos el requisito de backend en otro repositorio y las propuestas incompatibles de identidad/infraestructura. La conciliación de licencia/publicación del servidor sigue pendiente; no se activa una licencia nueva.
 
-- **Estado:** aceptado (2026-10-08), [revisado el 2026-11-13](#revisión-del-2026-11-13): el servidor pasa a ser privado, sin autoalojamiento, y toda la sincronización es de pago y alojada. Esa revisión deja sin efecto lo que el texto de abajo dice del servidor AGPL y autoalojable, confirmado por última vez el 2026-11-10. El servicio alojado va en un dominio propio de OpenWard. Hasta el lanzamiento, el repositorio tiene todos los derechos reservados ([ADR-007](ADR-007-licencias-y-contribuciones.md#revisión-del-2026-11-10)).
+- **Estado:** aceptado (2026-10-08), [revisado el 2026-11-13](#revisión-del-2026-11-13): el servidor pasa a ser privado, sin autoalojamiento, y toda la sincronización es de pago y alojada. Esa revisión deja sin efecto lo que el texto de abajo dice del servidor AGPL y autoalojable, confirmado por última vez el 2026-11-10. El servicio alojado va en un dominio propio de OpenWard. Hasta el lanzamiento, el repositorio tiene todos los derechos reservados ([ADR-007](ADR-007-licencias-y-contribuciones.md#revisión-del-2026-11-10)). **Corregido el 2026-12-31 por [ADR-011](ADR-011-nombre-y-marca.md):** abrir el código del cliente al lanzar ya no es un compromiso, todos los derechos siguen reservados y la marca es «Vaelik».
 - **Fecha:** 2026-10-08.
 - **Alcance:** servidor (relay, equipos y enterprise), persistencia y frontera entre la edición libre y la de pago.
 
@@ -68,13 +68,13 @@ El texto de arriba era el plan del 2026-10-08, confirmado el 2026-11-10. Esta re
 - **La edición gratuita, la Community, es el cliente completo funcionando en local.** La app sigue sin pedir cuenta: todo lo que no es sincronizar funciona sin registrarse y sin servidor.
 - **La cuenta es gratuita** y trae un periodo de prueba de la sync. Después, sincronizar pide el plan de pago. La duración de la prueba está por decidir.
 - **El servidor es privado.** No se publica al lanzar ni sale con AGPL-3.0, y su código no vive en este repositorio.
-- **Quedan sin efecto** los puntos 1 (todo el servidor con AGPL-3.0), 2 (la CLA de `server/`, que ya no recibe contribuciones de fuera) y la parte del 5 que mantenía SQLite para autoalojar con un único binario. C1 del [camino a la Community](../plan/community.md#etapa-4--v06-servidor-y-cuentas-de-kaicorp-labs) decide si el `Store` en SQLite se conserva para las pruebas.
+- **Quedan sin efecto** los puntos 1 (todo el servidor con AGPL-3.0), 2 (la CLA de `server/`, que ya no recibe contribuciones de fuera) y la parte del 5 que mantenía SQLite para autoalojar con un único binario. C1 del [camino a la Community](../plan/community.md#etapa-4--v06-servidor-y-cuentas-de-vaelik) decide si el `Store` en SQLite se conserva para las pruebas.
 - **La fase 4** (`ee/` y las licencias para que una empresa autoaloje) se decide al llegar a ella, con los mismos datos que pide «Validación y revisión». No se promete.
 
 **Por qué:**
 - **La sync es lo único que se cobra a una persona.** Si existiera la misma función gratis, con el almacenamiento propio o con un servidor autoalojado, no habría nada que cobrar. A cambio, la Community da todo lo demás.
 - **El servidor está por escribir.** No se recorta nada publicado, y la lista «Siempre gratis» era un borrador que entra en vigor con el lanzamiento ([ADR-007](ADR-007-licencias-y-contribuciones.md#revisión-del-2026-11-13)). Abrir después siempre se puede; cerrar después, no.
-- **La confianza en el servicio no depende de leer el código del servidor.** El cliente es open source y el cifrado es de extremo a extremo: el servidor solo recibe sobres cifrados y firmados, y eso se comprueba en el cliente.
+- **La confianza en el servicio no depende de leer el código del servidor.** El cliente es open source y el cifrado es de extremo a extremo: el servidor solo recibe sobres cifrados y firmados, y eso se comprueba en el cliente. **Corregido el 2026-12-31 por [ADR-011](ADR-011-nombre-y-marca.md):** el cliente no es open source; la confianza se apoya en los formatos documentados.
 - **Va contra «reabrir solo hacia más apertura»**, como la revisión del 2026-11-10 de ADR-007, y por la misma razón: es antes del lanzamiento y sin nada publicado. Desde el lanzamiento, la regla vale: lo que salga abierto no se cierra.
 
 **Consecuencias:**

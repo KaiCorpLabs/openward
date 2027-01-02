@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:vaelik/core/errors.dart' show appMessenger, appNavigator;
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/sftp/sftp_controller.dart';
 import 'package:vaelik/src/rust/api/session.dart';
@@ -18,6 +17,7 @@ import 'package:vaelik/src/rust/api/vault.dart' show ProtocolKind;
 import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:flutter_test/flutter_test.dart' show Fake;
+import 'package:vaelik/ui/notices.dart' show appMessenger, appNavigator;
 import 'package:vaelik/ui/themes.dart';
 
 import 'address_fake.dart';
@@ -558,6 +558,7 @@ Widget sftpApp(ProviderContainer container, Widget child) =>
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: appMessenger,
         navigatorKey: appNavigator,
         locale: const Locale('es'),

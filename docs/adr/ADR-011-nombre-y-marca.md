@@ -9,7 +9,7 @@
 Hasta la 0.4.0-beta.10 el producto se llamaba OpenWard. Tres cosas no encajaban:
 
 - **El nombre.** Ya lo usaban otros y su dominio no estaba libre. Además, «Open» anuncia un código abierto que no está decidido.
-- **El titular.** La licencia y las apps nombraban a KaiCorp Labs, y el producto sale con la marca Hesperia Labs.
+- **El titular.** La licencia y las aplicaciones deben identificar al titular de Vaelik y a su marca editorial, Hesperia Labs.
 - **La promesa.** Las revisiones de noviembre de ADR-007 daban por hecho que el cliente saldría con GPL-3.0 al lanzar la Community, y la documentación lo repetía como un compromiso.
 
 El cambio se hace antes de la primera versión estable, cuando afecta a menos gente. Después costaría más: un nombre acaba en la carpeta de datos, en el llavero del sistema, en las tiendas y dentro de los archivos.
@@ -50,7 +50,7 @@ De ADR-007 y sus revisiones:
 - **F-Droid queda fuera** mientras el cliente no sea software libre.
 - **La confianza no se puede apoyar en que el cliente sea open source**, como hacía la [revisión del 2026-11-13 de ADR-006](ADR-006-servidor-open-core.md#revisión-del-2026-11-13). Se apoya en los formatos documentados, en el [modelo de amenazas](../THREAT_MODEL.md) y en la auditoría externa prevista antes de lanzar la sincronización.
 - **El logotipo nuevo** va en su propio cambio y está en [assets/brand/vaelik](../../assets/brand/vaelik/README.md).
-- **En Homebrew, Vaelik sale en el tap de Hesperia Labs,** `hesperialabs/tap` (decidido el 2027-01-01). El de KaiCorp Labs conserva OpenWard en su última versión.
+- **En Homebrew, Vaelik sale en el tap de Hesperia Labs,** `hesperialabs/tap` (decidido el 2027-01-01). El cask histórico de OpenWard quedó en la 0.4.0-beta.10.
 - **Queda por decidir** la licencia y publicación del servidor, que [ADR-010](ADR-010-monorepo-go-supabase.md) dejó pendientes.
 
 ## Validación y revisión

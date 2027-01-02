@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/address.dart' show hostAndPort;
 import '../core/errors.dart';
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../import/programs.dart' show withProgress;
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_dialog.dart';
 import '../ui/widgets.dart';
 
 /// Shows what `~/.ssh/config` has, lets the user pick, imports that, and
@@ -17,7 +23,7 @@ Future<void> importSshConfig(
   List<ImportPreview>? previews,
 }) async {
   final l = context.l10n;
-  final app = ref.read(vaelikProvider);
+  final hosts = ref.read(hostsRepositoryProvider);
   final file = ref.read(sshConfigFileProvider);
   // Where to say that it failed, also if this page is gone by then.
   final messenger = ScaffoldMessenger.of(context);
@@ -30,7 +36,7 @@ Future<void> importSshConfig(
         await withProgress(
           context,
           l.readingFile,
-          app.previewSshConfig(file: file),
+          hosts.previewSshConfig(file),
         );
   } catch (e) {
     return failed(e);
@@ -46,7 +52,7 @@ Future<void> importSshConfig(
     report = await withProgress(
       context,
       l.importingNow,
-      app.importSshConfig(file: file, only: only),
+      hosts.importSshConfig(file, only: only),
     );
   } catch (e) {
     return failed(e);
@@ -274,30 +280,56 @@ class _ImportPickerState extends State<ImportPicker> {
         controlAffinity: ListTileControlAffinity.leading,
         value: _pickable(p) && _picked.contains(p.alias),
         onChanged: _pickable(p) ? (v) => _pick(p, v ?? false) : null,
-        title: Row(
-          children: [
-            SizedBox(
-              width: 120,
-              child: Text(
-                p.alias,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w500,
-                  color: _pickable(p) ? c.text : c.textMuted,
-                ),
+        title: Vigia.of(context)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.alias,
+                    style: TextStyle(
+                      fontWeight: OwWeight.strong,
+                      fontSize: OwText.lead,
+                      color: _pickable(p) ? c.text : c.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: OwSpace.s1),
+                  Text(
+                    [
+                      if (p.user != null) '${p.user}@',
+                      hostAndPort(p.address, p.port ?? 22, usual: -1),
+                    ].join(),
+                    style: monoStyle(
+                      context,
+                      color: c.textMuted,
+                      size: OwText.small,
+                    ),
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  SizedBox(
+                    width: 120,
+                    child: Text(
+                      p.alias,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: _pickable(p) ? c.text : c.textMuted,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      where,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: monoStyle(context),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            Expanded(
-              child: Text(
-                where,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: monoStyle(context),
-              ),
-            ),
-          ],
-        ),
         // Under it: as long as the way to it, and beside the address it
         // would leave no room for it.
         subtitle: !forwards && note == null
@@ -342,6 +374,68 @@ class _PickDialogState extends State<_PickDialog> {
     final l = context.l10n;
     final c = context.ow.colors;
     final empty = widget.previews.isEmpty;
+    if (Vigia.of(context)) {
+      return VigiaDialog(
+        title: l.importTitle,
+        icon: Glyph.fileUp,
+        width: 690,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: OwSpace.s8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                empty
+                    ? l.importNothing
+                    : '${l.importFound(widget.previews.length)} ${l.importKeepsFile}',
+                style: TextStyle(
+                  color: c.textMuted,
+                  fontSize: OwText.lead,
+                  height: 1.45,
+                ),
+              ),
+              if (!empty) ...[
+                const SizedBox(height: OwSpace.s7),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (MediaQuery.sizeOf(context).height * .55).clamp(
+                      360.0,
+                      560.0,
+                    ),
+                  ),
+                  child: ImportPicker(
+                    previews: widget.previews,
+                    onChanged: (only) => setState(() => _only = only),
+                  ),
+                ),
+                const SizedBox(height: OwSpace.s5),
+                Text(
+                  l.importIntoGroup,
+                  style: TextStyle(fontSize: OwText.body, color: c.textMuted),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          VigiaButton(
+            empty ? l.close : l.cancel,
+            key: const ValueKey('vigia.import.cancel'),
+            onPressed: () => Navigator.pop(context),
+          ),
+          if (!empty)
+            VigiaButton(
+              l.importN(_only.length),
+              key: const ValueKey('vigia.import.confirm'),
+              icon: Glyph.fileUp,
+              tone: VigiaTone.primary,
+              onPressed: _only.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, _only),
+            ),
+        ],
+      );
+    }
     return AlertDialog(
       title: Text(l.importTitle),
       content: SizedBox(

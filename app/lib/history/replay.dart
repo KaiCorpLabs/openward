@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/settings.dart';
+import '../core/visible_text.dart';
 import '../l10n/l10n.dart';
 import '../snippets/snippets.dart'
     show snippetTargets, tellNotSent, terminalNames;
 import '../tabs/tabs.dart' show tabsProvider;
 import '../terminal/controller.dart' show TerminalController;
 import '../terminal/send_target.dart';
-import '../terminal/visible_text.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'history.dart';

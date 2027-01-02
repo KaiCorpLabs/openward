@@ -4,11 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show appMessenger;
+import 'package:vaelik/core/highlight_rules.dart';
+import 'package:vaelik/core/schemes.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
-import 'package:vaelik/terminal/highlight.dart';
-import 'package:vaelik/terminal/schemes.dart';
+import 'package:vaelik/l10n/l10n.dart' show Language;
+import 'package:vaelik/ui/notices.dart' show appMessenger, tellSettingsNotSaved;
 import 'package:vaelik/welcome/whats_new.dart';
 
 void main() {
@@ -193,7 +194,10 @@ void main() {
     final inTheWay = File('${dir.path}/data')..writeAsStringSync('');
     final file = File('${inTheWay.path}/settings.json');
     final container = ProviderContainer(
-      overrides: [settingsFileProvider.overrideWithValue(file)],
+      overrides: [
+        settingsFileProvider.overrideWithValue(file),
+        tellNotSavedProvider.overrideWithValue(tellSettingsNotSaved),
+      ],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(

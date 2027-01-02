@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,10 @@ void main() {
       multiLine: true,
     ).firstMatch(pubspec)!.group(1);
     expect(appVersion, version);
+    expect(
+      const LineSplitter().convert(pubspec),
+      contains('version: $appVersion+$manifestBuild'),
+    );
   });
 
   /// The core's version is the workspace's (`coreVersion()` reads it from

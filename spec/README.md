@@ -1,14 +1,20 @@
 # Especificaciones
 
-Aquí se documentarán los formatos públicos de Vaelik, para que cualquiera pueda leer, exportar o sincronizar sus datos sin depender de nuestro código:
+Aquí están los formatos de Vaelik, para que se puedan leer y revisar sin depender de nuestro código. Una prueba de la CI comprueba que los nombres que citan (los textos del cifrado y de las firmas, las cabeceras y los servicios del llavero) son los del código.
 
-| Documento | Contenido | Fase |
-|---|---|---|
-| `term-frame-v1.md` | Frames de damage entre el núcleo y la UI (hoy documentado en [`core/crates/vaelik-term/src/frame.rs`](../core/crates/vaelik-term/src/frame.rs)) | 0 |
-| `vault-format.md` | Ítems, sobres cifrados y jerarquía de claves ([ADR-004](../docs/adr/ADR-004-vault-y-jerarquia-de-claves.md)) | 2 |
-| `sync-protocol.md` | Registros por dispositivo, instantáneas y backends ([ADR-005](../docs/adr/ADR-005-sync-por-registros-de-dispositivo.md)) | 2 |
-| `server-api.md` | API del servidor de sincronización | 2 |
-| `export-format.md` | Exportación completa | 1 |
+| Documento | Contenido |
+|---|---|
+| [envelope-v1.md](envelope-v1.md) | El sobre cifrado y firmado de cada ítem, y su texto en claro |
+| [keys-v1.md](keys-v1.md) | Jerarquía de claves, registros binarios, contraseña, y qué usa cada clave |
+| [vault-sqlite-v2.md](vault-sqlite-v2.md) | El archivo del vault: formatos 2, 3 y 4, migración y filas apartadas |
+| [vault-session-v1.md](vault-session-v1.md) | Desbloqueo, bloqueo y factores del sistema |
+| [vault-onboarding-v1.md](vault-onboarding-v1.md) | Las tres opciones al empezar y el modo con clave del llavero |
+| [recovery-v1.md](recovery-v1.md) | Kit de recuperación, cambio de contraseña y paquete de cuenta |
+| [protected-local-v1.md](protected-local-v1.md) | Secretos, historial, recientes y grabaciones cifrados |
+| [vault-backup-v1.md](vault-backup-v1.md) | Copias `.vaelik` y JSON |
+| [secure-enclave-ssh-v1.md](secure-enclave-ssh-v1.md) | Claves SSH del Secure Enclave |
+
+Sin escribir todavía: los campos de cada tipo de ítem, que hoy solo están en [`vaelik-proto`](../core/crates/vaelik-proto/src/lib.rs); y el protocolo de sincronización y la API del servidor, que se acuerdan en [#62](https://github.com/hesperialabs/vaelik/issues/62). Los frames entre el núcleo y la interfaz no son un formato público; los describe [`frame.rs`](../core/crates/vaelik-term/src/frame.rs).
 
 ## Los nombres de la 0.4
 

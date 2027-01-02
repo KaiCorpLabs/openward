@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -36,7 +36,14 @@ const DROPBEAR: u16 = 22200;
 /// Every server of the matrix: OpenSSH 8.9, 9.2 and 10.0, and Dropbear.
 const ALL: [u16; 4] = [22089, 22092, OPENSSH, DROPBEAR];
 
+/// Where the servers' keys are, if they run. Looked for once: on Windows a
+/// connection to a port that nobody has takes two seconds to fail.
 fn fixtures() -> Option<PathBuf> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND.get_or_init(find_fixtures).clone()
+}
+
+fn find_fixtures() -> Option<PathBuf> {
     let dir = std::env::var_os("S2_FIXTURES")
         .map(PathBuf::from)
         .or_else(|| {
@@ -47,8 +54,19 @@ fn fixtures() -> Option<PathBuf> {
                 home.join(".cache/vaelik/s2-fixtures")
             })
         })?;
-    let up = std::net::TcpStream::connect((HOST, OPENSSH)).is_ok();
-    (up && dir.join("id_ed25519").is_file()).then_some(dir)
+    let up = || std::net::TcpStream::connect((HOST, OPENSSH)).is_ok();
+    (dir.join("id_ed25519").is_file() && up()).then_some(dir)
+}
+
+/// Says that this test did nothing, and why: a skipped one counts as passed,
+/// and the harness hides what `eprintln` writes. The CI counts these lines
+/// (`.github/scripts/count-skipped.sh`); each goes in one write, so that
+/// another test's cannot split it.
+fn skipped(why: &str) {
+    use std::io::Write;
+    let test = std::thread::current();
+    let line = format!("skipped test: {}: {why}\n", test.name().unwrap_or("?"));
+    let _ = std::io::stderr().write_all(line.as_bytes());
 }
 
 /// Whether the variable `name` is set: where the tests that need something
@@ -68,7 +86,7 @@ macro_rules! servers {
             Some(dir) => dir,
             None if required() => panic!("S2 servers not running (spikes/s2-ssh/servers/up.sh)"),
             None => {
-                eprintln!("S2 servers not running: skipped");
+                skipped("S2 servers not running");
                 return;
             }
         }
@@ -594,7 +612,7 @@ async fn fat(name: &str) -> Option<Fat> {
             !set("VAELIK_REQUIRE_FAT"),
             "no disk without permissions (VAELIK_FAT_DIR)"
         );
-        eprintln!("no disk without permissions: skipped");
+        skipped("no disk without permissions");
         return None;
     };
     let turn = FAT.lock().await;

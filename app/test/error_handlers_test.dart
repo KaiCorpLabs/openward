@@ -2,11 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/error_handlers.dart';
-import 'package:vaelik/core/errors.dart';
 import 'package:vaelik/core/recent_errors.dart';
 import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/ui/error_handlers.dart';
+import 'package:vaelik/ui/notices.dart';
 import 'package:vaelik/ui/themes.dart';
 
 class _Broken extends StatelessWidget {

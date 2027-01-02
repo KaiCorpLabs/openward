@@ -3,8 +3,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/library.dart';
 import '../../core/match.dart';
-import '../../core/providers.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/search_picker.dart';

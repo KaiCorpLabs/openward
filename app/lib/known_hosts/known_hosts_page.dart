@@ -10,24 +10,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/platform.dart' show touchFirst;
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../identities/identities.dart';
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/known_hosts.dart';
-import '../tabs/tabs.dart' show tabsProvider;
+import '../tabs/tabs.dart' show tabsProvider, PageKind;
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_credential.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/widgets.dart';
+import 'known_hosts.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
-
-/// How many host keys are trusted, for the library's counter. Asked again
-/// when a tab opens or closes (keys are trusted as connections come up) and
-/// when one is forgotten; off the UI thread, without matching them to hosts.
-final knownHostCountProvider = FutureProvider<int>((ref) {
-  ref.watch(tabsProvider.select((s) => s.tabs.length));
-  return ref.watch(vaelikProvider).knownHostCount();
-});
 
 enum _Show { all, vaelik, file }
 
@@ -147,17 +145,23 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     if (!sure || !mounted) return;
     final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await ref.read(vaelikProvider).forgetKnownHost(row: r);
-      container.invalidate(knownHostCountProvider);
+      await ref
+          .read(vaultChangesProvider.notifier)
+          .write((app) => app.forgetKnownHost(row: r));
+      if (file && container.read(knownHostCountProvider.exists)) {
+        container.read(knownHostCountProvider.notifier).readFiles();
+      }
       if (!mounted) return;
       await _load();
       if (mounted) setState(() => _error = null);
     } catch (e) {
-      final text = isVaultError(e, VaultErrorKind.fileChanged)
-          ? l.knownHostsFileChanged
-          : saveErrorText(l, e);
+      final stale = isVaultError(e, VaultErrorKind.fileChanged);
+      final text = stale ? l.knownHostsFileChanged : saveErrorText(l, e);
       if (!mounted) return showLateError(text, e);
       setState(() => _error = text);
+      // It asks to look again: at the file as it is now, or the same line
+      // would be refused each time.
+      if (stale) await _load();
     }
   }
 
@@ -168,6 +172,8 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     final query = _query.text.trim();
     final file = _file;
     final rows = _rows ?? const <KnownHostRow>[];
+    final empty =
+        Vigia.of(context) && _rows != null && rows.isEmpty && query.isEmpty;
     final ours = rows.where((r) => r.source == KnownSourceKind.vaelik);
     final theirs = rows.where((r) => r.source == KnownSourceKind.file);
     final shown = switch (_show) {
@@ -178,51 +184,55 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     return ColoredBox(
       color: c.surface,
       child: ListView(
-        padding: pagePadding,
+        padding: libraryPadding(context),
         children: [
           OwPageHeader(title: l.knownHosts, intro: l.knownHostsIntro(file)),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              OwFilterField(
-                key: const ValueKey('known.query'),
-                controller: _query,
-                hint: l.searchKnownHosts,
-                onChanged: _typed,
-                style: monoStyle(context, size: 12, color: c.text),
-              ),
-              SegmentedButton<_Show>(
-                showSelectedIcon: false,
-                style: ButtonStyle(visualDensity: OwSize.density),
-                segments: [
-                  ButtonSegment(
-                    value: _Show.all,
-                    label: Text(l.allCount(rows.length)),
-                  ),
-                  ButtonSegment(
-                    value: _Show.vaelik,
-                    label: Text('Vaelik · ${ours.length}'),
-                  ),
-                  ButtonSegment(
-                    value: _Show.file,
-                    // Its name alone: every segment is as wide as the widest.
-                    tooltip: file,
-                    label: Text('${baseName(file)} · ${theirs.length}'),
-                  ),
-                ],
-                selected: {_show},
-                onSelectionChanged: (s) => setState(() => _show = s.first),
-              ),
-              if (query.isNotEmpty)
-                Text(
-                  l.matchCount(rows.length),
-                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+          if (!empty)
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OwFilterField(
+                  key: const ValueKey('known.query'),
+                  controller: _query,
+                  hint: l.searchKnownHosts,
+                  onChanged: _typed,
+                  style: monoStyle(context, size: 12, color: c.text),
                 ),
-            ],
-          ),
+                SegmentedButton<_Show>(
+                  showSelectedIcon: false,
+                  style: ButtonStyle(visualDensity: OwSize.density),
+                  segments: [
+                    ButtonSegment(
+                      value: _Show.all,
+                      label: Text(l.allCount(rows.length)),
+                    ),
+                    ButtonSegment(
+                      value: _Show.vaelik,
+                      label: Text('Vaelik · ${ours.length}'),
+                    ),
+                    ButtonSegment(
+                      value: _Show.file,
+                      // Its name alone: every segment is as wide as the widest.
+                      tooltip: file,
+                      label: Text('${baseName(file)} · ${theirs.length}'),
+                    ),
+                  ],
+                  selected: {_show},
+                  onSelectionChanged: (s) => setState(() => _show = s.first),
+                ),
+                if (query.isNotEmpty)
+                  Text(
+                    l.matchCount(rows.length),
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textMuted,
+                    ),
+                  ),
+              ],
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: OwSpace.s5),
@@ -230,12 +240,15 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
             ),
           const SizedBox(height: 12),
           if (shown.isNotEmpty)
-            OwDataTable(
-              widths: _widths,
-              headings: [l.host, l.keyColumn, l.whereItIs, l.savedHost, ''],
-              hideBelow: const [null, null, 680, 580, null],
-              rows: [for (final r in shown) _row(context, r)],
-            )
+            if (Vigia.of(context))
+              for (final r in shown) _row(context, r)
+            else
+              OwDataTable(
+                widths: _widths,
+                headings: [l.host, l.keyColumn, l.whereItIs, l.savedHost, ''],
+                hideBelow: const [null, null, 680, 580, null],
+                rows: [for (final r in shown) _row(context, r)],
+              )
           else if (query.isNotEmpty)
             OwEmptyState.noMatch(
               filter: query,
@@ -249,6 +262,16 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
               icon: Icons.verified_user_outlined,
               title: l.noKnownHosts,
               body: l.noKnownHostsBody,
+              action: empty
+                  ? VigiaButton(
+                      l.vigiaViewHosts,
+                      key: const ValueKey('vigia.known.hosts'),
+                      icon: Glyph.server,
+                      onPressed: () => ref
+                          .read(tabsProvider.notifier)
+                          .openPage(PageKind.hosts),
+                    )
+                  : null,
             ),
         ],
       ),
@@ -266,107 +289,136 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
       KnownMarkerKind.revoked => (l.markerRevoked, c.danger),
       null => (null, c.text),
     };
-    return OwTableRow(
-      key: ValueKey('known.${ours ? r.id : 'line${r.line}'}'),
-      widths: _widths,
-      cells: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (r.hosts != null)
-              Text(r.hosts!, style: monoStyle(context, size: 12, color: c.text))
-            else
-              Row(
-                children: [
-                  Icon(Icons.lock_outline, size: 12, color: c.textMuted),
-                  const SizedBox(width: 6),
-                  Text(l.hashedName, style: TextStyle(color: c.textMuted)),
-                ],
-              ),
-            if (r.hosts == null && r.revealed != null)
-              Text(
-                l.matchesHost(r.revealed!),
-                style: TextStyle(fontSize: OwText.small, color: c.accentText),
-              ),
-            if (marker != null)
-              Text(
-                marker,
-                style: TextStyle(fontSize: OwText.small, color: tone),
-              ),
-            if (r.comment != null)
-              Text(
-                r.comment!,
-                style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
-              ),
-          ],
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(r.algorithm),
-            Text(
-              r.fingerprint,
-              overflow: TextOverflow.ellipsis,
-              style: monoStyle(context, size: 12, color: c.textSubtle),
-            ),
-          ],
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    final desktop = Vigia.of(context);
+    final cells = <Widget>[
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (r.hosts != null)
+            Text(r.hosts!, style: monoStyle(context, size: 12, color: c.text))
+          else
             Row(
               children: [
-                Icon(
-                  ours
-                      ? Icons.verified_user_outlined
-                      : Icons.description_outlined,
-                  size: 13,
-                  color: c.textMuted,
-                ),
+                Icon(Icons.lock_outline, size: 12, color: c.textMuted),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    ours ? 'Vaelik' : _file,
-                    overflow: TextOverflow.ellipsis,
+                    l.hashedName,
+                    style: TextStyle(color: c.textMuted),
                   ),
                 ),
               ],
             ),
+          if (r.hosts == null && r.revealed != null)
             Text(
-              ours
-                  ? (r.addedMs == null ? '' : l.trustedOn(_date(l, r.addedMs!)))
-                  : l.lineNumber(r.line),
+              l.matchesHost(r.revealed!),
+              style: TextStyle(fontSize: OwText.small, color: c.accentText),
+            ),
+          if (marker != null)
+            Text(
+              marker,
+              style: TextStyle(fontSize: OwText.small, color: tone),
+            ),
+          if (r.comment != null)
+            Text(
+              r.comment!,
               style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
             ),
-          ],
-        ),
-        Text(
-          r.saved.isEmpty ? '—' : r.saved.join(', '),
-          style: TextStyle(color: r.saved.isEmpty ? c.textSubtle : c.text),
-        ),
-        // Narrow, the buttons go on to a second line.
-        Wrap(
-          alignment: WrapAlignment.end,
-          children: [
-            IconButton(
-              tooltip: l.copyFingerprint,
-              iconSize: 15,
-              visualDensity: OwSize.density,
-              icon: const Icon(Icons.copy_outlined),
-              onPressed: () =>
-                  Clipboard.setData(ClipboardData(text: r.fingerprint)),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(r.algorithm),
+          Text(
+            r.fingerprint,
+            overflow: desktop ? TextOverflow.visible : TextOverflow.ellipsis,
+            style: monoStyle(context, size: 12, color: c.textSubtle),
+          ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                ours
+                    ? Icons.verified_user_outlined
+                    : Icons.description_outlined,
+                size: 13,
+                color: c.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  ours ? 'Vaelik' : _file,
+                  overflow: desktop
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            ours
+                ? (r.addedMs == null ? '' : l.trustedOn(_date(l, r.addedMs!)))
+                : l.lineNumber(r.line),
+            style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
+          ),
+        ],
+      ),
+      Text(
+        r.saved.isEmpty ? '—' : r.saved.join(', '),
+        style: TextStyle(color: r.saved.isEmpty ? c.textSubtle : c.text),
+      ),
+      // Narrow, the buttons go on to a second line.
+      Wrap(
+        alignment: WrapAlignment.end,
+        children: [
+          IconButton(
+            tooltip: l.copyFingerprint,
+            iconSize: 15,
+            visualDensity: OwSize.density,
+            icon: desktop
+                ? VigiaIcon(Glyph.copy, semanticLabel: l.copyFingerprint)
+                : const Icon(Icons.copy_outlined),
+            onPressed: () =>
+                Clipboard.setData(ClipboardData(text: r.fingerprint)),
+          ),
+          IconButton(
+            key: ValueKey('known.forget.${ours ? r.id : 'line${r.line}'}'),
+            tooltip: ours ? l.forgetAction : l.removeTheLine,
+            iconSize: 15,
+            visualDensity: OwSize.density,
+            icon: Icon(
+              Icons.delete_outline,
+              semanticLabel: desktop
+                  ? (ours ? l.forgetAction : l.removeTheLine)
+                  : null,
             ),
-            IconButton(
-              key: ValueKey('known.forget.${ours ? r.id : 'line${r.line}'}'),
-              tooltip: ours ? l.forgetAction : l.removeTheLine,
-              iconSize: 15,
-              visualDensity: OwSize.density,
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => _forget(r),
-            ),
-          ],
-        ),
-      ],
+            onPressed: () => _forget(r),
+          ),
+        ],
+      ),
+    ];
+    if (desktop) {
+      return VigiaCredential(
+        key: ValueKey('known.${ours ? r.id : 'line${r.line}'}'),
+        icon: Glyph.fingerprintPattern,
+        title: cells.first,
+        actions: cells.last,
+        facts: [
+          (l.keyColumn, cells[1], 6),
+          (l.whereItIs, cells[2], 3),
+          (l.savedHost, cells[3], 3),
+        ],
+      );
+    }
+    return OwTableRow(
+      key: ValueKey('known.${ours ? r.id : 'line${r.line}'}'),
+      widths: _widths,
+      cells: cells,
     );
   }
 }

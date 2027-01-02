@@ -7,15 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show appNavigator;
+import 'package:vaelik/core/keys.dart';
+import 'package:vaelik/core/library.dart' show searchProvider;
 import 'package:vaelik/core/platform.dart';
-import 'package:vaelik/core/providers.dart' show searchProvider;
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/tabs/tabs.dart';
-import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/ui/notices.dart' show appNavigator;
 import 'package:vaelik/window/shortcuts.dart';
 import 'package:vaelik/window/sidebar_state.dart';
 

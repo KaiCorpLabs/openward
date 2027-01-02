@@ -10,6 +10,7 @@ use vaelik_ssh::russh::keys::HashAlg;
 use vaelik_vault::Vault;
 use vaelik_vault::proto::ItemId;
 
+use crate::App;
 use crate::keys::algorithm;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,6 +225,95 @@ pub fn forget_line(file: &Path, number: usize, text: &str) -> Result<(), ForgetE
         .set_permissions(std::fs::metadata(file)?.permissions())?;
     tmp.persist(file).map_err(|e| e.error)?;
     Ok(())
+}
+
+impl App {
+    /// Trusts a host key the user has checked, as after a
+    /// [`crate::Failure::HostKeyChanged`]. It replaces the old key of the same type.
+    /// The trusted host keys, Vaelik's and those of `~/.ssh/known_hosts`,
+    /// that match `query` (all of them when it is empty).
+    pub fn known_hosts(&self, query: &str) -> Vec<KnownEntry> {
+        // The vault's part first: the file and the matching go without it.
+        let ours = Ours::of(&self.vault());
+        known_hosts(ours, &self.local.known_hosts_file(), query)
+    }
+
+    /// How many trusted host keys there are, as [`App::known_hosts`] would
+    /// list them with no query: cheap, for a counter.
+    pub fn known_host_count(&self) -> usize {
+        let ours = Ours::of(&self.vault());
+        known_host_count(&ours, &self.local.known_hosts_file())
+    }
+
+    /// Forgets a trusted key: Vaelik's, or the line of `~/.ssh/known_hosts`
+    /// that still reads `text` (keeping a copy in `known_hosts.old`).
+    pub fn forget_known_host(&self, source: KnownSource, text: &str) -> anyhow::Result<()> {
+        match source {
+            KnownSource::Vaelik { id, .. } => self.vault().delete(id)?,
+            KnownSource::File { line } => forget_line(&self.local.known_hosts_file(), line, text)?,
+        }
+        Ok(())
+    }
+
+    pub fn trust_host_key(&self, host: &str, port: u16, key: &str) -> vaelik_vault::Result<()> {
+        self.rotate_host_key(host, port, key, &[])
+    }
+
+    /// Rotation after reviewing a changed-key failure. `previous` carries
+    /// the keys from that attempt's actual OpenSSH files (including custom
+    /// per-host files); Vaelik never rewrites those external sources.
+    pub fn rotate_host_key(
+        &self,
+        host: &str,
+        port: u16,
+        key: &str,
+        previous: &[String],
+    ) -> vaelik_vault::Result<()> {
+        use vaelik_ssh::known_hosts::{KnownHosts, Unknown, Verdict, same_key};
+        use vaelik_ssh::russh::keys::{PublicKey, PublicKeyOrCertificate};
+        let invalid = || vaelik_vault::Error::Invalid("not an OpenSSH public key");
+        let new = PublicKey::from_openssh(key).map_err(|_| invalid())?;
+        let mut vault = self.vault();
+        let mut known = KnownHosts::parse(&vault.known_hosts_text(), Unknown::Reject);
+        let offered = PublicKeyOrCertificate::PublicKey {
+            key: new.clone(),
+            hash_alg: None,
+        };
+        if known.check(host, port, &offered) == Verdict::Revoked {
+            return Err(vaelik_vault::Error::Invalid(
+                "the host key is revoked; remove its revocation before trusting it",
+            ));
+        }
+        let mut old: Vec<_> = known.listed(host, port).into_iter().cloned().collect();
+        for key in previous {
+            old.push(PublicKey::from_openssh(key).map_err(|_| invalid())?);
+        }
+        let mut revoked: Vec<PublicKey> = Vec::new();
+        for old in old {
+            if old.algorithm() != new.algorithm()
+                || same_key(old.key_data(), new.key_data())
+                || revoked
+                    .iter()
+                    .any(|k| same_key(k.key_data(), old.key_data()))
+            {
+                continue;
+            }
+            let offered = PublicKeyOrCertificate::PublicKey {
+                key: old.clone(),
+                hash_alg: None,
+            };
+            if known.check(host, port, &offered) != Verdict::Revoked {
+                revoked.push(old);
+            }
+        }
+        let revoked: Vec<_> = revoked
+            .iter()
+            .map(|k| k.to_openssh().map_err(|_| invalid()))
+            .collect::<Result<_, _>>()?;
+        vault
+            .trust_host_key_replacing(host, port, key, &revoked)
+            .map(|_| ())
+    }
 }
 
 #[cfg(test)]

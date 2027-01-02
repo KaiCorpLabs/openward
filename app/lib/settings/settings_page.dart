@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../core/library.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_state.dart';
 import '../core/version.dart';
 import '../history/history.dart';
 import '../home/recent.dart';
@@ -19,22 +21,28 @@ import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/app.dart';
 import '../src/rust/api/logs.dart' show LogSetIn;
-import '../tabs/tabs.dart';
-import '../terminal/keys.dart';
+import '../core/keys.dart';
 import '../ui/confirm.dart';
 import '../ui/environment.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
+import '../ui/vaelik_signature.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_dialog.dart';
 import '../ui/widgets.dart';
 import '../welcome/whats_new.dart';
 import 'appearance_page.dart';
 import '../security/settings.dart';
-import '../security/state.dart';
 import 'highlight_rules.dart';
+import 'open.dart';
 import 'report.dart';
 import 'setting_row.dart';
 import '../window/shortcut_table.dart';
 import '../window/sidebar_state.dart';
+
+part 'vigia_settings.dart';
 
 /// Human-readable operating system name for display (e.g. `macOS`, `Linux`).
 String formatOperatingSystem([String? os]) =>
@@ -49,29 +57,6 @@ String formatOperatingSystem([String? os]) =>
         other.isEmpty ? other : other[0].toUpperCase() + other.substring(1),
     };
 
-enum SettingsSection { general, appearance, terminal, logs, security }
-
-class SettingsSectionNotifier extends Notifier<SettingsSection> {
-  @override
-  SettingsSection build() => SettingsSection.general;
-
-  void show(SettingsSection section) => state = section;
-}
-
-/// The section Ajustes shows: the last one chosen, or the one asked for.
-final settingsSectionProvider =
-    NotifierProvider<SettingsSectionNotifier, SettingsSection>(
-      SettingsSectionNotifier.new,
-    );
-
-/// Opens Ajustes, at `section` if one is given.
-void openSettings(WidgetRef ref, [SettingsSection? section]) {
-  if (section != null) {
-    ref.read(settingsSectionProvider.notifier).show(section);
-  }
-  ref.read(tabsProvider.notifier).openPage(PageKind.settings);
-}
-
 /// Settings, in a tab of their own. They take effect as they change;
 /// there is nothing to save.
 class SettingsPage extends ConsumerWidget {
@@ -83,6 +68,7 @@ class SettingsPage extends ConsumerWidget {
     final c = ow.colors;
     final l = context.l10n;
     final section = ref.watch(settingsSectionProvider);
+    if (Vigia.of(context)) return _VigiaSettings(section);
     return ColoredBox(
       color: c.surface,
       child: Column(
@@ -335,11 +321,11 @@ class _General extends ConsumerWidget {
           control: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _SidebarSteps(width: s.sidebarWidth),
+              const _SidebarSteps(),
               const SizedBox(width: 8),
               TextButton(
                 key: const ValueKey('settings.sidebarWidthReset'),
-                onPressed: s.sidebarWidth == Settings.defaultSidebarWidth
+                onPressed: s.automaticSidebarWidth
                     ? null
                     : ref.read(sidebarProvider.notifier).resetWidth,
                 child: Text(l.resetTheme),
@@ -376,9 +362,27 @@ class _General extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 24),
-        SectionLabel(l.about),
-        const SizedBox(height: 8),
+        if (!Vigia.of(context)) ...[
+          const SizedBox(height: 24),
+          SectionLabel(l.about),
+          const SizedBox(height: 8),
+          const _About(),
+        ],
+      ],
+    );
+  }
+}
+
+class _About extends ConsumerWidget {
+  const _About();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final c = context.ow.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Container(
           padding: const EdgeInsets.fromLTRB(
             OwSpace.s7,
@@ -393,7 +397,10 @@ class _General extends ConsumerWidget {
           ),
           child: LayoutBuilder(
             builder: (context, box) {
-              final narrow = box.maxWidth < 420;
+              final desktop = Vigia.of(context);
+              final narrow =
+                  box.maxWidth <
+                  (desktop ? MediaQuery.textScalerOf(context).scale(560) : 420);
               final buttons = [
                 TextButton(
                   key: const ValueKey('about.news'),
@@ -404,7 +411,9 @@ class _General extends ConsumerWidget {
                   onPressed: () => showLicensePage(
                     context: context,
                     applicationName: 'Vaelik',
-                    applicationVersion: appVersion,
+                    applicationVersion: desktop
+                        ? l.vigiaBuild(appVersion, packageBuild)
+                        : appVersion,
                     applicationIcon: const Padding(
                       padding: EdgeInsets.all(OwSpace.s4),
                       child: VaelikMark(size: 48),
@@ -415,16 +424,27 @@ class _General extends ConsumerWidget {
               ];
               return Row(
                 children: [
-                  const VaelikMark(size: 36),
-                  const SizedBox(width: 12),
+                  if (!desktop) ...[
+                    const VaelikMark(size: 36),
+                    const SizedBox(width: 12),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Vaelik $appVersion',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
+                        if (desktop) ...[
+                          const VaelikSignature(),
+                          const SizedBox(height: OwSpace.s6),
+                          Text(
+                            l.vigiaBuild(appVersion, packageBuild),
+                            style: const TextStyle(fontWeight: OwWeight.strong),
+                          ),
+                          const SizedBox(height: OwSpace.s2),
+                        ] else
+                          Text(
+                            'Vaelik $appVersion',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                         Text(
                           '${formatOperatingSystem()} · ${l.reportCore} ${coreVersion()}',
                           style: TextStyle(
@@ -458,23 +478,39 @@ class _General extends ConsumerWidget {
           ),
         ],
         const SizedBox(height: 10),
-        Row(
-          children: [
-            OutlinedButton.icon(
+        if (Vigia.of(context)) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: VigiaButton(
+              l.reportProblemEllipsis,
               key: const ValueKey('about.report'),
+              icon: Glyph.circleHelp,
               onPressed: () => showReport(context, ref),
-              icon: const Icon(Icons.bug_report_outlined, size: 16),
-              label: Text(l.reportProblemEllipsis),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                l.reportProblemHint,
-                style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
+          ),
+          const SizedBox(height: OwSpace.s4),
+          Text(
+            l.reportProblemHint,
+            style: TextStyle(fontSize: OwText.body, color: c.textMuted),
+          ),
+        ] else
+          Row(
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('about.report'),
+                onPressed: () => showReport(context, ref),
+                icon: const Icon(Icons.bug_report_outlined, size: 16),
+                label: Text(l.reportProblemEllipsis),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l.reportProblemHint,
+                  style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -706,6 +742,30 @@ class _Logs extends ConsumerWidget {
     if (context.mounted) ref.read(logsProvider.notifier).refresh();
   }
 
+  /// Asks, forgets it with [clear], and says so if it may still be on disk.
+  Future<void> _forget(
+    BuildContext context,
+    Future<void> Function() clear, {
+    required String title,
+    required String body,
+  }) async {
+    // The page may be gone by the answer: a lock takes it, not the question.
+    final root = Navigator.of(context, rootNavigator: true).context;
+    final sure = await confirmAction(
+      context,
+      title: title,
+      body: body,
+      action: context.l10n.clearAction,
+      danger: true,
+    );
+    if (!sure || !root.mounted) return;
+    await runAction(
+      root,
+      clear,
+      failed: (l, e) => l.deleteFailed(errorReason(l, e)),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
@@ -725,6 +785,12 @@ class _Logs extends ConsumerWidget {
     final logs = ref.read(logsConfigProvider.notifier);
     final maxBytes = config.maxBytes.toInt();
     final used = usage.bytes.toInt();
+    final desktop = Vigia.of(context);
+    final counts = sessionCounts(l, usage);
+    final bytes = formatSize(l, used);
+    final deletion = desktop
+        ? '$counts · $bytes\n\n${l.vigiaLogsDelete}'
+        : l.logsDeleteAllHelp(l.logsCount(usage.entries), bytes);
     // Where a group or a host says otherwise than «everywhere».
     final others = [
       for (final p in app.logsSetIn())
@@ -734,6 +800,13 @@ class _Logs extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionLabel(l.logsSessionTitle),
+        if (desktop) ...[
+          const SizedBox(height: OwSpace.s4),
+          Text(
+            l.vigiaLogsRecords,
+            style: TextStyle(color: c.textMuted, height: 1.4),
+          ),
+        ],
         SettingRow(
           label: l.logsEverywhere,
           help: l.logsEverywhereHelp,
@@ -788,24 +861,52 @@ class _Logs extends ConsumerWidget {
             onChanged: (v) => unawaited(_limit(context, ref, maxBytes: v)),
           ),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: LinearProgressIndicator(
-                value: maxBytes == 0 ? 0 : (used / maxBytes).clamp(0.0, 1.0),
-                minHeight: OwSpace.s2,
-                borderRadius: BorderRadius.circular(context.ow.shape.round),
-              ),
+        if (desktop) ...[
+          if (maxBytes > 0)
+            LinearProgressIndicator(
+              value: (used / maxBytes).clamp(0.0, 1.0),
+              minHeight: OwSpace.s2,
+              borderRadius: BorderRadius.circular(context.ow.shape.round),
             ),
-            const SizedBox(width: OwSpace.s6),
+          const SizedBox(height: OwSpace.s4),
+          Text(
+            '$counts · $bytes · ${l.logsSavedCount(usage.saved)}',
+            key: const ValueKey('settings.logUsage'),
+            style: monoStyle(context, size: OwText.small, color: c.textMuted),
+          ),
+          const SizedBox(height: OwSpace.s5),
+          if (maxBytes > 0 || config.keepDays > 0) ...[
             Text(
-              '${formatSize(l, used)} · ${l.logsCount(usage.entries)} · '
-              '${l.logsSavedCount(usage.saved)}',
-              key: const ValueKey('settings.logUsage'),
-              style: monoStyle(context, size: 12, color: c.textMuted),
+              maxBytes > 0 && config.keepDays > 0
+                  ? l.vigiaLogsExpiry
+                  : l.vigiaLogsSaved,
+              style: TextStyle(color: c.textMuted, height: 1.4),
             ),
+            const SizedBox(height: OwSpace.s4),
           ],
-        ),
+          Text(
+            l.vigiaLogsSeparate,
+            style: TextStyle(color: c.textMuted, height: 1.4),
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(
+                child: LinearProgressIndicator(
+                  value: maxBytes == 0 ? 0 : (used / maxBytes).clamp(0.0, 1.0),
+                  minHeight: OwSpace.s2,
+                  borderRadius: BorderRadius.circular(context.ow.shape.round),
+                ),
+              ),
+              const SizedBox(width: OwSpace.s6),
+              Text(
+                '${formatSize(l, used)} · ${l.logsCount(usage.entries)} · '
+                '${l.logsSavedCount(usage.saved)}',
+                key: const ValueKey('settings.logUsage'),
+                style: monoStyle(context, size: 12, color: c.textMuted),
+              ),
+            ],
+          ),
         const SizedBox(height: OwSpace.s4),
         // A folder of this device to open in Finder or Explorer; a
         // phone's is the app's own, which no file manager opens.
@@ -847,10 +948,7 @@ class _Logs extends ConsumerWidget {
         ),
         SettingRow(
           label: l.logsDeleteAll,
-          help: l.logsDeleteAllHelp(
-            l.logsCount(usage.entries),
-            formatSize(l, used),
-          ),
+          help: deletion,
           control: OutlinedButton.icon(
             key: const ValueKey('settings.logDeleteAll'),
             style: OutlinedButton.styleFrom(
@@ -861,10 +959,7 @@ class _Logs extends ConsumerWidget {
               final sure = await confirmDestructive(
                 context,
                 title: l.logsDeleteAllTitle,
-                body: l.logsDeleteAllHelp(
-                  l.logsCount(usage.entries),
-                  formatSize(l, used),
-                ),
+                body: deletion,
                 action: l.logsDeleteAllAction,
                 actionKey: const ValueKey('settings.logDeleteAll.confirm'),
               );
@@ -872,7 +967,7 @@ class _Logs extends ConsumerWidget {
               final logs = ref.read(logsProvider.notifier);
               await runAction(context, () async {
                 await app.deleteAllLogs();
-              });
+              }, failed: (l, e) => l.deleteFailed(errorReason(l, e)));
               logs.refresh();
             },
             icon: const Icon(Icons.delete_outline, size: 16),
@@ -891,17 +986,12 @@ class _Logs extends ConsumerWidget {
                 key: const ValueKey('settings.clearHistory'),
                 onPressed: history.isEmpty
                     ? null
-                    : () async {
-                        final history = ref.read(historyProvider.notifier);
-                        final sure = await confirmAction(
-                          context,
-                          title: l.clearHistoryTitle,
-                          body: l.clearHistoryBody,
-                          action: l.clearAction,
-                          danger: true,
-                        );
-                        if (sure) history.clear();
-                      },
+                    : () => _forget(
+                        context,
+                        ref.read(historyProvider.notifier).clear,
+                        title: l.clearHistoryTitle,
+                        body: l.clearHistoryBody,
+                      ),
                 child: Text(l.clearHistory(history.length)),
               ),
               const SizedBox(width: 8),
@@ -924,17 +1014,12 @@ class _Logs extends ConsumerWidget {
                 key: const ValueKey('settings.clearRecent'),
                 onPressed: recent.isEmpty
                     ? null
-                    : () async {
-                        final recent = ref.read(recentProvider.notifier);
-                        final sure = await confirmAction(
-                          context,
-                          title: l.clearRecentTitle,
-                          body: l.clearRecentBody,
-                          action: l.clearAction,
-                          danger: true,
-                        );
-                        if (sure) recent.clear();
-                      },
+                    : () => _forget(
+                        context,
+                        ref.read(recentProvider.notifier).clear,
+                        title: l.clearRecentTitle,
+                        body: l.clearRecentBody,
+                      ),
                 child: Text(l.clearRecent(recent.length)),
               ),
               const SizedBox(width: 8),
@@ -1058,26 +1143,27 @@ class _SetIn extends ConsumerWidget {
 /// The sidebar's width with a button on each side, to change it without
 /// dragging its edge.
 class _SidebarSteps extends ConsumerWidget {
-  const _SidebarSteps({required this.width});
-
-  final double width;
+  const _SidebarSteps();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final sidebar = ref.read(sidebarProvider.notifier);
+    final (:width, :limit) = openSidebarSize(context, ref);
     final narrower = width <= Settings.minSidebarWidth
         ? null
-        : () => sidebar.resizeBy(-sidebarStep);
-    final wider = width >= Settings.maxSidebarWidth
+        : () => sidebar.resizeBy(-sidebarStep, from: width);
+    final wider = width >= limit
         ? null
-        : () => sidebar.resizeBy(sidebarStep);
+        : () => sidebar.resizeBy(sidebarStep, from: width, limit: limit);
     // The row is a single thing to a screen reader, with room for one tap,
     // which resets the width: these two go as a step down and a step up.
     return Semantics(
       value: l.pixels(width.round()),
       decreasedValue: narrower == null ? null : sidebarAfter(l, width, -1),
-      increasedValue: wider == null ? null : sidebarAfter(l, width, 1),
+      increasedValue: wider == null
+          ? null
+          : sidebarAfter(l, width, 1, limit: limit),
       onDecrease: narrower,
       onIncrease: wider,
       excludeSemantics: true,

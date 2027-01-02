@@ -14,10 +14,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/errors.dart';
+import '../core/format.dart';
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
 import '../core/settings.dart';
-import '../home/start_page.dart' show durationText;
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
 import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/app.dart';
@@ -29,6 +31,7 @@ import '../terminal/renderer.dart';
 import '../terminal/terminal_pane.dart';
 import '../ui/confirm.dart';
 import '../ui/environment.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
@@ -484,12 +487,38 @@ VoidCallback _changed(WidgetRef ref, String id) {
   };
 }
 
-/// Lets a session kept with a note expire as the rest do.
+/// Lets a session kept with a note expire as the rest do. One already past
+/// the limits goes at once: it asks first.
 Future<void> unsaveLog(BuildContext context, WidgetRef ref, LogEntry e) async {
+  final l = context.l10n;
   final app = ref.read(vaelikProvider);
   final changed = _changed(ref, e.id);
-  await runAction(context, () => app.unsaveLog(id: e.id));
+  final viewer = ref.read(logViewerProvider.notifier);
+  // Whoever asks may be gone by the answer, as in [deleteLog].
+  final root = Navigator.of(context, rootNavigator: true).context;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final expires = expiresUnsaved(e, app.logs(), app.logsConfig());
+  if (expires) {
+    final sure = await confirmDestructive(
+      context,
+      title: l.logDeleteTitle,
+      body: l.logUnsaveDeletesBody,
+      action: l.logUnsaveDeletesAction,
+      actionKey: const ValueKey('log.unsave.confirm'),
+    );
+    if (!sure || !root.mounted) return;
+  }
+  final done = await runAction(root, () => app.unsaveLog(id: e.id));
   changed();
+  // Locked meanwhile, the core tells of no log: it may still be there.
+  if (!done || !vaultVisible(container.read(securityProvider))) return;
+  if (app.log(id: e.id) != null) return;
+  viewer.gone(e.id);
+  // The core has the last word on what is past the limits.
+  final messenger = appMessenger.currentState;
+  if (!expires && messenger != null) {
+    showPlainErrorNotice(messenger, l.logUnsaveDeleted);
+  }
 }
 
 /// Deletes what is kept of a session, once it is sure. One that goes on

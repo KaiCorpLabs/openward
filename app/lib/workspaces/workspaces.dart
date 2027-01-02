@@ -5,7 +5,9 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
+import '../core/library.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../src/rust/api/workspaces.dart';
@@ -15,9 +17,12 @@ import '../terminal/controller.dart';
 /// Every workspace, by name.
 class WorkspacesNotifier extends Notifier<List<WorkspaceView>> {
   @override
-  List<WorkspaceView> build() => ref.read(vaelikProvider).workspaces();
+  List<WorkspaceView> build() {
+    ref.listen(vaultChangesProvider, (_, _) => _read());
+    return ref.read(vaelikProvider).workspaces();
+  }
 
-  void refresh() {
+  void _read() {
     final app = ref.read(vaelikProvider);
     if (vaultOpen(app)) state = app.workspaces();
   }
@@ -27,6 +32,45 @@ final workspacesProvider =
     NotifierProvider<WorkspacesNotifier, List<WorkspaceView>>(
       WorkspacesNotifier.new,
     );
+
+/// What is asked of the core about workspaces, and what changes them. Not
+/// in [WorkspacesNotifier]: asking for that reads them all.
+///
+/// Take it before the first `await`: by the time it is needed the widget
+/// may be gone, and its `ref` with it.
+class WorkspacesRepository {
+  WorkspacesRepository(this._ref);
+
+  final Ref _ref;
+
+  VaultChanges get _changes => _ref.read(vaultChangesProvider.notifier);
+
+  /// Returns its id.
+  Future<String> create(WorkspaceSpec spec) =>
+      _changes.write((app) => app.createWorkspace(spec: spec));
+
+  /// Puts the tabs of `spec` in place of those of `old`, as it was read. It
+  /// fails if others came meanwhile; a new name stays.
+  Future<void> update(WorkspaceView old, WorkspaceSpec spec) => _changes.write(
+    (app) => app.updateWorkspace(
+      id: old.id,
+      rev: old.rev,
+      spec: spec,
+      base: old.spec,
+    ),
+  );
+
+  /// Fails if it changed since it was read.
+  Future<void> rename(WorkspaceView old, String name) => _changes.write(
+    (app) => app.renameWorkspace(id: old.id, rev: old.rev, name: name),
+  );
+
+  Future<void> delete(String id) => _changes.write((app) => app.delete(id: id));
+}
+
+final workspacesRepositoryProvider = Provider<WorkspacesRepository>(
+  WorkspacesRepository.new,
+);
 
 WorkspaceTarget _targetOf(ConnectionController c) {
   final t = c.target;

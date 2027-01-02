@@ -59,8 +59,15 @@ if $dry; then
   echo "dry run: gh release create $tag ${args[*]} ${files[*]##*/}"
   exit 0
 fi
-case "$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>/dev/null || echo none)" in
+# Only what GitHub says is not there is missing: taking an answer that failed
+# for that would leave a second draft of the same tag.
+if ! state="$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>"$out/error")"; then
+  grep -qx 'release not found' "$out/error" || fail "cannot tell if $tag has a release: $(cat "$out/error")"
+  state=none
+fi
+case "$state" in
   none) gh release create "$tag" --repo "$repo" "${args[@]}" "${files[@]}" ;;
   true) gh release upload "$tag" --repo "$repo" --clobber "${files[@]}" ;;
-  *) fail "$tag is already published" ;;
+  false) fail "$tag is already published" ;;
+  *) fail "GitHub answered '${state}' about $tag" ;;
 esac

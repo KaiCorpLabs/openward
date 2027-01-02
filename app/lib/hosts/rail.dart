@@ -1,29 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/providers.dart';
+import '../core/library.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart' show HostView;
-import '../tabs/tab_strip.dart' show tabTitle;
 import '../tabs/tabs.dart';
+import '../tabs/titles.dart';
+import '../tabs/session_navigation.dart';
 import '../terminal/controller.dart';
 import '../tunnels/tunnels.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../ui/vaelik_mark.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_icon.dart';
+import '../ui/vigia_host.dart';
 import '../window/chrome.dart';
 import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart';
 import '../window/sidebar_state.dart';
+import '../window/vigia_nav_scroll.dart';
 import 'host_actions.dart';
-import 'sidebar.dart'
-    show
-        hostStatus,
-        hostStatusText,
-        libraryEntries,
-        tabBadge,
-        tabHost,
-        tabStatus;
+import 'library_entries.dart';
+import 'status.dart';
 
 /// The sidebar folded to a column of icons. Fixed at the top, the search
 /// and the Hosts page; in the middle, the favorites to launch and a counter
@@ -39,6 +39,7 @@ class SidebarRail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ow = context.ow;
+    final vigia = Vigia.of(context);
     final c = ow.colors;
     final l = context.l10n;
     final state = ref.watch(tabsProvider);
@@ -56,24 +57,70 @@ class SidebarRail extends ConsumerWidget {
     ];
     final favorites = library.favorites;
     final sessions = state.sessions.toList();
+    Widget favoriteList(ScrollController? controller) => ListView.builder(
+      controller: controller,
+      itemExtent: vigia ? 40 : null,
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
+      itemCount: favorites.length,
+      itemBuilder: (context, i) {
+        final h = favorites[i];
+        return Center(
+          key: ValueKey(h.id),
+          child: _FavoriteButton(
+            host: h,
+            sessions: [
+              for (final s in sessions)
+                if (s.hostId == h.id) s,
+            ],
+          ),
+        );
+      },
+    );
     return ColoredBox(
       color: c.window,
       child: Column(
         children: [
           const WindowButtonsSpace(),
+          if (vigia)
+            _RailButton(
+              key: const ValueKey('rail.start'),
+              tooltip: l.startTitle,
+              selected: current == null,
+              onPressed: tabs.showStart,
+              child: const VaelikMark(size: OwSpace.s14),
+            ),
           _RailButton(
             key: const ValueKey('rail.search'),
             tooltip: withKeys(l.search, AppShortcut.palette.label(l)),
             onPressed: onSearch,
-            child: Icon(Icons.search, size: 18, color: c.textMuted),
+            child: vigia
+                ? VigiaIcon(Glyph.search, color: c.textMuted)
+                : Icon(Icons.search, size: 18, color: c.textMuted),
           ),
           _RailButton(
             key: const ValueKey('rail.hosts'),
             tooltip: withKeys(l.hosts, AppShortcut.hosts.label(l)),
             selected: here(PageKind.hosts),
             onPressed: () => tabs.openPage(PageKind.hosts),
-            child: Icon(Icons.dns_outlined, size: 18, color: c.accentText),
+            child: vigia
+                ? VigiaIcon(
+                    Glyph.server,
+                    color: here(PageKind.hosts) ? c.accentText : c.textMuted,
+                  )
+                : Icon(Icons.dns_outlined, size: 18, color: c.accentText),
           ),
+          if (vigia)
+            _RailButton(
+              key: const ValueKey('rail.sessions'),
+              tooltip: l.vigiaSessions,
+              selected: here(PageKind.sessions),
+              onPressed: () => tabs.openPage(PageKind.sessions),
+              child: VigiaIcon(
+                Glyph.panelsTopLeft,
+                color: here(PageKind.sessions) ? c.accentText : c.textMuted,
+              ),
+            ),
           Expanded(
             // The favorites scroll when they do not fit; the counter stays
             // right under them.
@@ -84,22 +131,12 @@ class SidebarRail extends ConsumerWidget {
                   // In the order they are in, for Tab: those out of view are
                   // laid out behind the buttons, and would go in among them.
                   child: FocusTraversalGroup(
-                    child: ListView(
-                      shrinkWrap: true,
-                      padding: EdgeInsets.zero,
-                      children: [
-                        for (final h in favorites)
-                          Center(
-                            child: _FavoriteButton(
-                              host: h,
-                              sessions: [
-                                for (final s in sessions)
-                                  if (s.hostId == h.id) s,
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
+                    child: vigia
+                        ? VigiaNavScroll(
+                            key: const ValueKey('vigia.rail.scroll'),
+                            builder: favoriteList,
+                          )
+                        : favoriteList(null),
                   ),
                 ),
                 if (open.isNotEmpty) ...[
@@ -118,18 +155,25 @@ class SidebarRail extends ConsumerWidget {
               AppShortcut.toggleSidebar.label(l),
             ),
             onPressed: ref.read(sidebarProvider.notifier).toggle,
-            child: Icon(
-              Icons.view_sidebar_outlined,
-              size: 18,
-              color: c.textMuted,
-            ),
+            child: vigia
+                ? VigiaIcon(Glyph.panelLeftOpen, color: c.textMuted)
+                : Icon(
+                    Icons.view_sidebar_outlined,
+                    size: 18,
+                    color: c.textMuted,
+                  ),
           ),
           _RailButton(
             key: const ValueKey('rail.settings'),
             tooltip: l.settings,
             selected: here(PageKind.settings),
             onPressed: () => tabs.openPage(PageKind.settings),
-            child: Icon(Icons.settings_outlined, size: 18, color: c.textMuted),
+            child: vigia
+                ? VigiaIcon(
+                    Glyph.settings2,
+                    color: here(PageKind.settings) ? c.accentText : c.textMuted,
+                  )
+                : Icon(Icons.settings_outlined, size: 18, color: c.textMuted),
           ),
           const SizedBox(height: 8),
         ],
@@ -161,18 +205,22 @@ class _FavoriteButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final h = host;
-    final open = sessions.isNotEmpty;
+    final vigia = Vigia.of(context);
     return Consumer(
       builder: (context, ref, _) => ListenableBuilder(
         listenable: Listenable.merge(sessions),
         builder: (context, _) {
-          final status = open ? hostStatus(sessions) : null;
+          final live = vigia
+              ? sessions.where((s) => s.phase != Phase.closed)
+              : sessions;
+          final status = live.isEmpty ? null : hostStatus(live);
           return _RailButton(
             key: ValueKey('rail.favorite.${h.label}'),
             tooltip: [
               h.label,
-              if (h.environment case final e?) shownEnv(l, e).short,
-              hostAddress(h),
+              if (h.environment case final e?)
+                vigia ? shownEnv(l, e).name : shownEnv(l, e).short,
+              vigia ? destinationOf(h) : hostAddress(h),
               l.favoriteLower,
               if (status == Status.connected)
                 l.hostsOpenNow
@@ -182,6 +230,21 @@ class _FavoriteButton extends StatelessWidget {
             onPressed: () {
               final state = ref.read(tabsProvider);
               final tabs = ref.read(tabsProvider.notifier);
+              if (vigia) {
+                final last = ref.read(lastDestinationProvider);
+                final matching = state.sessions.where(
+                  (s) => s.hostId == h.id && s.phase != Phase.closed,
+                );
+                final target =
+                    matching.where((s) => identical(s, last)).firstOrNull ??
+                    matching.firstOrNull;
+                if (target == null) {
+                  tabs.openHost(h);
+                } else {
+                  resumeDestination(ref, target);
+                }
+                return;
+              }
               final at = state.tabs.indexWhere(
                 (t) =>
                     t is SessionTab &&
@@ -192,7 +255,14 @@ class _FavoriteButton extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                SystemBadge(code: h.system?.code, env: h.environment, size: 24),
+                if (vigia)
+                  HostPortrait(h, size: OwSpace.s14)
+                else
+                  SystemBadge(
+                    code: h.system?.code,
+                    env: h.environment,
+                    size: 24,
+                  ),
                 if (status != null)
                   Positioned(
                     right: -3,
@@ -237,16 +307,16 @@ class _OpenCounter extends ConsumerWidget {
         onPressed: () async {
           final library = ref.read(libraryProvider);
           final tabs = ref.read(tabsProvider.notifier);
-          final picked = await _menuBeside<int>(context, [
-            PopupMenuItem<int>(
+          final picked = await _menuBeside<OpenTab>(context, [
+            PopupMenuItem<OpenTab>(
               enabled: false,
               height: 28,
               child: SectionLabel(l.openSection, trailing: '${open.length}'),
             ),
             for (final (i, t) in open)
-              PopupMenuItem<int>(
+              PopupMenuItem<OpenTab>(
                 key: ValueKey('rail.open.${tabTitle(context, t)}'),
-                value: i,
+                value: t,
                 height: 36,
                 child: _OpenItem(
                   tab: t,
@@ -255,12 +325,18 @@ class _OpenCounter extends ConsumerWidget {
                 ),
               ),
           ]);
-          if (picked != null) tabs.select(picked);
+          if (!context.mounted || picked == null) return;
+          // Tabs may have closed or moved while the menu was visible.
+          final index = ref.read(tabsProvider).tabs.indexOf(picked);
+          if (index >= 0) tabs.select(index);
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.layers_outlined, size: 15, color: c.text),
+            if (Vigia.of(context))
+              VigiaIcon(Glyph.layers, size: OwIcon.normal, color: c.text)
+            else
+              Icon(Icons.layers_outlined, size: 15, color: c.text),
             Text(
               '${open.length}',
               style: monoStyle(
@@ -299,12 +375,20 @@ class _OpenItem extends StatelessWidget {
       SftpTab(:final controller) => controller,
       PageTab() => null,
     };
-    final status = shown == null ? null : tabStatus(shown);
+    final desktop = Vigia.of(context);
+    final status = shown == null
+        ? null
+        : desktop
+        ? desktopStatus(shown)
+        : tabStatus(shown);
     return SizedBox(
       width: 260,
       child: Row(
         children: [
-          tabBadge(tab, library, tagged: true),
+          if (Vigia.of(context) && tabHost(tab, library) != null)
+            HostPortrait(tabHost(tab, library)!, size: OwSpace.s14)
+          else
+            tabBadge(tab, library, tagged: true),
           const SizedBox(width: 10),
           // The name and its mark together; how it is doing, at the end.
           Expanded(
@@ -321,14 +405,22 @@ class _OpenItem extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (env != null) ...[const SizedBox(width: 8), EnvChip(env)],
+                if (env != null) ...[
+                  const SizedBox(width: 8),
+                  if (Vigia.of(context))
+                    Flexible(child: EnvironmentName(env))
+                  else
+                    EnvChip(env),
+                ],
               ],
             ),
           ),
           if (status != null) ...[
             const SizedBox(width: 8),
             Semantics(
-              label: hostStatusText(context.l10n, status),
+              label: desktop
+                  ? connectionStateLabel(context.l10n, shown!)
+                  : hostStatusText(context.l10n, status),
               child: StatusDot(status, size: 7),
             ),
           ],
@@ -394,7 +486,13 @@ class _LibraryButton extends ConsumerWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(Icons.apps, size: 18, color: c.textMuted),
+                  if (Vigia.of(context))
+                    VigiaIcon(
+                      Glyph.layoutGrid,
+                      color: here ? c.accentText : c.textMuted,
+                    )
+                  else
+                    Icon(Icons.apps, size: 18, color: c.textMuted),
                   if (open > 0)
                     const Positioned(
                       right: -3,

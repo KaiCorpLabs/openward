@@ -3,13 +3,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show appMessenger;
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/logs/log_viewer.dart';
 import 'package:vaelik/logs/logs.dart';
 import 'package:vaelik/src/rust/api/logs.dart';
 import 'package:vaelik/src/rust/api/vault.dart' show ProtocolKind;
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/ui/notices.dart' show appMessenger;
 
 import 'address_fake.dart';
 import 'fakes.dart';

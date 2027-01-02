@@ -1,10 +1,11 @@
 // The app's window at a phone's size, over a core that is not there: what
 // the phone's own tests share.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show appMessenger, appNavigator;
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/home.dart';
@@ -16,6 +17,7 @@ import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/ui/notices.dart' show appMessenger, appNavigator;
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart' show OwSize, OwTheme;
 import 'package:vaelik/welcome/whats_new.dart';
@@ -93,11 +95,14 @@ class PhoneCore extends FakeVaelik {
   }
 
   @override
-  Stream<bool> watchVault() => const Stream.empty();
-  @override
   List<TunnelView> tunnels() => tunnelList;
+
+  /// Where it tells that a tunnel changed: the window asks 50 ms after.
+  // Closed with the test.
+  // ignore: close_sinks
+  final tunnelEvents = StreamController<bool>.broadcast(sync: true);
   @override
-  Stream<bool> watchTunnels() => const Stream.empty();
+  Stream<bool> watchTunnels() => tunnelEvents.stream;
   @override
   Future<List<SshKey>> keys() async => const [];
   @override

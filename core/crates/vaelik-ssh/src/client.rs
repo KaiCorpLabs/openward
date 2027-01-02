@@ -34,6 +34,7 @@ use tokio::process::{Child, Command};
 use tokio::runtime::Handle;
 use tokio::sync::{OnceCell, Semaphore, mpsc};
 
+use crate::error::Error;
 use crate::forward::{Forwards, Incoming, RemoteForward};
 pub use crate::keyfile::{KeyError, load_secret_key as load_key};
 use crate::known_hosts::{KnownHosts, Verdict};
@@ -64,7 +65,7 @@ pub enum Hop<'a> {
     ProxyCommand(String),
     /// A `direct-tcpip` channel through an authenticated session (jump host).
     Via(&'a Session),
-    /// An HTTP or SOCKS5 proxy. Fails with [`crate::proxy::ProxyAuthRequired`]
+    /// An HTTP or SOCKS5 proxy. Fails with [`Error::ProxyAuthRequired`]
     /// when the proxy wants a password it was not given.
     Proxy(crate::proxy::Proxy),
 }
@@ -213,29 +214,6 @@ fn banner_text(said: &str) -> String {
     text.trim_start_matches('\n').trim_end().to_owned()
 }
 
-/// The server did not answer in time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoAnswer(pub Duration);
-
-impl std::fmt::Display for NoAnswer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "no answer for {} s", self.0.as_secs())
-    }
-}
-
-impl std::error::Error for NoAnswer {}
-
-/// What a ProxyCommand wrote before it went (its last lines of stderr):
-/// why it failed, likely. The context of the error it failed with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProxyCommandSaid(pub Vec<String>);
-
-impl std::fmt::Display for ProxyCommandSaid {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ProxyCommand: {}", self.0.join(" · "))
-    }
-}
-
 /// An agent may wait for its user (a touch, an approval): longer than a
 /// server's answer.
 const AGENT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -254,10 +232,10 @@ const FORWARD_CHANNELS: usize = 1024;
 /// Opens a connection within `limit`, not counting the time spent asking
 /// the user about the host key.
 async fn within_limit<T>(
-    fut: impl Future<Output = anyhow::Result<T>>,
+    fut: impl Future<Output = Result<T, Error>>,
     limit: Option<Duration>,
     shared: &Mutex<Shared>,
-) -> anyhow::Result<T> {
+) -> Result<T, Error> {
     let Some(limit) = limit else {
         return fut.await;
     };
@@ -274,7 +252,7 @@ async fn within_limit<T>(
                 }
                 let asked = std::mem::take(&mut s.asked);
                 if asked.is_zero() {
-                    return Err(NoAnswer(limit).into());
+                    return Err(Error::NoAnswer(limit));
                 }
                 deadline += asked;
             }
@@ -324,7 +302,7 @@ impl Heard {
 }
 
 impl client::Handler for Handler {
-    type Error = anyhow::Error;
+    type Error = Error;
 
     async fn auth_banner(
         &mut self,
@@ -890,9 +868,14 @@ fn host_key_order(known: &[Algorithm], legacy: bool) -> Vec<Algorithm> {
     first.into_iter().chain(rest).collect()
 }
 
+/// An end of a ProxyCommand, that it was started with.
+fn piped<T>(end: Option<T>, name: &str) -> Result<T, Error> {
+    end.ok_or_else(|| Error::Other(format!("ProxyCommand {name}")))
+}
+
 /// Opens the transport and checks the host key; the session still has to
 /// authenticate (the `auth_*` methods) before it can open channels.
-pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Result<Session> {
+pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> Result<Session, Error> {
     let started = Instant::now();
     let mut config = client::Config {
         // Terminal traffic is many tiny writes: Nagle would hold keystrokes.
@@ -962,13 +945,16 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
                     .stderr(std::process::Stdio::piped())
                     .kill_on_drop(true)
                     .spawn()
-                    .with_context(|| format!("ProxyCommand {command}"))?;
+                    .map_err(|source| Error::IoWhile {
+                        doing: format!("ProxyCommand {command}"),
+                        source,
+                    })?;
                 if let Some(stderr) = child.stderr.take() {
                     reading = Some(tokio::spawn(last_lines(stderr, Arc::clone(&said))));
                 }
                 let stream = tokio::io::join(
-                    child.stdout.take().context("ProxyCommand stdout")?,
-                    child.stdin.take().context("ProxyCommand stdin")?,
+                    piped(child.stdout.take(), "stdout")?,
+                    piped(child.stdin.take(), "stdin")?,
                 );
                 proxy = Some(child);
                 client::connect_stream(config, stream, handler).await
@@ -987,7 +973,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
                         0,
                     )
                     .await
-                    .context("direct-tcpip through the jump host")?;
+                    .map_err(Error::Jump)?;
                 client::connect_stream(config, channel.into_stream(), handler).await
             }
         }
@@ -1000,7 +986,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
             if let Some(v) = shared.lock().unwrap().info.verdict.clone()
                 && !v.trusted()
             {
-                return Err(UntrustedHost(v).into());
+                return Err(Error::UntrustedHost(v));
             }
             // What the ProxyCommand said before it went: why, likely.
             if let Some(reading) = reading {
@@ -1008,7 +994,10 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
             }
             let said = said.lock().unwrap();
             if !said.is_empty() {
-                return Err(e.context(ProxyCommandSaid(said.iter().cloned().collect())));
+                return Err(Error::ProxyCommand {
+                    said: said.iter().cloned().collect(),
+                    source: Box::new(e),
+                });
             }
             return Err(e);
         }
@@ -1081,13 +1070,16 @@ pub async fn open_stream(
     target: &Target,
     hop: Hop<'_>,
     limit: Option<Duration>,
-) -> anyhow::Result<Stream> {
+) -> Result<Stream, Error> {
     let opening = async {
         Ok(match hop {
             Hop::Tcp => {
                 let tcp = crate::net::connect(&target.host, target.port)
                     .await
-                    .with_context(|| format!("connecting to {}:{}", target.host, target.port))?;
+                    .map_err(|source| Error::IoWhile {
+                        doing: format!("connecting to {}:{}", target.host, target.port),
+                        source,
+                    })?;
                 Stream {
                     io: Box::new(tcp),
                     _proxy: None,
@@ -1101,10 +1093,13 @@ pub async fn open_stream(
                     .stderr(std::process::Stdio::null())
                     .kill_on_drop(true)
                     .spawn()
-                    .with_context(|| format!("ProxyCommand {command}"))?;
+                    .map_err(|source| Error::IoWhile {
+                        doing: format!("ProxyCommand {command}"),
+                        source,
+                    })?;
                 let io = tokio::io::join(
-                    child.stdout.take().context("ProxyCommand stdout")?,
-                    child.stdin.take().context("ProxyCommand stdin")?,
+                    piped(child.stdout.take(), "stdout")?,
+                    piped(child.stdin.take(), "stdin")?,
                 );
                 Stream {
                     io: Box::new(io),
@@ -1125,7 +1120,7 @@ pub async fn open_stream(
                         0,
                     )
                     .await
-                    .context("direct-tcpip through the jump host")?;
+                    .map_err(Error::Jump)?;
                 Stream {
                     io: Box::new(channel.into_stream()),
                     _proxy: None,
@@ -1136,34 +1131,10 @@ pub async fn open_stream(
     match limit {
         Some(limit) => tokio::time::timeout(limit, opening)
             .await
-            .map_err(|_| anyhow::Error::new(NoAnswer(limit)))?,
+            .map_err(|_| Error::NoAnswer(limit))?,
         None => opening.await,
     }
 }
-
-/// The host key was refused; the error carries the verdict.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UntrustedHost(pub Verdict);
-
-impl std::fmt::Display for UntrustedHost {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "host key not trusted: {:?}", self.0)
-    }
-}
-
-impl std::error::Error for UntrustedHost {}
-
-/// The server has no SFTP subsystem.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoSftp;
-
-impl std::fmt::Display for NoSftp {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "the server has no SFTP subsystem")
-    }
-}
-
-impl std::error::Error for NoSftp {}
 
 /// Opens and authenticates with one method whose secrets are all at hand.
 #[cfg(feature = "test-auth")]
@@ -1334,7 +1305,7 @@ impl std::fmt::Display for AgentRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Refused(reason) => write!(f, "the agent did not sign: {reason}"),
-            Self::Silent(limit) => write!(f, "the agent did not sign: {}", NoAnswer(*limit)),
+            Self::Silent(limit) => write!(f, "the agent did not sign: {}", Error::NoAnswer(*limit)),
         }
     }
 }
@@ -1389,13 +1360,13 @@ impl russh::Signer for Signing<'_> {
 
 /// What signs with a key whose secret is elsewhere (a security key): it
 /// gets the data to sign and gives SSH's signature, blocking meanwhile
-/// (a touch).
+/// (a touch). Why it did not is only told in words ([`Error::Signing`]).
 pub type SignFn = Arc<dyn Fn(&[u8]) -> anyhow::Result<Vec<u8>> + Send + Sync>;
 
 /// A key signed with by a [`SignFn`]; why it failed goes to `failed`.
 struct ExternalSigning {
     sign: SignFn,
-    failed: Option<tokio::sync::oneshot::Sender<anyhow::Error>>,
+    failed: Option<tokio::sync::oneshot::Sender<String>>,
 }
 
 impl russh::Signer for ExternalSigning {
@@ -1421,7 +1392,7 @@ impl russh::Signer for ExternalSigning {
             }
             Err(reason) => {
                 if let Some(failed) = self.failed.take() {
-                    let _ = failed.send(reason);
+                    let _ = failed.send(format!("{reason:#}"));
                 }
                 // Unchanged: russh sends nothing.
                 Ok(to_sign)
@@ -1607,14 +1578,14 @@ impl Session {
     }
 
     /// The server's answer to a step, within the limit.
-    async fn answer<T, E: Into<anyhow::Error>>(
+    async fn answer<T, E: Into<Error>>(
         limit: Option<Duration>,
         step: impl Future<Output = Result<T, E>>,
-    ) -> anyhow::Result<T> {
+    ) -> Result<T, Error> {
         match limit {
             Some(limit) => tokio::time::timeout(limit, step)
                 .await
-                .map_err(|_| NoAnswer(limit))?
+                .map_err(|_| Error::NoAnswer(limit))?
                 .map_err(Into::into),
             None => step.await.map_err(Into::into),
         }
@@ -1622,12 +1593,12 @@ impl Session {
 
     /// The `none` method: lets in servers without authentication and
     /// otherwise lists the methods they accept.
-    pub async fn auth_none(&mut self, user: &str) -> anyhow::Result<Outcome> {
+    pub async fn auth_none(&mut self, user: &str) -> Result<Outcome, Error> {
         let r = Self::answer(self.limit, self.handle.authenticate_none(user)).await?;
         Ok(self.done(r.into()))
     }
 
-    pub async fn auth_password(&mut self, user: &str, password: &str) -> anyhow::Result<Outcome> {
+    pub async fn auth_password(&mut self, user: &str, password: &str) -> Result<Outcome, Error> {
         self.attempts += 1;
         let r = Self::answer(
             self.limit,
@@ -1637,7 +1608,7 @@ impl Session {
         Ok(self.done(r.into()))
     }
 
-    pub async fn auth_key(&mut self, user: &str, key: Arc<PrivateKey>) -> anyhow::Result<Outcome> {
+    pub async fn auth_key(&mut self, user: &str, key: Arc<PrivateKey>) -> Result<Outcome, Error> {
         self.attempts += 1;
         let hash = self.rsa_hash(&key.public_key().clone().into()).await?;
         let r = Self::answer(
@@ -1652,12 +1623,12 @@ impl Session {
 
     /// Whether to offer `key`, or its certificate: an RSA one that could sign
     /// with nothing that the server takes is not.
-    pub async fn takes(&mut self, key: &PublicKey) -> anyhow::Result<bool> {
+    pub async fn takes(&mut self, key: &PublicKey) -> Result<bool, Error> {
         Ok(!key.algorithm().is_rsa() || self.takes_rsa().await?)
     }
 
     /// [`takes`](Self::takes), of any RSA key.
-    pub async fn takes_rsa(&mut self) -> anyhow::Result<bool> {
+    pub async fn takes_rsa(&mut self) -> Result<bool, Error> {
         Ok(match self.rsa().await? {
             Rsa::Signs(_) | Rsa::Tries => true,
             Rsa::OnlySha1 => {
@@ -1677,7 +1648,7 @@ impl Session {
 
     /// What RSA keys sign with here. The server is asked once: russh waits a
     /// second for one that does not say.
-    async fn rsa(&mut self) -> anyhow::Result<Rsa> {
+    async fn rsa(&mut self) -> Result<Rsa, Error> {
         if let Some(rsa) = self.rsa {
             return Ok(rsa);
         }
@@ -1688,7 +1659,7 @@ impl Session {
     }
 
     /// What `offered` signs with, if it is of an RSA key.
-    async fn rsa_hash(&mut self, offered: &AgentIdentity) -> anyhow::Result<RsaHash> {
+    async fn rsa_hash(&mut self, offered: &AgentIdentity) -> Result<RsaHash, Error> {
         if !offered.public_key().algorithm().is_rsa() {
             return Ok(RsaHash::default());
         }
@@ -1697,7 +1668,9 @@ impl Session {
             Rsa::Signs(hash) => hash,
             Rsa::Tries => Some(HashAlg::Sha256),
             Rsa::OnlySha1 | Rsa::NotTaken => {
-                anyhow::bail!("the server takes no signature that an RSA key makes here")
+                return Err(Error::Other(
+                    "the server takes no signature that an RSA key makes here".into(),
+                ));
             }
         };
         let as_before = matches!(offered, AgentIdentity::Certificate { .. })
@@ -1746,7 +1719,7 @@ impl Session {
         user: &str,
         key: Arc<PrivateKey>,
         cert: Certificate,
-    ) -> anyhow::Result<Outcome> {
+    ) -> Result<Outcome, Error> {
         self.attempts += 1;
         let offered = AgentIdentity::from(cert);
         let hash = self.rsa_hash(&offered).await?;
@@ -1766,7 +1739,7 @@ impl Session {
         agent: &mut Agent,
         offered: AgentIdentity,
         held: &AgentIdentity,
-    ) -> anyhow::Result<Outcome> {
+    ) -> Result<Outcome, Error> {
         self.attempts += 1;
         let hash = self.rsa_hash(&offered).await?;
         let limit = self.limit;
@@ -1781,9 +1754,9 @@ impl Session {
         let step = async {
             tokio::select! {
                 r = self.offer(user, offered, hash.named, &mut signing) => {
-                    r.map_err(anyhow::Error::from)
+                    r.map_err(Error::from)
                 }
-                Ok(reason) = refusal => Err(reason.into()),
+                Ok(reason) = refusal => Err(Error::AgentRefused(reason)),
             }
         };
         // The agent's time, then the server's.
@@ -1800,7 +1773,7 @@ impl Session {
         user: &str,
         offered: impl Into<AgentIdentity>,
         sign: SignFn,
-    ) -> anyhow::Result<Outcome> {
+    ) -> Result<Outcome, Error> {
         self.attempts += 1;
         // The touch's time, then the server's.
         let limit = self.limit.map(|l| AGENT_TIMEOUT + l);
@@ -1817,7 +1790,7 @@ impl Session {
         named: Option<HashAlg>,
         sign: SignFn,
         limit: Option<Duration>,
-    ) -> anyhow::Result<Outcome> {
+    ) -> Result<Outcome, Error> {
         let (failed, failure) = tokio::sync::oneshot::channel();
         let mut signing = ExternalSigning {
             sign,
@@ -1826,16 +1799,16 @@ impl Session {
         let step = async {
             tokio::select! {
                 r = self.offer(user, offered, named, &mut signing) => {
-                    r.map_err(anyhow::Error::from)
+                    r.map_err(Error::from)
                 }
-                Ok(reason) = failure => Err(reason),
+                Ok(reason) = failure => Err(Error::Signing(reason)),
             }
         };
         let r = Self::answer(limit, step).await?;
         Ok(self.done(r.into()))
     }
 
-    pub async fn kbd_start(&mut self, user: &str) -> anyhow::Result<Kbd> {
+    pub async fn kbd_start(&mut self, user: &str) -> Result<Kbd, Error> {
         self.attempts += 1;
         let r = Self::answer(
             self.limit,
@@ -1846,7 +1819,7 @@ impl Session {
         Ok(self.kbd_done(r.into()))
     }
 
-    pub async fn kbd_respond(&mut self, answers: Vec<String>) -> anyhow::Result<Kbd> {
+    pub async fn kbd_respond(&mut self, answers: Vec<String>) -> Result<Kbd, Error> {
         let r = Self::answer(
             self.limit,
             self.handle
@@ -1901,18 +1874,18 @@ impl Session {
         command: &str,
         agent_forward: bool,
         env: &[(&str, &str)],
-    ) -> anyhow::Result<Output> {
+    ) -> Result<Output, Error> {
         self.run(command, agent_forward, env, usize::MAX).await
     }
 
-    pub async fn exec(&self, command: &str) -> anyhow::Result<Output> {
+    pub async fn exec(&self, command: &str) -> Result<Output, Error> {
         self.exec_with(command, false, &[]).await
     }
 
     /// A command whose answer is short (a name, a yes or no): at most
     /// [`EXEC_OUTPUT`] of it is kept, whatever the server sends, and past
     /// that the command is let go.
-    pub async fn exec_short(&self, command: &str) -> anyhow::Result<Output> {
+    pub async fn exec_short(&self, command: &str) -> Result<Output, Error> {
         self.run(command, false, &[], EXEC_OUTPUT).await
     }
 
@@ -1923,7 +1896,7 @@ impl Session {
         &self,
         command: &str,
         done: impl Fn(&str) -> bool,
-    ) -> anyhow::Result<Output> {
+    ) -> Result<Output, Error> {
         let mut channel = self.session_channel().await?;
         channel.exec(true, command).await?;
         let mut out = Output {
@@ -1953,7 +1926,7 @@ impl Session {
         agent_forward: bool,
         env: &[(&str, &str)],
         max: usize,
-    ) -> anyhow::Result<Output> {
+    ) -> Result<Output, Error> {
         let mut channel = self.session_channel().await?;
         if agent_forward {
             self.forward_agent(&channel).await?;
@@ -1986,17 +1959,17 @@ impl Session {
 
     /// Asks for the agent to go with a session. Noted before it is asked: the
     /// server may use it at once.
-    async fn forward_agent(&self, channel: &Held) -> anyhow::Result<()> {
+    async fn forward_agent(&self, channel: &Held) -> Result<(), Error> {
         self.shared.lock().unwrap().agent_asked = true;
         channel.agent_forward(false).await?;
         Ok(())
     }
 
     /// A new session channel, that closes when it is let go of. Fails with
-    /// [`NoMoreSessions`] if the server lets no more of them in: it says so,
-    /// or, having let others in, answers anything but that. With none let in
-    /// yet, one that does not answer in time is [`NoAnswer`].
-    async fn session_channel(&self) -> anyhow::Result<Held> {
+    /// [`Error::NoMoreSessions`] if the server lets no more of them in: it
+    /// says so, or, having let others in, answers anything but that. With none
+    /// let in yet, one that does not answer in time is [`Error::NoAnswer`].
+    async fn session_channel(&self) -> Result<Held, Error> {
         // A command that is about to end takes a place too: it is asked
         // again, after each of these.
         let mut again = [200, 400, 800].into_iter().map(Duration::from_millis);
@@ -2004,9 +1977,9 @@ impl Session {
             let opened = tokio::select! {
                 opened = self.handle.channel_open_session() => opened,
                 () = self.is_passed_over(), if self.has_let_in() => {
-                    return Err(NoMoreSessions.into());
+                    return Err(Error::NoMoreSessions);
                 }
-                late = self.is_late(), if !self.has_let_in() => return Err(late.into()),
+                late = self.is_late(), if !self.has_let_in() => return Err(late),
             };
             match opened {
                 Ok(channel) => {
@@ -2019,7 +1992,7 @@ impl Session {
                 }
                 Err(russh::Error::ChannelOpenFailure(_)) => match again.next() {
                     Some(wait) if self.has_let_in() => tokio::time::sleep(wait).await,
-                    _ => return Err(NoMoreSessions.into()),
+                    _ => return Err(Error::NoMoreSessions),
                 },
                 Err(e) => return Err(e.into()),
             }
@@ -2038,12 +2011,12 @@ impl Session {
     }
 
     /// Until the server has had its time to open something.
-    async fn is_late(&self) -> NoAnswer {
+    async fn is_late(&self) -> Error {
         let Some(limit) = self.opening_limit() else {
             return std::future::pending().await;
         };
         tokio::time::sleep(limit).await;
-        NoAnswer(limit)
+        Error::NoAnswer(limit)
     }
 
     /// Whether the server has let a session in on this connection.
@@ -2052,8 +2025,8 @@ impl Session {
     }
 
     /// Whether the server lets one more session in: an error if not
-    /// ([`NoMoreSessions`]).
-    pub async fn lets_in(&self) -> anyhow::Result<()> {
+    /// ([`Error::NoMoreSessions`]).
+    pub async fn lets_in(&self) -> Result<(), Error> {
         self.session_channel().await.map(drop)
     }
 
@@ -2069,7 +2042,7 @@ impl Session {
         term: &str,
         cols: u32,
         rows: u32,
-    ) -> anyhow::Result<Channel<client::Msg>> {
+    ) -> Result<Channel<client::Msg>, Error> {
         let shell = self.shell_with(term, cols, rows, &[], false).await?;
         Ok(shell.release())
     }
@@ -2084,7 +2057,7 @@ impl Session {
         rows: u32,
         env: &[(String, String)],
         agent_forward: bool,
-    ) -> anyhow::Result<Held> {
+    ) -> Result<Held, Error> {
         let channel = self.session_channel().await?;
         if agent_forward {
             self.forward_agent(&channel).await?;
@@ -2109,7 +2082,7 @@ impl Session {
         rows: u32,
         env: &[(String, String)],
         agent_forward: bool,
-    ) -> anyhow::Result<Held> {
+    ) -> Result<Held, Error> {
         let channel = self.session_channel().await?;
         if agent_forward {
             self.forward_agent(&channel).await?;
@@ -2131,18 +2104,18 @@ impl Session {
     }
 
     /// A channel running the server's SFTP subsystem, as a byte stream for
-    /// an SFTP client. Fails with [`NoSftp`] when the server has none (a
-    /// Dropbear without `sftp-server`, a router), and with [`NoAnswer`] when it
-    /// does not say.
-    pub async fn sftp(&self) -> anyhow::Result<russh::ChannelStream<client::Msg>> {
+    /// an SFTP client. Fails with [`Error::NoSftp`] when the server has none (a
+    /// Dropbear without `sftp-server`, a router), and with [`Error::NoAnswer`]
+    /// when it does not say.
+    pub async fn sftp(&self) -> Result<russh::ChannelStream<client::Msg>, Error> {
         let mut channel = self.session_channel().await?;
         let asked = async {
             channel.request_subsystem(true, "sftp").await?;
             loop {
                 match channel.wait().await {
-                    Some(ChannelMsg::Success) => return anyhow::Ok(()),
+                    Some(ChannelMsg::Success) => return Ok::<(), Error>(()),
                     Some(ChannelMsg::Failure) | Some(ChannelMsg::Close) | None => {
-                        return Err(NoSftp.into());
+                        return Err(Error::NoSftp);
                     }
                     Some(_) => {}
                 }
@@ -2170,13 +2143,13 @@ impl Session {
 
     /// Asks the server to listen on `address:port` (0: it picks); what comes
     /// there is the returned forward's to take. Fails if the server will not:
-    /// the port is taken, or it does not allow forwarding; with [`NoAnswer`],
-    /// if it does not say.
+    /// the port is taken, or it does not allow forwarding; with
+    /// [`Error::NoAnswer`], if it does not say.
     pub async fn remote_forward_on(
         &self,
         address: &str,
         port: u32,
-    ) -> anyhow::Result<RemoteForward> {
+    ) -> Result<RemoteForward, Error> {
         let (forward, incoming) = mpsc::unbounded_channel();
         let asked = (address.to_owned(), port);
         let new = port != 0
@@ -2199,7 +2172,7 @@ impl Session {
                     .set((asked.0, port), forward);
                 Ok(RemoteForward { port, incoming })
             }
-            Err(e) if e.is::<NoAnswer>() => {
+            Err(e @ Error::NoAnswer(_)) => {
                 drop(incoming);
                 // It may still say yes: what comes then is refused, and it is
                 // told to stop. Only as long as it takes to be sent.
@@ -2265,8 +2238,9 @@ impl Held {
 
     /// Waits for the server's answer to the `asked` requests made on it, that
     /// it lets them do. Some take one more session in only to turn down its
-    /// shell: [`NoMoreSessions`], as well. One that does not say is taken to.
-    pub async fn is_let_in(&mut self, mut asked: usize) -> anyhow::Result<()> {
+    /// shell: [`Error::NoMoreSessions`], as well. One that does not say is
+    /// taken to.
+    pub async fn is_let_in(&mut self, mut asked: usize) -> Result<(), Error> {
         let until = tokio::time::Instant::now() + LETS_IN;
         while asked > 0 {
             let Ok(said) = tokio::time::timeout_at(until, self.wait()).await else {
@@ -2275,7 +2249,7 @@ impl Held {
             match said {
                 Some(ChannelMsg::Success) => asked -= 1,
                 Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) => {
-                    return Err(NoMoreSessions.into());
+                    return Err(Error::NoMoreSessions);
                 }
                 Some(data @ (ChannelMsg::Data { .. } | ChannelMsg::ExtendedData { .. })) => {
                     self.early = Some(data);
@@ -2361,17 +2335,11 @@ impl Drop for HeldWriter {
     }
 }
 
-/// The server lets no more sessions in on the connection (`MaxSessions`),
-/// which goes on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the server lets no more sessions in on this connection")]
-pub struct NoMoreSessions;
-
 /// How long a server may take to let one more session in.
 const LETS_IN: Duration = Duration::from_secs(10);
 
 /// Writes all of `data` to a channel.
-pub async fn send(channel: &Channel<client::Msg>, data: &[u8]) -> anyhow::Result<()> {
+pub async fn send(channel: &Channel<client::Msg>, data: &[u8]) -> std::io::Result<()> {
     let mut writer = channel.make_writer();
     writer.write_all(data).await?;
     writer.flush().await?;
@@ -2694,7 +2662,7 @@ mod tests {
         let limit = Some(Duration::from_secs(2));
         let answer_at = |secs| async move {
             tokio::time::sleep(Duration::from_secs(secs)).await;
-            anyhow::Ok(())
+            Ok::<_, Error>(())
         };
         // At 3 s, but 2 of them were the user's.
         assert!(within_limit(answer_at(3), limit, &shared).await.is_ok());
@@ -2702,10 +2670,7 @@ mod tests {
         let err = within_limit(answer_at(3), limit, &shared)
             .await
             .unwrap_err();
-        assert_eq!(
-            err.downcast_ref::<NoAnswer>(),
-            Some(&NoAnswer(Duration::from_secs(2)))
-        );
+        assert!(matches!(err, Error::NoAnswer(time) if time == Duration::from_secs(2)));
         assert_eq!(err.to_string(), "no answer for 2 s");
     }
 
@@ -2737,14 +2702,15 @@ mod tests {
         .await
         .err()
         .expect("no server behind it");
-        let message = format!("{err:#}");
+        let message = err.full();
+        // And the error that it failed with goes after.
         assert!(
-            message.starts_with("ProxyCommand: starting · cloudflared: command not found"),
+            message.starts_with("ProxyCommand: starting · cloudflared: command not found: "),
             "{message}"
         );
-        assert_eq!(
-            err.downcast_ref::<ProxyCommandSaid>().map(|s| s.0.len()),
-            Some(2)
+        assert!(
+            matches!(&err, Error::ProxyCommand { said, .. } if said.len() == 2),
+            "{err:?}"
         );
     }
 
@@ -2790,11 +2756,10 @@ mod tests {
             .await
             .err()
             .expect("no server behind it");
-            assert_eq!(
-                err.downcast_ref::<ProxyCommandSaid>(),
-                Some(&ProxyCommandSaid(vec![said.to_owned()])),
-                "{command}: {err:#}"
-            );
+            let Error::ProxyCommand { said: heard, .. } = &err else {
+                panic!("{command}: {}", err.full());
+            };
+            assert_eq!(*heard, [said], "{command}: {}", err.full());
         }
     }
 

@@ -1,7 +1,8 @@
 //! Saved tunnels as Dart sees them: what each is and how it stands.
 
 use flutter_rust_bridge::frb;
-use vaelik_app::vault::proto::{Data, ForwardKind, PortForward};
+use vaelik_app::library::{self, TunnelEdit};
+use vaelik_app::vault::proto::ForwardKind;
 use vaelik_app::{ListenScope, Refused, RefusedWhy, TunnelError, TunnelInfo, TunnelState};
 
 use super::app::Vaelik;
@@ -146,60 +147,36 @@ fn scope_view(s: ListenScope) -> TunnelScope {
     }
 }
 
-fn spec_view(f: &PortForward) -> TunnelSpec {
-    TunnelSpec {
-        label: f.label.clone(),
-        host_id: f.host.to_string(),
-        kind: kind_view(f.kind),
-        listen_port: f.listen_port,
-        listen_address: f.listen_address.clone(),
-        dest_host: f.dest_host.clone(),
-        dest_port: f.dest_port,
-        autostart: f.autostarts(),
+impl TunnelSpec {
+    fn of(edit: TunnelEdit) -> Self {
+        Self {
+            label: edit.label,
+            host_id: edit.host.to_string(),
+            kind: kind_view(edit.kind),
+            listen_port: edit.listen_port,
+            listen_address: edit.listen_address,
+            dest_host: edit.dest_host,
+            dest_port: edit.dest_port,
+            autostart: edit.autostart,
+        }
     }
-}
 
-/// Writes `spec` over `f`, keeping what Vaelik does not know.
-fn apply(spec: &TunnelSpec, f: &mut PortForward) -> anyhow::Result<()> {
-    f.label = spec.label.trim().to_owned();
-    f.host = id(&spec.host_id)?;
-    f.kind = match spec.kind {
-        TunnelKind::Local => ForwardKind::Local,
-        TunnelKind::Remote => ForwardKind::Remote,
-        TunnelKind::Dynamic => ForwardKind::Dynamic,
-    };
-    f.listen_port = spec.listen_port;
-    f.listen_address = spec.listen_address.clone().filter(|a| !a.trim().is_empty());
-    let dynamic = f.kind == ForwardKind::Dynamic;
-    f.dest_host = spec
-        .dest_host
-        .clone()
-        .filter(|h| !dynamic && !h.trim().is_empty());
-    f.dest_port = spec.dest_port.filter(|_| !dynamic);
-    f.set_autostart(spec.autostart);
-    Ok(())
-}
-
-/// What a tunnel forwards, without its name or when it opens.
-#[allow(clippy::type_complexity)]
-fn forward_of(
-    f: &PortForward,
-) -> (
-    String,
-    ForwardKind,
-    u16,
-    Option<String>,
-    Option<String>,
-    Option<u16>,
-) {
-    (
-        f.host.to_string(),
-        f.kind,
-        f.listen_port,
-        f.listen_address.clone(),
-        f.dest_host.clone(),
-        f.dest_port,
-    )
+    fn into_edit(self) -> anyhow::Result<TunnelEdit> {
+        Ok(TunnelEdit {
+            label: self.label,
+            host: id(&self.host_id)?,
+            kind: match self.kind {
+                TunnelKind::Local => ForwardKind::Local,
+                TunnelKind::Remote => ForwardKind::Remote,
+                TunnelKind::Dynamic => ForwardKind::Dynamic,
+            },
+            listen_port: self.listen_port,
+            listen_address: self.listen_address,
+            dest_host: self.dest_host,
+            dest_port: self.dest_port,
+            autostart: self.autostart,
+        })
+    }
 }
 
 fn error_view(e: &TunnelError) -> TunnelErrorView {
@@ -282,7 +259,7 @@ fn view(t: TunnelInfo) -> TunnelView {
     TunnelView {
         id: t.id.to_string(),
         rev: t.rev,
-        spec: spec_view(&t.spec),
+        spec: TunnelSpec::of(TunnelEdit::of(&t.spec)),
         scope: scope_view(t.scope),
         host_label: t.host_label,
         imported: t.spec.source.is_some(),
@@ -326,40 +303,29 @@ impl Vaelik {
     pub fn create_tunnel(&self, spec: TunnelSpec) -> Result<String, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let mut f = PortForward {
-                label: String::new(),
-                host: id(&spec.host_id)?,
-                kind: ForwardKind::Local,
-                listen_port: 0,
-                listen_address: None,
-                dest_host: None,
-                dest_port: None,
-                autostart: false,
-                source: None,
-                imported: None,
-                extra: Default::default(),
-            };
-            apply(&spec, &mut f)?;
-            Ok(self.app.vault().create(Data::PortForward(f))?.to_string())
+            let edit = spec.into_edit()?;
+            let tid = library::create_tunnel(&mut self.app.vault(), edit)?;
+            Ok(tid.to_string())
         })?
     }
 
-    /// Returns the new revision. An open tunnel whose forward changed
-    /// closes, to open again as it is now; a new name or "open on connect"
-    /// leaves it open.
-    pub fn update_tunnel(&self, id: String, rev: u64, spec: TunnelSpec) -> Result<u64, VaultError> {
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`. An open
+    /// tunnel whose forward changed closes, to open again as it is now; a
+    /// new name or "open on connect" leaves it open.
+    pub fn update_tunnel(
+        &self,
+        id: String,
+        rev: u64,
+        spec: TunnelSpec,
+        base: Option<TunnelSpec>,
+    ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let tid = super::vault::id(&id)?;
-            let mut f = self.app.vault().port_forward(tid)?.clone();
-            let before = forward_of(&f);
-            apply(&spec, &mut f)?;
-            let changed = forward_of(&f) != before;
-            let rev = self.app.vault().update(tid, rev, Data::PortForward(f))?;
-            if changed {
-                self.app.close_tunnel(tid);
-            }
-            Ok(rev)
+            let edit = spec.into_edit()?;
+            let base = base.map(TunnelSpec::into_edit).transpose()?;
+            Ok(self.app.update_tunnel(tid, rev, edit, base)?)
         })?
     }
 
@@ -414,7 +380,7 @@ impl Vaelik {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vaelik_app::vault::proto::{Body, Imported, ItemId};
+    use vaelik_app::vault::proto::ItemId;
 
     #[test]
     fn a_refused_connection_is_shown_as_it_was() {
@@ -445,57 +411,20 @@ mod tests {
     }
 
     #[test]
-    fn legacy_imports_need_editor_approval_but_manual_tunnels_keep_autostart() {
-        for kind in [
-            ForwardKind::Local,
-            ForwardKind::Remote,
-            ForwardKind::Dynamic,
-        ] {
-            let mut f = PortForward {
+    fn a_tunnel_goes_through_its_edit_and_back() {
+        for kind in [TunnelKind::Local, TunnelKind::Remote, TunnelKind::Dynamic] {
+            let spec = TunnelSpec {
                 label: "Database".into(),
-                host: ItemId::new(),
+                host_id: ItemId::new().to_string(),
                 kind,
                 listen_port: 5433,
-                listen_address: None,
+                listen_address: Some("0.0.0.0".into()),
                 dest_host: Some("127.0.0.1".into()),
                 dest_port: Some(5432),
                 autostart: true,
-                source: None,
-                imported: None,
-                extra: Default::default(),
             };
-            assert!(spec_view(&f).autostart, "manual tunnels keep their setting");
-            f.imported = Some(Imported {
-                from: "termius".into(),
-                id: "legacy-tunnel".into(),
-                extra: Default::default(),
-            });
-            assert!(!f.autostarts());
-            assert!(
-                !spec_view(&f).autostart,
-                "the editor must show the effective state"
-            );
-
-            let mut spec = spec_view(&f);
-            spec.autostart = true;
-            apply(&spec, &mut f).unwrap();
-            assert!(f.autostarts(), "explicit editor approval enables it");
-            let body = Body {
-                created: 1,
-                modified: 2,
-                data: Data::PortForward(f),
-            };
-            let Data::PortForward(mut restored) = Body::from_cbor(&body.to_cbor()).unwrap().data
-            else {
-                panic!("expected a tunnel");
-            };
-            assert!(restored.autostarts(), "approval must survive storage");
-            spec.autostart = false;
-            apply(&spec, &mut restored).unwrap();
-            assert!(!restored.autostarts());
-            // Setting only the old bit cannot resurrect a revoked approval.
-            restored.autostart = true;
-            assert!(!restored.autostarts());
+            let edit = spec.clone().into_edit().unwrap();
+            assert_eq!(TunnelSpec::of(edit), spec);
         }
     }
 }

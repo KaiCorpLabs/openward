@@ -3,6 +3,8 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <cstdint>
+
 #include "resource.h"
 
 namespace {
@@ -26,6 +28,54 @@ constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
 
+/// Where the window was left. In the registry and not in the app's settings:
+/// Dart writes those, and they are not read yet when the window is made.
+constexpr const wchar_t kPlacementRegKey[] =
+    L"Software\\Hesperia Labs\\Vaelik";
+constexpr const wchar_t kPlacementRegValue[] = L"WindowPlacement";
+
+// What that value holds, in screen pixels.
+struct StoredPlacement {
+  int32_t left;
+  int32_t top;
+  int32_t width;
+  int32_t height;
+  int32_t maximized;
+};
+
+// False with nothing stored, or nothing that can be used.
+bool LoadPlacement(window_fit::Frame* frame, bool* maximized) {
+  StoredPlacement stored = {};
+  DWORD size = sizeof(stored);
+  if (RegGetValue(HKEY_CURRENT_USER, kPlacementRegKey, kPlacementRegValue,
+                  RRF_RT_REG_BINARY, nullptr, &stored,
+                  &size) != ERROR_SUCCESS ||
+      size != sizeof(stored)) {
+    return false;
+  }
+  const window_fit::Frame kept = {stored.left, stored.top, stored.width,
+                                  stored.height};
+  if (!window_fit::Plausible(kept)) {
+    return false;
+  }
+  *frame = kept;
+  *maximized = stored.maximized == 1;
+  return true;
+}
+
+// The part of |monitor| that the taskbar leaves free.
+bool GetWorkArea(HMONITOR monitor, window_fit::Frame* area) {
+  MONITORINFO info = {};
+  info.cbSize = sizeof(info);
+  if (!GetMonitorInfo(monitor, &info)) {
+    return false;
+  }
+  const RECT& work = info.rcWork;
+  *area = {work.left, work.top, work.right - work.left,
+           work.bottom - work.top};
+  return area->width > 0 && area->height > 0;
+}
+
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
@@ -35,6 +85,27 @@ using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 // scale factor
 int Scale(int source, double scale_factor) {
   return static_cast<int>(source * scale_factor);
+}
+
+// The smallest that a window of |style| may be on |monitor|, with its frame.
+SIZE MinimumSize(HMONITOR monitor, DWORD style, DWORD ex_style) {
+  const double scale_factor = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
+  RECT frame = {0, 0, Scale(window_fit::kMinWidth, scale_factor),
+                Scale(window_fit::kMinHeight, scale_factor)};
+  AdjustWindowRectEx(&frame, style, FALSE, ex_style);
+  return {frame.right - frame.left, frame.bottom - frame.top};
+}
+
+// Puts |frame| inside |monitor|, as big as it has to be there. False if it
+// cannot tell, and then |frame| is as it was.
+bool FitInMonitor(HMONITOR monitor, window_fit::Frame* frame) {
+  window_fit::Frame area = {};
+  if (!GetWorkArea(monitor, &area)) {
+    return false;
+  }
+  const SIZE least = MinimumSize(monitor, WS_OVERLAPPEDWINDOW, 0);
+  *frame = window_fit::Fit(*frame, area, least.cx, least.cy);
+  return true;
 }
 
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
@@ -121,24 +192,41 @@ Win32Window::~Win32Window() {
 }
 
 bool Win32Window::Create(const std::wstring& title,
-                         const Point& origin,
-                         const Size& size) {
+                         const Size& size,
+                         bool remember) {
   Destroy();
+  remember_ = remember;
+  shown_ = false;
+  maximized_ = false;
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
 
-  const POINT target_point = {static_cast<LONG>(origin.x),
-                              static_cast<LONG>(origin.y)};
-  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
-  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
-  double scale_factor = dpi / 96.0;
+  // Made where it goes: moved there later from a monitor with another scale,
+  // WM_DPICHANGED would resize it, a bit more on every start.
+  bool placed = false;
+  if (remember && LoadPlacement(&frame_, &maximized_)) {
+    // The nearest monitor, if the one it was on is gone.
+    const RECT rect = {frame_.left, frame_.top, frame_.left + frame_.width,
+                       frame_.top + frame_.height};
+    placed = FitInMonitor(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST),
+                          &frame_);
+  }
+  if (!placed) {
+    HMONITOR monitor = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    double scale_factor = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
+    const int width = Scale(size.width, scale_factor);
+    const int height = Scale(size.height, scale_factor);
+    window_fit::Frame area = {};
+    frame_ = GetWorkArea(monitor, &area)
+                 ? window_fit::Center(width, height, area)
+                 : window_fit::Frame{0, 0, width, height};
+  }
 
-  HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+  HWND window = CreateWindow(window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+                             frame_.left, frame_.top, frame_.width,
+                             frame_.height, nullptr, nullptr,
+                             GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -150,7 +238,46 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  const bool maximize = maximized_;
+  BOOL was_visible =
+      ShowWindow(window_handle_, maximize ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+  // The first call may follow what the shortcut says instead of this one.
+  if (maximize && !IsZoomed(window_handle_) && !IsIconic(window_handle_)) {
+    ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
+  }
+  maximized_ = IsZoomed(window_handle_);
+  shown_ = true;
+  return was_visible;
+}
+
+void Win32Window::SavePlacement() {
+  if (!remember_ || !shown_ || IsIconic(window_handle_)) {
+    return;
+  }
+  if (maximized_) {
+    // The size to go back to is the one from before, but on the monitor it
+    // is on now: the keyboard takes it to another without resizing it.
+    FitInMonitor(MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST),
+                 &frame_);
+  } else {
+    RECT rect;
+    if (!GetWindowRect(window_handle_, &rect)) {
+      return;
+    }
+    frame_ = {rect.left, rect.top, rect.right - rect.left,
+              rect.bottom - rect.top};
+  }
+  const StoredPlacement stored = {frame_.left, frame_.top, frame_.width,
+                                  frame_.height, maximized_ ? 1 : 0};
+  // If it cannot be written, the next start opens as the last that was.
+  HKEY key;
+  if (RegCreateKeyEx(HKEY_CURRENT_USER, kPlacementRegKey, 0, nullptr, 0,
+                     KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  RegSetValueEx(key, kPlacementRegValue, 0, REG_BINARY,
+                reinterpret_cast<const BYTE*>(&stored), sizeof(stored));
+  RegCloseKey(key);
 }
 
 // static
@@ -198,15 +325,13 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
     case WM_GETMINMAXINFO: {
-      // As on macOS: under 760×480 the window holds too little to work in.
       auto info = reinterpret_cast<MINMAXINFO*>(lparam);
-      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-      double scale_factor = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
-      RECT frame = {0, 0, Scale(760, scale_factor), Scale(480, scale_factor)};
-      AdjustWindowRectEx(&frame, GetWindowLong(hwnd, GWL_STYLE), FALSE,
-                         GetWindowLong(hwnd, GWL_EXSTYLE));
-      info->ptMinTrackSize.x = frame.right - frame.left;
-      info->ptMinTrackSize.y = frame.bottom - frame.top;
+      const SIZE least =
+          MinimumSize(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                      GetWindowLong(hwnd, GWL_STYLE),
+                      GetWindowLong(hwnd, GWL_EXSTYLE));
+      info->ptMinTrackSize.x = least.cx;
+      info->ptMinTrackSize.y = least.cy;
       return 0;
     }
     case WM_SIZE: {
@@ -216,8 +341,27 @@ Win32Window::MessageHandler(HWND hwnd,
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
+      // Only on the change: resizing by hand sends one of these per step.
+      if (shown_ && (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED) &&
+          maximized_ != (wparam == SIZE_MAXIMIZED)) {
+        maximized_ = wparam == SIZE_MAXIMIZED;
+        SavePlacement();
+      }
       return 0;
     }
+
+    // Moved or resized by hand. Kept now and not on the way out: the process
+    // does not always end through its window.
+    case WM_EXITSIZEMOVE:
+      SavePlacement();
+      return 0;
+
+    // Maximized, to another monitor with the keyboard: nothing else tells.
+    case WM_MOVE:
+      if (shown_ && maximized_ && IsZoomed(hwnd)) {
+        SavePlacement();
+      }
+      break;
 
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {

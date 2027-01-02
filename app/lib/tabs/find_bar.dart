@@ -5,12 +5,13 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showPlainErrorNotice;
 import '../core/platform.dart';
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
 import '../terminal/controller.dart';
+import '../ui/notices.dart' show showPlainErrorNotice;
 import '../ui/tokens.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/widgets.dart' show textWidth;
 
 /// Search through the terminal and its history (⌘F). Enter goes to the
@@ -20,7 +21,10 @@ import '../ui/widgets.dart' show textWidth;
 /// searched for that stays: the count goes first and then the arrows, which
 /// Enter does too.
 class FindBar extends StatefulWidget {
-  const FindBar({super.key, required this.controller});
+  const FindBar({super.key, required this.controller, this.inline = false});
+
+  /// In the desktop session header search uses the toolbar's space.
+  final bool inline;
 
   final TerminalController controller;
 
@@ -91,6 +95,7 @@ class _FindBarState extends State<FindBar> {
         : _c.findSelected != null
         ? l.findCount(_c.findSelected!, _c.findTotal)
         : l.findTotal(_c.findTotal);
+    final inline = widget.inline;
     final countStyle = TextStyle(fontSize: OwText.small, color: c.textMuted);
     return CallbackShortcuts(
       bindings: {
@@ -101,27 +106,40 @@ class _FindBarState extends State<FindBar> {
       },
       child: Container(
         constraints: const BoxConstraints(maxWidth: 380),
-        padding: const EdgeInsets.fromLTRB(
-          OwSpace.s5,
-          OwSpace.s2,
-          OwSpace.s2,
-          OwSpace.s2,
-        ),
+        padding: inline
+            ? const EdgeInsets.only(left: OwSpace.s5, right: OwSpace.s1)
+            : const EdgeInsets.fromLTRB(
+                OwSpace.s5,
+                OwSpace.s2,
+                OwSpace.s2,
+                OwSpace.s2,
+              ),
         decoration: BoxDecoration(
           color: c.raised,
-          borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-          border: Border.all(color: c.outline),
-          boxShadow: OwElevation.raised,
+          borderRadius: BorderRadius.circular(
+            inline ? ow.shape.control : ow.shape.radiusLarge,
+          ),
+          border: Border.all(color: inline ? c.control : c.outline),
+          boxShadow: inline ? null : OwElevation.raised,
         ),
         child: LayoutBuilder(
           builder: (context, box) {
             // Material's size for each button, or a little over.
-            final button = touchFirst ? kMinInteractiveDimension : 40.0;
-            const field = 72.0;
-            final room = box.maxWidth - 16 - OwSpace.s3 - 3 * button;
-            final arrows = room >= field;
-            final counted =
-                room - textWidth(context, count, countStyle) >= field;
+            final button = inline
+                ? OwSpace.s16
+                : touchFirst
+                ? kMinInteractiveDimension
+                : 40.0;
+            final field = inline
+                ? MediaQuery.textScalerOf(context).scale(72)
+                : 72.0;
+            final room = box.maxWidth - OwIcon.normal - OwSpace.s3 - button;
+            final label =
+                textWidth(context, count, countStyle) +
+                (inline ? OwSpace.s6 : 0);
+            final counted = room - label - (inline ? 0 : 2 * button) >= field;
+            final arrows =
+                room - (inline && counted ? label : 0) - 2 * button >= field;
             return Row(
               children: [
                 // Without room for the count, it is still told here.
@@ -129,7 +147,13 @@ class _FindBarState extends State<FindBar> {
                   container: !counted,
                   liveRegion: counted ? null : true,
                   label: counted ? null : count,
-                  child: Icon(Icons.search, size: 16, color: c.textSubtle),
+                  child: inline
+                      ? VigiaIcon(
+                          Glyph.search,
+                          size: OwIcon.normal,
+                          color: c.textMuted,
+                        )
+                      : Icon(Icons.search, size: 16, color: c.textSubtle),
                 ),
                 const SizedBox(width: OwSpace.s3),
                 Expanded(
@@ -139,7 +163,10 @@ class _FindBarState extends State<FindBar> {
                     focusNode: _focus,
                     autofocus: true,
                     onChanged: _changed,
-                    style: const TextStyle(fontSize: OwText.body),
+                    style: TextStyle(
+                      fontSize: OwText.body,
+                      height: inline ? 1.2 : null,
+                    ),
                     decoration: InputDecoration(
                       hintText: l.findHint,
                       filled: false,
@@ -147,9 +174,9 @@ class _FindBarState extends State<FindBar> {
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: OwSpace.s4,
-                      ),
+                      contentPadding: inline
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.symmetric(vertical: OwSpace.s4),
                     ),
                   ),
                 ),
@@ -157,28 +184,55 @@ class _FindBarState extends State<FindBar> {
                   Semantics(
                     container: true,
                     liveRegion: true,
-                    child: Text(count, style: countStyle),
+                    child: Padding(
+                      padding: inline
+                          ? const EdgeInsets.symmetric(horizontal: OwSpace.s3)
+                          : EdgeInsets.zero,
+                      child: Text(count, style: countStyle),
+                    ),
                   ),
                 // Older output is further up.
-                if (arrows) ...[
+                if (inline) ...[
+                  if (arrows) ...[
+                    VigiaAction(
+                      Glyph.chevronUp,
+                      l.findOlder,
+                      onPressed: _c.findText.isEmpty
+                          ? null
+                          : () => _c.findStep(),
+                    ),
+                    VigiaAction(
+                      Glyph.chevronDown,
+                      l.findNewer,
+                      onPressed: _c.findText.isEmpty
+                          ? null
+                          : () => _c.findStep(older: false),
+                    ),
+                  ],
+                  VigiaAction(Glyph.x, l.findClose, onPressed: _c.closeFind),
+                ] else ...[
+                  if (arrows) ...[
+                    IconButton(
+                      tooltip: l.findOlder,
+                      icon: const Icon(Icons.keyboard_arrow_up, size: 18),
+                      onPressed: _c.findText.isEmpty
+                          ? null
+                          : () => _c.findStep(),
+                    ),
+                    IconButton(
+                      tooltip: l.findNewer,
+                      icon: const Icon(Icons.keyboard_arrow_down, size: 18),
+                      onPressed: _c.findText.isEmpty
+                          ? null
+                          : () => _c.findStep(older: false),
+                    ),
+                  ],
                   IconButton(
-                    tooltip: l.findOlder,
-                    icon: const Icon(Icons.keyboard_arrow_up, size: 18),
-                    onPressed: _c.findText.isEmpty ? null : () => _c.findStep(),
-                  ),
-                  IconButton(
-                    tooltip: l.findNewer,
-                    icon: const Icon(Icons.keyboard_arrow_down, size: 18),
-                    onPressed: _c.findText.isEmpty
-                        ? null
-                        : () => _c.findStep(older: false),
+                    tooltip: l.findClose,
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: _c.closeFind,
                   ),
                 ],
-                IconButton(
-                  tooltip: l.findClose,
-                  icon: const Icon(Icons.close, size: 16),
-                  onPressed: _c.closeFind,
-                ),
               ],
             );
           },

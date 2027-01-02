@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform.dart';
-import '../core/errors.dart';
 
 import '../l10n/l10n.dart';
 import '../logs/log_chip.dart';
@@ -16,7 +15,10 @@ import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../terminal/controller.dart';
 import '../snippets/palette.dart';
 import '../tunnels/tunnels_page.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import 'session_navigation.dart' show connectionCancelled;
 import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
 import 'connection_motion.dart';
@@ -43,7 +45,12 @@ class StatusBar extends ConsumerWidget {
     final stalled = s.stalledSince != null && s.phase == Phase.connected;
     final k = s.phase == Phase.connected && !stalled ? s.connected : null;
     final pq = k?.postQuantum ?? false;
-    final color = failed ? c.danger : c.textMuted;
+    final vigia = Vigia.of(context);
+    // The initial failure has one set of actions in the central panel.
+    // Keep the bar available for sessions that ended after showing output.
+    final inCard = vigia && !s.everConnected && (failed || s.cancelled);
+    final declined = vigia && connectionCancelled(s);
+    final color = failed && !declined ? c.danger : c.textMuted;
     final small = TextStyle(fontSize: OwText.small, color: color);
 
     // What it says, for a screen reader where the line is one control.
@@ -160,7 +167,9 @@ class StatusBar extends ConsumerWidget {
                     Phase.connected => Icons.lock_outline,
                     Phase.running => Icons.computer,
                     Phase.closed =>
-                      failed ? Icons.error_outline : Icons.link_off,
+                      failed && !declined
+                          ? Icons.error_outline
+                          : Icons.link_off,
                   },
             size: 14,
             color: stalled ? c.warn : color,
@@ -170,7 +179,7 @@ class StatusBar extends ConsumerWidget {
             child: stalled
                 ? StalledText(controller: s)
                 : Text(
-                    statusText(l, s),
+                    declined ? l.vigiaCancelled : statusText(l, s),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: small,
@@ -188,7 +197,7 @@ class StatusBar extends ConsumerWidget {
         final narrow = box.maxWidth < heightForText(context, 640);
         // And on a phone the chips too: with their words there would be no
         // room for the line itself.
-        final phone = narrow && touchFirst;
+        final phone = narrow && (touchFirst || vigia);
         return Container(
           // For a finger, its buttons' height and the border.
           height: heightForText(context, OwSize.control(29) + 1),
@@ -223,12 +232,13 @@ class StatusBar extends ConsumerWidget {
                       )
                     : line(scrolls: false),
               ),
-              if (failure?.kind == FailureKind.hostKeyChanged)
+              if (!inCard && failure?.kind == FailureKind.hostKeyChanged)
                 TextButton(
                   onPressed: () => showHostKeyChanged(context, ref, s),
                   child: Text(l.reviewKey),
                 )
-              else if ((failed ? failure ?? s.errorCause : null) case final e?)
+              else if ((!inCard && failed ? failure ?? s.errorCause : null)
+                  case final e?)
                 DetailsButton(e),
               if (k != null && s.hostId != null)
                 TunnelChip(
@@ -246,7 +256,8 @@ class StatusBar extends ConsumerWidget {
                     onDone: () => s.focusTerminal?.call(),
                   ),
                 ),
-              if (s.phase == Phase.connected || s.phase == Phase.running)
+              if (!vigia &&
+                  (s.phase == Phase.connected || s.phase == Phase.running))
                 _StatusAction(
                   key: const ValueKey('status.snippets'),
                   narrow: narrow,
@@ -255,7 +266,7 @@ class StatusBar extends ConsumerWidget {
                   keys: AppShortcut.snippets.label(l),
                   onPressed: () => showSnippetPalette(context),
                 ),
-              if (k != null && s.overSsh)
+              if (!vigia && k != null && s.overSsh)
                 _StatusAction(
                   key: const ValueKey('status.sftp'),
                   narrow: narrow,
@@ -270,7 +281,21 @@ class StatusBar extends ConsumerWidget {
                         label: s.label,
                       ),
                 ),
-              if (s.phase == Phase.closed)
+              if (vigia &&
+                  !narrow &&
+                  (s.phase == Phase.connected || s.phase == Phase.running)) ...[
+                const SizedBox(width: OwSpace.s4),
+                Text('UTF-8', style: small),
+                const SizedBox(width: OwSpace.s8),
+                Tooltip(
+                  message: l.vigiaTerminalSize,
+                  child: Text(
+                    '${s.fontSize.toStringAsFixed(s.fontSize % 1 == 0 ? 0 : 1)} pt',
+                    style: small,
+                  ),
+                ),
+              ],
+              if (!inCard && s.phase == Phase.closed)
                 _StatusAction(
                   narrow: narrow,
                   icon: Icons.refresh,

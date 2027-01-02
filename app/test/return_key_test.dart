@@ -7,11 +7,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/terminal/controller.dart';
-import 'package:vaelik/terminal/keys.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
 import 'package:vaelik/ui/themes.dart';
 

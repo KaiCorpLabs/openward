@@ -11,6 +11,7 @@ import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/terminal/links.dart';
+import 'package:vaelik/ui/notices.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/undo.dart';
 

@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
 
 import '../l10n/l10n.dart';
 import '../terminal/controller.dart';
@@ -12,6 +12,10 @@ import '../terminal/terminal_pane.dart';
 import '../tunnels/tunnels_page.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import 'vigia_pane.dart';
+import 'vigia_terminal.dart';
 import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
 import 'close_guard.dart' as guard;
@@ -49,7 +53,7 @@ class TabView extends ConsumerWidget {
             builder: (context, room) {
               // Typing on a phone on its side: the terminal needs it all.
               final tight = shortLayout(context) && room.maxHeight < 160;
-              return Column(
+              final body = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (panes.broadcast) _BroadcastBanner(tab: tab),
@@ -86,6 +90,9 @@ class TabView extends ConsumerWidget {
                     ),
                 ],
               );
+              return Vigia.of(context)
+                  ? VigiaTerminal(tab: tab, child: body)
+                  : body;
             },
           ),
         );
@@ -562,6 +569,13 @@ class _BroadcastBanner extends ConsumerWidget {
     }
 
     final ink = c.onWarn;
+    final vigia = Vigia.of(context);
+    final compactExit =
+        vigia &&
+        MediaQuery.sizeOf(context).width /
+                MediaQuery.textScalerOf(context).scale(1) <
+            640;
+    final exitLabel = l.broadcastExit(AppShortcut.broadcast.label(l));
     return Container(
       margin: const EdgeInsets.fromLTRB(OwSpace.s3, OwSpace.s3, OwSpace.s3, 0),
       padding: const EdgeInsets.fromLTRB(
@@ -583,19 +597,39 @@ class _BroadcastBanner extends ConsumerWidget {
             // shell sets.
             child: Semantics(
               container: true,
+              key: vigia ? const ValueKey('vigia.broadcast.summary') : null,
               liveRegion: true,
               label: says(),
               child: ExcludeSemantics(
                 child: ListenableBuilder(
                   listenable: paneTitles(panes),
-                  builder: (context, _) => Text(
-                    says(),
-                    style: TextStyle(color: ink, fontWeight: OwWeight.strong),
-                  ),
+                  builder: (context, _) => vigia
+                      ? VigiaBroadcastLabel(
+                          panes: panes,
+                          full: says(),
+                          color: ink,
+                        )
+                      : Text(
+                          says(),
+                          style: TextStyle(
+                            color: ink,
+                            fontWeight: OwWeight.strong,
+                          ),
+                        ),
                 ),
               ),
             ),
           ),
+          if (vigia) ...[
+            VigiaAction(
+              Glyph.list,
+              l.vigiaRecipients,
+              key: const ValueKey('vigia.broadcast.recipients'),
+              color: ink,
+              onPressed: () => showVigiaRecipients(context, tab),
+            ),
+            const SizedBox(width: OwSpace.s3),
+          ],
           TextButton(
             key: const ValueKey('broadcast.exit'),
             onPressed: ref.read(tabsProvider.notifier).toggleBroadcast,
@@ -603,7 +637,12 @@ class _BroadcastBanner extends ConsumerWidget {
               backgroundColor: ink,
               foregroundColor: c.warn,
             ),
-            child: Text(l.broadcastExit(AppShortcut.broadcast.label(l))),
+            child: compactExit
+                ? Tooltip(
+                    message: exitLabel,
+                    child: Text(l.vigiaLeaveBroadcast),
+                  )
+                : Text(exitLabel),
           ),
         ],
       ),
@@ -661,7 +700,10 @@ class PaneContent extends ConsumerWidget {
       builder: (context, _) {
         final c = controller;
         final prompt = c.prompts.isEmpty ? null : c.prompts.first;
-        final failed = c.phase == Phase.closed && c.closed?.failure != null;
+        final failed =
+            c.phase == Phase.closed &&
+            (c.closed?.failure != null ||
+                Vigia.of(context) && (c.cancelled || c.error != null));
         final lost = prompt == null && c.phase == Phase.reconnecting;
         // Folded to read the terminal under it. A question unfolds it.
         final folded = lost && c.cutFolded;
@@ -693,9 +735,12 @@ class PaneContent extends ConsumerWidget {
             c.stalledSince != null &&
             card == null &&
             (c.phase == Phase.connected || c.phase == Phase.running);
-        final chip = env != null && card == null && !c.findOpen;
+        // The desktop header holds the mark clear of the terminal cells.
+        final chip =
+            env != null && card == null && !c.findOpen && !Vigia.of(context);
         // What goes in the top right corner goes under the mark.
-        final corner = (c.findOpen ? 56.0 : 12.0) + (chip ? 30 : 0);
+        final overlayFind = c.findOpen && !Vigia.of(context);
+        final corner = (overlayFind ? 56.0 : 12.0) + (chip ? 30 : 0);
         Widget terminal = Stack(
           children: [
             Positioned.fill(
@@ -718,7 +763,7 @@ class PaneContent extends ConsumerWidget {
             ),
             Positioned.fill(child: BellFlash(controller: c)),
             InputLostNotice(controller: c),
-            if (env != null)
+            if (env != null && !(Vigia.of(context) && inset))
               Positioned(
                 top: 0,
                 left: 0,
@@ -733,7 +778,7 @@ class PaneContent extends ConsumerWidget {
                 right: 12,
                 child: IgnorePointer(child: EnvChip(env, big: true)),
               ),
-            if (c.findOpen && card == null)
+            if (overlayFind && card == null)
               Positioned(
                 top: 8,
                 left: 12,

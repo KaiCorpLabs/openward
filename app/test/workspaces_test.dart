@@ -19,9 +19,13 @@ class _Core extends PhoneCore {
   final created = <String>[];
   final replaced = <({String id, String name, int tabs})>[];
 
+  /// What the last of those said it had read.
+  WorkspaceSpec? read;
+
   @override
   Future<String> createWorkspace({required WorkspaceSpec spec}) async {
     created.add(spec.name);
+    tellChange();
     return 'new';
   }
 
@@ -30,8 +34,11 @@ class _Core extends PhoneCore {
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
+    WorkspaceSpec? base,
   }) async {
+    read = base;
     replaced.add((id: id, name: spec.name, tabs: spec.tabs.length));
+    tellChange();
     return rev + BigInt.one;
   }
 
@@ -42,6 +49,7 @@ class _Core extends PhoneCore {
     required String name,
   }) async {
     names.add(name);
+    tellChange();
     return rev + BigInt.one;
   }
 }
@@ -282,12 +290,19 @@ void main() {
     expect(_key('workspace.replace.confirm'), findsNothing);
     expect(core.replaced, isEmpty);
 
+    final asked = core.workspaceList.single.spec;
     await ask();
+    // Renamed elsewhere while it asks: what it read is what it asked about.
+    core
+      ..workspaceList = [_saved('w', 'Noche')]
+      ..tellChange();
+    await _settle(tester);
     await tester.tap(_key('workspace.replace.confirm'));
     await _settle(tester);
     expect(core.replaced, [(id: 'w', name: 'Guardia', tabs: 1)]);
+    expect(core.read, same(asked));
     expect(
-      find.text('«Guardia» tiene ahora las pestañas abiertas.'),
+      find.text('«Noche» tiene ahora las pestañas abiertas.'),
       findsOneWidget,
     );
     await endPhone(tester);

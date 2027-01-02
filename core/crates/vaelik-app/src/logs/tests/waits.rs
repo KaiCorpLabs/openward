@@ -450,59 +450,63 @@ fn each_change_says_which_entry_it_is_of() {
 /// RG-115: a search stops when what it looked for is no longer wanted.
 #[test]
 fn a_search_stops_when_another_one_comes() {
-    let dir = tempfile::tempdir().unwrap();
-    let logs = open(dir.path());
-    for _ in 0..20 {
-        let session = logs.begin(begin(true)).unwrap();
-        session.output(b"uptime\r\n");
-        session.finish(End::Closed);
-    }
-    let opened = || logs.counts.opened.load(Ordering::Relaxed);
-    let mut found = 0;
-    let mut then = 0;
-    let first = logs.begin_search();
-    logs.search(first, "uptime", |_| {
-        found += 1;
-        then = opened();
-        // Here comes the other one.
-        logs.begin_search();
-        true
+    in_both(|open| {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = open(dir.path());
+        for _ in 0..20 {
+            let session = logs.begin(begin(true)).unwrap();
+            session.output(b"uptime\r\n");
+            session.finish(End::Closed);
+        }
+        let opened = || logs.counts.opened.load(Ordering::Relaxed);
+        let mut found = 0;
+        let mut then = 0;
+        let first = logs.begin_search();
+        logs.search(first, "uptime", |_| {
+            found += 1;
+            then = opened();
+            // Here comes the other one.
+            logs.begin_search();
+            true
+        });
+        let after = opened() - then;
+        measured(
+            "RG-115",
+            "recordings of 20 opened after another search came",
+            after,
+        );
+        assert_eq!((found, after), (1, 0));
+        // One that comes to run late finds nothing, nor stops the last one.
+        let last = logs.begin_search();
+        logs.search(first, "uptime", |_| panic!("not wanted"));
+        let mut found = 0;
+        logs.search(last, "uptime", |_| {
+            found += 1;
+            true
+        });
+        assert_eq!(found, 20);
     });
-    let after = opened() - then;
-    measured(
-        "RG-115",
-        "recordings of 20 opened after another search came",
-        after,
-    );
-    assert_eq!((found, after), (1, 0));
-    // One that comes to run late finds nothing, nor stops the last one.
-    let last = logs.begin_search();
-    logs.search(first, "uptime", |_| panic!("not wanted"));
-    let mut found = 0;
-    logs.search(last, "uptime", |_| {
-        found += 1;
-        true
-    });
-    assert_eq!(found, 20);
 }
 
 /// RG-115: nor does it go on to the end of a long recording, or tell half of
 /// what it has.
 #[test]
 fn a_search_stops_in_the_middle_of_a_recording() {
-    let dir = tempfile::tempdir().unwrap();
-    let logs = open(dir.path());
-    let session = logs.begin(begin(true)).unwrap();
-    session.output("uptime\r\n".repeat(10 * LINES_AT_ONCE).as_bytes());
-    session.finish(End::Closed);
-    let mut asked = 0;
-    let found = logs.matches(&session.id(), "uptime", || {
-        asked += 1;
-        asked < 3
+    in_both(|open| {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = open(dir.path());
+        let session = logs.begin(begin(true)).unwrap();
+        session.output("uptime\r\n".repeat(10 * LINES_AT_ONCE).as_bytes());
+        session.finish(End::Closed);
+        let mut asked = 0;
+        let found = logs.matches(&session.id(), "uptime", || {
+            asked += 1;
+            asked < 3
+        });
+        assert_eq!((found, asked), (None, 3));
+        let (hits, total) = logs.matches(&session.id(), "uptime", || true).unwrap();
+        assert_eq!((hits.len(), total), (HITS_SHOWN, 10 * LINES_AT_ONCE));
     });
-    assert_eq!((found, asked), (None, 3));
-    let (hits, total) = logs.matches(&session.id(), "uptime", || true).unwrap();
-    assert_eq!((hits.len(), total), (HITS_SHOWN, 10 * LINES_AT_ONCE));
 }
 
 /// RG-115: each encrypted recording is gone over once to authenticate it,

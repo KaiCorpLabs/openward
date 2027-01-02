@@ -6,28 +6,34 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart'
-    show appMessenger, appNavigator, showPlainErrorNotice;
+import '../core/library.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart' show securityProvider, vaultVisible;
 import '../l10n/l10n.dart';
-import '../security/state.dart' show securityProvider, vaultVisible;
 import '../src/rust/api/snippets.dart';
 import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
-import '../terminal/visible_text.dart';
+import '../core/visible_text.dart';
 import '../tabs/drag.dart' show paneTitle;
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
-import '../ui/announcer.dart' show announce;
+import '../ui/announce.dart' show announce;
 import '../ui/confirm.dart';
+import '../ui/notices.dart'
+    show appMessenger, appNavigator, showPlainErrorNotice;
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
 import '../ui/widgets.dart';
 
 /// The saved snippets, by name.
 class SnippetsNotifier extends Notifier<List<SnippetView>> {
   @override
-  List<SnippetView> build() => ref.read(vaelikProvider).snippetsForExecution();
+  List<SnippetView> build() {
+    ref.listen(vaultChangesProvider, (_, _) => _read());
+    return ref.read(vaelikProvider).snippetsForExecution();
+  }
 
-  void refresh() {
+  void _read() {
     final app = ref.read(vaelikProvider);
     if (vaultOpen(app)) state = app.snippetsForExecution();
   }
@@ -35,6 +41,40 @@ class SnippetsNotifier extends Notifier<List<SnippetView>> {
 
 final snippetsProvider = NotifierProvider<SnippetsNotifier, List<SnippetView>>(
   SnippetsNotifier.new,
+);
+
+/// What is asked of the core about snippets, and what changes them. Not
+/// in [SnippetsNotifier]: asking for that reads them all.
+///
+/// Take it before the first `await`: by the time it is needed the widget
+/// may be gone, and its `ref` with it.
+class SnippetsRepository {
+  SnippetsRepository(this._ref);
+
+  final Ref _ref;
+
+  VaultChanges get _changes => _ref.read(vaultChangesProvider.notifier);
+
+  /// Returns its id.
+  Future<String> create(SnippetSpec spec) =>
+      _changes.write((app) => app.createSnippet(spec: spec));
+
+  /// Saves `spec` over `old`, as it was read. What changed meanwhile and what
+  /// was changed here go together; only the same field fails.
+  Future<void> update(SnippetView old, SnippetSpec spec) => _changes.write(
+    (app) =>
+        app.updateSnippet(id: old.id, rev: old.rev, spec: spec, base: old.spec),
+  );
+
+  Future<void> delete(String id) => _changes.write((app) => app.delete(id: id));
+
+  /// Only the last one deleted, and not once the vault has locked.
+  Future<void> undoDelete(String id) =>
+      _changes.write((app) => app.undoDelete(id: id));
+}
+
+final snippetsRepositoryProvider = Provider<SnippetsRepository>(
+  SnippetsRepository.new,
 );
 
 /// `{{name}}`, as the core reads them (an escaped `\{{` is not one).
@@ -243,6 +283,9 @@ Future<void> _run(
         (target: t, text: renderFor(ref, s, t.terminal, const {})),
     ];
     if (again ||
+        (only &&
+            Vigia.of(context) &&
+            approved.any((send) => hasHidden(send.text, lines: false))) ||
         s.requiresReview ||
         s.variables.builtins.isNotEmpty ||
         targets.length > 1) {
@@ -434,6 +477,15 @@ Future<bool> reviewSnippetCommands(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(l.snippetReviewHelp),
+                  if (typeOnly &&
+                      Vigia.of(context) &&
+                      commands.any(
+                        (command) => command.text.contains(RegExp(r'[\r\n]')),
+                      ))
+                    Text(
+                      l.vigiaReviewLines,
+                      style: TextStyle(color: context.ow.colors.warn),
+                    ),
                   for (final command in commands)
                     snippetCommandPreview(context, command),
                   Text(typeOnly ? l.snippetTypeOnlyNote : l.snippetWithEnter),

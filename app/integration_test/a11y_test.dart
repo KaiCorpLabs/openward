@@ -24,10 +24,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vaelik/app.dart';
+import 'package:vaelik/core/library.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/core/rust_init.dart';
 import 'package:vaelik/core/settings.dart';
-import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/settings/open.dart';
 import 'package:vaelik/home/recent.dart';
 import 'package:vaelik/hosts/editor/pickers.dart';
 import 'package:vaelik/hosts/sidebar.dart';
@@ -45,7 +46,7 @@ import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/workspaces.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
-import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/ui/search_picker.dart';
 import 'package:vaelik/window/sidebar_state.dart';
 
@@ -384,7 +385,8 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       recent.add('address:ops@10.0.0.9', 'ops@10.0.0.9');
       // And a favorite, in the sidebar and on the start page.
       await app.setFavorite(id: web, favorite: true);
-      container.read(libraryProvider.notifier).refresh();
+      // The window hears of it from the core.
+      await tester.pump(const Duration(milliseconds: 100));
       await audit('start: recent connections');
       await _shot(tester, '39-start-recent');
       final quick = find.byKey(const ValueKey('quick.address'));

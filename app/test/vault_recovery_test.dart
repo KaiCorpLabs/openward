@@ -13,6 +13,7 @@ import 'package:vaelik/security/settings.dart';
 import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/vigia.dart';
 
 import 'fakes.dart';
 
@@ -480,4 +481,44 @@ void main() {
       await core.securityEvents.close();
     },
   );
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('Vigía keeps kit steps and confirmation in reach at $scale', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(760, 480);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.view.reset);
+      final core = RecoveryCore();
+      await tester.pumpWidget(Vigia(child: harness(core, opener())));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final progress = find.byKey(const ValueKey('vigia.security.progress'));
+      final pos = tester.getTopRight(progress);
+      final action = tester.getBottomRight(next);
+      await type(tester, 'vault.newPassword', 'strong public password');
+      await type(tester, 'vault.confirmPassword', 'strong public password');
+      await go(tester);
+      expect(find.text(RecoveryCore.kit), findsOneWidget);
+      expect(tester.getTopRight(progress), pos);
+      expect(tester.getBottomRight(next), action);
+      expect(can(tester), isFalse);
+      final saved = find.byType(CheckboxListTile);
+      await tester.ensureVisible(saved);
+      await tester.pumpAndSettle();
+      await tester.tap(saved);
+      await tester.pumpAndSettle();
+      await go(tester);
+      expect(find.text(RecoveryCore.kit), findsNothing);
+      expect(tester.getTopRight(progress), pos);
+      expect(tester.getBottomRight(next), action);
+      await type(tester, 'vault.group3', '0003');
+      await type(tester, 'vault.group12', '000C');
+      await go(tester);
+      expect((core.prepared, core.confirmed), (1, 1));
+      await end(tester, core);
+    });
+  }
 }

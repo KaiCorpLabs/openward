@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show appMessenger, appNavigator;
-import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/library.dart';
+import 'package:vaelik/core/vault_state.dart' show securityProvider;
 import 'package:vaelik/l10n/l10n.dart';
-import 'package:vaelik/security/state.dart' show securityProvider;
 import 'package:vaelik/snippets/palette.dart';
 import 'package:vaelik/snippets/run_on_hosts.dart';
 import 'package:vaelik/snippets/snippets.dart';
@@ -18,6 +17,7 @@ import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/ui/notices.dart' show appMessenger, appNavigator;
 import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
@@ -294,8 +294,10 @@ void main() {
     expect(tab.panes.controllers.map((c) => c.hostId), ['a']);
 
     // With none, there is nothing to explain.
-    app.hostList = [_host('a')];
-    container.read(libraryProvider.notifier).refresh();
+    app
+      ..hostList = [_host('a')]
+      ..tellChange();
+    await tester.pump(const Duration(milliseconds: 40));
     final again = showRunOnHosts(context, container, _snippet());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('runOnHosts.telnet')), findsNothing);

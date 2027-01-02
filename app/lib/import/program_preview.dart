@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../core/errors.dart';
+import '../core/visible_text.dart';
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/programs.dart';
-import '../terminal/visible_text.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/widgets.dart';
 import 'preview_tree.dart';
 import 'programs.dart';
@@ -165,6 +168,7 @@ class _PreviewState extends State<_Preview> {
         _knownHosts.isNotEmpty;
     return EditorFrame(
       title: l.previewTitle(programName(_p.program)),
+      icon: Glyph.fileUp,
       subtitle: l.previewSubtitle(hosts, groups),
       error: _error,
       errorCause: _cause,
@@ -211,7 +215,11 @@ class _PreviewState extends State<_Preview> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  Pill(l.previewHostsOf(freshPicked, _tree.fresh)),
+                  Pill(
+                    Vigia.of(context)
+                        ? l.vigiaPreviewPick(freshPicked, _tree.fresh)
+                        : l.previewHostsOf(freshPicked, _tree.fresh),
+                  ),
                   if (_p.identities > 0)
                     Pill(
                       l.previewIdentities(_p.identities),

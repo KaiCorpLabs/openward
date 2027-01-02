@@ -13,6 +13,7 @@ import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/backups.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/widgets.dart';
 import 'unlock.dart';
 import 'backups.dart';

@@ -7,209 +7,21 @@ import 'dart:io';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/import/program_preview.dart';
 import 'package:vaelik/import/program_report.dart';
 import 'package:vaelik/keys/key_dialogs.dart';
 import 'package:vaelik/keys/keys_page.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/security/credentials.dart';
-import 'package:vaelik/src/rust/api/credentials.dart';
 import 'package:vaelik/src/rust/api/keychain.dart';
 import 'package:vaelik/src/rust/api/programs.dart';
-import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/session.dart';
-import 'package:vaelik/src/rust/api/sftp.dart';
-import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/widgets.dart';
 
 import 'address_fake.dart';
 import 'fakes.dart';
-
-const _stored = 'vault:019a7ed0-c040-73a6-a9ca-cd0680665dce';
-
-SshKey sshKey(
-  String path,
-  String name, {
-  List<String> usedBy = const [],
-  bool damaged = false,
-}) => SshKey(
-  path: path,
-  name: name,
-  algorithm: damaged ? null : 'Ed25519',
-  fingerprint: damaged ? null : 'SHA256:synthetic',
-  encrypted: false,
-  securityKey: false,
-  hasPublic: !damaged,
-  certificate: false,
-  usedBy: usedBy,
-  damaged: damaged,
-);
-
-/// The system's file dialogs, answered.
-class Files extends FileSelectorPlatform {
-  String? open;
-  String? save;
-
-  @override
-  Future<XFile?> openFile({
-    List<XTypeGroup>? acceptedTypeGroups,
-    String? initialDirectory,
-    String? confirmButtonText,
-  }) async => open == null ? null : XFile(open!);
-
-  @override
-  Future<FileSaveLocation?> getSaveLocation({
-    List<XTypeGroup>? acceptedTypeGroups,
-    SaveDialogOptions options = const SaveDialogOptions(),
-  }) async => save == null ? null : FileSaveLocation(save!);
-}
-
-/// A server that takes its time to write.
-class SlowServer extends Fake implements SftpBrowser {
-  final written = Completer<bool>();
-  bool closed = false;
-
-  @override
-  Future<bool> installPublicKey({required String line}) => written.future;
-
-  @override
-  void close() => closed = true;
-
-  @override
-  void dispose() {}
-}
-
-class Core extends FakeVaelik {
-  Core() {
-    security = SecurityView(
-      onboardingRequired: false,
-      phase: VaultPhase.unlocked,
-      autoLockSeconds: BigInt.from(900),
-      nativeEnabled: false,
-      recoveryAvailable: true,
-    );
-  }
-
-  List<SshKey> saved = [];
-  SshKeyFailure? refuse;
-
-  /// What an import waits for.
-  Completer<void>? importing;
-
-  /// Whether the volume keeps what is exported private.
-  bool private = true;
-  final server = SlowServer();
-  // Ends with the test.
-  // ignore: close_sinks
-  final connection = StreamController<SessionEvent>();
-
-  @override
-  Future<List<SshKey>> keys() async => saved;
-
-  SshKeyResult _result(String name) =>
-      SshKeyResult(key: sshKey(_stored, name), failure: refuse);
-
-  @override
-  Future<SshKeyResult> importVaultKeyFile({
-    required String name,
-    required String path,
-    String? passphrase,
-  }) async {
-    calls.add('vault file $name $path');
-    return _result(name);
-  }
-
-  @override
-  Future<SshKeyResult> importKey({
-    required String name,
-    required String text,
-  }) async {
-    calls.add('text $name');
-    await importing?.future;
-    return _result(name);
-  }
-
-  @override
-  Future<bool> exportKey({
-    required String path,
-    required String to,
-    required bool replace,
-  }) async {
-    calls.add('export $path replace:$replace');
-    return private;
-  }
-
-  @override
-  Future<SshKeyFailure?> deleteKey({required String path}) async {
-    calls.add('delete $path');
-    return null;
-  }
-
-  @override
-  Future<SshKeyResult> renameKey({
-    required String path,
-    required String name,
-  }) async => SshKeyResult(failure: refuse);
-
-  @override
-  Future<void> forgetCredential({required String id}) async =>
-      calls.add('forget $id');
-
-  @override
-  Future<List<SavedCredential>> savedCredentials() async => const [
-    SavedCredential(
-      id: 'one',
-      label: 'demo@web-1',
-      kind: CredentialKind.password,
-    ),
-  ];
-
-  @override
-  SftpBrowser sftp() => server;
-
-  @override
-  Stream<SessionEvent> connectSftpAddress({
-    required SftpBrowser browser,
-    required String address,
-    String? user,
-    int? port,
-  }) => connection.stream;
-}
-
-late Files files;
-
-Future<void> pump(
-  WidgetTester t,
-  Core core,
-  Widget home, {
-  TargetPlatform platform = TargetPlatform.macOS,
-}) async {
-  t.view.physicalSize = const Size(1200, 1100);
-  t.view.devicePixelRatio = 1;
-  addTearDown(t.view.reset);
-  await t.pumpWidget(
-    ProviderScope(
-      overrides: [vaelikProvider.overrideWithValue(core)],
-      child: MaterialApp(
-        theme: materialTheme(OwThemes.grafito).copyWith(platform: platform),
-        locale: const Locale('en'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(body: home),
-      ),
-    ),
-  );
-  await t.pumpAndSettle();
-}
-
-/// A page with a button that runs `action`.
-Widget opener(void Function(BuildContext) action) => Builder(
-  builder: (context) =>
-      TextButton(onPressed: () => action(context), child: const Text('open')),
-);
+import 'key_fakes.dart';
 
 /// Taps, and gives what looks at files time of its own: the test's clock
 /// does not move the disk's.
@@ -228,15 +40,6 @@ Future<void> tapAndRead(WidgetTester t, Finder what) async {
 /// is what follows the last one.
 File fileIn(Directory dir, String name) =>
     File([dir.path, name].join(Platform.pathSeparator));
-
-Finder keyed(String key) => find.byKey(ValueKey(key));
-bool enabled(WidgetTester t, String key) =>
-    t
-        .widget<FilledButton>(
-          find.descendant(of: keyed(key), matching: find.byType(FilledButton)),
-        )
-        .onPressed !=
-    null;
 
 void main() {
   setUpAll(initAddresses);
@@ -360,6 +163,157 @@ void main() {
       );
       expect(find.textContaining('~/.ssh'), findsNothing);
     });
+  });
+
+  group('a new key', () {
+    Future<Core> open(WidgetTester t, {List<SshKey> saved = const []}) async {
+      final core = Core()..saved = [...saved];
+      await pump(t, core, const KeysPage());
+      await t.tap(keyed('keys.new'));
+      await t.pumpAndSettle();
+      return core;
+    }
+
+    Future<void> protect(WidgetTester t, String phrase, String again) async {
+      await t.enterText(keyed('newKey.passphrase'), phrase);
+      await t.enterText(keyed('newKey.again'), again);
+      await t.pump();
+    }
+
+    Future<void> make(WidgetTester t) async {
+      await t.tap(keyed('newKey.make'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('two passphrases that differ make none', (t) async {
+      final core = await open(t);
+      await protect(t, 'one phrase', 'other phrase');
+      await make(t);
+      expect(find.text('The two passphrases differ.'), findsOneWidget);
+      expect(core.calls, isEmpty);
+
+      await protect(t, 'one phrase', 'one phrase');
+      await make(t);
+      expect(core.calls, ['make file id_ed25519 ed25519 one phrase']);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(keyed('key.id_ed25519'), findsOneWidget);
+    });
+
+    testWidgets('in the vault, of the chosen type, it is no file', (t) async {
+      final core = await open(t);
+      await t.tap(keyed('newKey.inVault'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('ECDSA P-256'));
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('~/.ssh'),
+        ),
+        findsNothing,
+      );
+      await make(t);
+      // Without a passphrase it is told so, not an empty one.
+      expect(core.calls, ['make vault id_ecdsa ecdsa null']);
+      expect(find.text('“id_ecdsa” saved.'), findsOneWidget);
+    });
+
+    for (final where in ['inVault', 'enclave']) {
+      for (final (kind, said) in [
+        (SshKeyFailureKind.exists, 'stored key named deploy already'),
+        (SshKeyFailureKind.badName, 'it cannot be empty or that long'),
+      ]) {
+        testWidgets('$where: ${kind.name} is not said of ~/.ssh', (t) async {
+          final core = await open(t)
+            ..refuse = SshKeyFailure(kind: kind, message: 'x');
+          await t.tap(keyed('newKey.$where'));
+          await t.pumpAndSettle();
+          await t.enterText(keyed('newKey.name'), 'deploy');
+          await t.pump();
+          await make(t);
+          expect(core.calls, hasLength(1));
+          Finder inDialog(String text) => find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.textContaining(text),
+          );
+          expect(inDialog(said), findsOneWidget);
+          expect(inDialog('~/.ssh'), findsNothing);
+          expect(inDialog('key file'), findsNothing);
+          expect(enabled(t, 'newKey.make'), isTrue);
+        });
+      }
+    }
+
+    testWidgets('the vault locks while it is made: it is said', (t) async {
+      final core = Core();
+      await pump(t, core, const KeysPage(), locks: true);
+      await t.tap(keyed('keys.new'));
+      await t.pumpAndSettle();
+      await t.tap(keyed('newKey.inVault'));
+      await t.pumpAndSettle();
+      final wait = core.making = Completer();
+      await t.tap(keyed('newKey.make'));
+      await t.pump();
+      await core.lockVault();
+      await frames(t);
+      await core.unlockVault(password: '');
+      await frames(t);
+      wait.complete();
+      await frames(t);
+      expect(find.text(lockedMeanwhile), findsOneWidget);
+      // It was made all the same, and the page has it.
+      expect(keyed('key.id_ed25519'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a taken name is not offered, and is said if typed', (t) async {
+      final core = await open(t, saved: [sshKey('~/.ssh/id_rsa', 'id_rsa')]);
+      await t.tap(find.text('RSA 4096'));
+      await t.pumpAndSettle();
+      final name = t.widget<TextField>(keyed('newKey.name')).controller!;
+      expect(name.text, 'id_rsa_2');
+
+      core.refuse = const SshKeyFailure(
+        kind: SshKeyFailureKind.exists,
+        message: 'x',
+      );
+      await t.enterText(keyed('newKey.name'), 'config');
+      await protect(t, 'a phrase', 'a phrase');
+      await make(t);
+      expect(find.textContaining('a file named config'), findsOneWidget);
+      // Nothing was made, and another name can be tried.
+      core.refuse = null;
+      await t.enterText(keyed('newKey.name'), 'work');
+      await protect(t, 'a phrase', 'a phrase');
+      await make(t);
+      expect(core.calls, [
+        'make file config rsa a phrase',
+        'make file work rsa a phrase',
+      ]);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(keyed('key.work'), findsOneWidget);
+    });
+  });
+
+  testWidgets('the vault locks while a key comes in: it is said', (t) async {
+    final core = Core();
+    await pump(t, core, const KeysPage(), locks: true);
+    await t.tap(keyed('keys.import'));
+    await t.pumpAndSettle();
+    final wait = core.importing = Completer();
+    await t.enterText(keyed('importKey.text'), 'key text');
+    await t.enterText(keyed('importKey.name'), 'deploy');
+    await t.pump();
+    await t.tap(keyed('importKey.save'));
+    await t.pump();
+    await core.lockVault();
+    await frames(t);
+    await core.unlockVault(password: '');
+    await frames(t);
+    wait.complete();
+    await frames(t);
+    expect(find.text(lockedMeanwhile), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   group('install (UI-140)', () {
@@ -494,7 +448,7 @@ void main() {
     ) async {
       final core = Core()
         ..saved = [
-          sshKey(_stored, 'deploy', usedBy: ['web-1']),
+          sshKey(storedPath, 'deploy', usedBy: ['web-1']),
         ];
       await pump(t, core, const KeysPage());
       await t.tap(keyed('key.menu.deploy'));
@@ -509,13 +463,13 @@ void main() {
       );
       await t.tap(keyed('key.delete.confirm'));
       await t.pumpAndSettle();
-      expect(core.calls, ['delete $_stored']);
+      expect(core.calls, ['delete $storedPath']);
     });
 
     testWidgets('a damaged key is said to be, and can only be deleted', (
       t,
     ) async {
-      final core = Core()..saved = [sshKey(_stored, 'lost', damaged: true)];
+      final core = Core()..saved = [sshKey(storedPath, 'lost', damaged: true)];
       await pump(t, core, const KeysPage());
       expect(find.text('Damaged: it cannot be read'), findsOneWidget);
       expect(keyed('key.copy.lost'), findsNothing);

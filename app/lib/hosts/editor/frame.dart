@@ -6,15 +6,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/errors.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/confirm.dart';
 import '../../ui/environment.dart';
 import '../../ui/keep_focus.dart';
 import '../../ui/list_focus.dart';
+import '../../ui/notices.dart';
 import '../../ui/page.dart';
 import '../../ui/tokens.dart';
+import '../../ui/vigia.dart';
+import '../../ui/vigia_controls.dart';
 import '../../ui/widgets.dart';
 
 import 'rows.dart';
@@ -25,6 +27,7 @@ class EditorFrame extends StatefulWidget {
   const EditorFrame({
     super.key,
     required this.title,
+    this.icon = Glyph.pencil,
     required this.subtitle,
     required this.error,
     required this.onSave,
@@ -41,6 +44,7 @@ class EditorFrame extends StatefulWidget {
     this.errorCause,
   }) : assert(slivers == null || identical(children, const <Widget>[]));
 
+  final Glyph icon;
   final String title;
   final String? subtitle;
   final String? error;
@@ -212,7 +216,24 @@ class _EditorFrameState extends State<EditorFrame> {
     final c = ow.colors;
     final l = context.l10n;
     final theme = Theme.of(context);
+    final desktop = Vigia.of(context);
+    final tight = desktop && MediaQuery.sizeOf(context).height < 600;
     final EditorFrame(:title, :subtitle, :error, :children, :slivers) = widget;
+    // On short screens let the help scroll with the form and leave the
+    // fixed space for the title, the active field and its actions.
+    final scrollHelp =
+        desktop &&
+        subtitle != null &&
+        (tight || MediaQuery.textScalerOf(context).scale(1) > 1.4);
+    final help = !scrollHelp
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: OwSpace.s6),
+            child: Text(
+              subtitle,
+              style: TextStyle(color: c.textMuted, fontSize: OwText.small),
+            ),
+          );
     const padding = EdgeInsets.fromLTRB(
       OwSpace.s12,
       OwSpace.s8,
@@ -244,17 +265,39 @@ class _EditorFrameState extends State<EditorFrame> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  padding: const EdgeInsets.fromLTRB(
-                    OwSpace.s12,
-                    OwSpace.s9,
-                    OwSpace.s8,
-                    OwSpace.s8,
-                  ),
+                  padding: tight
+                      ? const EdgeInsets.symmetric(
+                          horizontal: OwSpace.s8,
+                          vertical: OwSpace.s4,
+                        )
+                      : const EdgeInsets.fromLTRB(
+                          OwSpace.s12,
+                          OwSpace.s9,
+                          OwSpace.s8,
+                          OwSpace.s8,
+                        ),
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: c.border)),
                   ),
                   child: Row(
                     children: [
+                      if (desktop) ...[
+                        Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: c.accentSoft,
+                            borderRadius: BorderRadius.circular(ow.shape.row),
+                          ),
+                          child: VigiaIcon(
+                            widget.icon,
+                            size: OwSpace.s10,
+                            color: c.accentText,
+                          ),
+                        ),
+                        const SizedBox(width: OwSpace.s7),
+                      ],
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,15 +307,24 @@ class _EditorFrameState extends State<EditorFrame> {
                               child: Text(
                                 title,
                                 style: theme.textTheme.titleMedium?.copyWith(
-                                  fontSize: OwText.heading,
+                                  fontSize: desktop && !tight
+                                      ? OwText.display
+                                      : OwText.heading,
+                                  fontWeight: desktop
+                                      ? OwWeight.strong
+                                      : theme.textTheme.titleMedium?.fontWeight,
                                 ),
                               ),
                             ),
-                            if (subtitle != null)
+                            if (!scrollHelp && subtitle != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: OwSpace.s1),
                                 child: Text(
                                   subtitle,
+                                  maxLines: desktop ? (tight ? 1 : 2) : null,
+                                  overflow: desktop
+                                      ? TextOverflow.ellipsis
+                                      : null,
                                   style: TextStyle(
                                     fontSize: OwText.small,
                                     color: c.textMuted,
@@ -282,11 +334,14 @@ class _EditorFrameState extends State<EditorFrame> {
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: l.close,
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: _leave,
-                      ),
+                      if (desktop)
+                        VigiaAction(Glyph.x, l.close, onPressed: _leave)
+                      else
+                        IconButton(
+                          tooltip: l.close,
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: _leave,
+                        ),
                     ],
                   ),
                 ),
@@ -296,7 +351,7 @@ class _EditorFrameState extends State<EditorFrame> {
                           padding: padding,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: children,
+                            children: [?help, ...children],
                           ),
                         )
                       // A group of its own: the rows ready below what is in
@@ -306,7 +361,13 @@ class _EditorFrameState extends State<EditorFrame> {
                           slivers: [
                             SliverPadding(
                               padding: padding,
-                              sliver: SliverMainAxisGroup(slivers: slivers),
+                              sliver: SliverMainAxisGroup(
+                                slivers: [
+                                  if (help != null)
+                                    SliverToBoxAdapter(child: help),
+                                  ...slivers,
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -350,7 +411,27 @@ class _EditorFrameState extends State<EditorFrame> {
                   decoration: BoxDecoration(
                     border: Border(top: BorderSide(color: c.border)),
                   ),
-                  child: _foot(context),
+                  child: desktop
+                      ? Theme(
+                          data: theme.copyWith(
+                            filledButtonTheme: FilledButtonThemeData(
+                              style: theme.filledButtonTheme.style?.copyWith(
+                                minimumSize: WidgetStatePropertyAll(
+                                  Size(40, tight ? 36 : 44),
+                                ),
+                              ),
+                            ),
+                            outlinedButtonTheme: OutlinedButtonThemeData(
+                              style: theme.outlinedButtonTheme.style?.copyWith(
+                                minimumSize: WidgetStatePropertyAll(
+                                  Size(40, tight ? 36 : 44),
+                                ),
+                              ),
+                            ),
+                          ),
+                          child: _foot(context),
+                        )
+                      : _foot(context),
                 ),
               ],
             ),
@@ -415,7 +496,8 @@ class FavoriteRow extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w500),
                           ),
                           TextSpan(
-                            text: ' · ${l.favoriteNote}',
+                            text:
+                                ' · ${Vigia.of(context) ? l.vigiaFavoriteNote : l.favoriteNote}',
                             style: TextStyle(color: c.textMuted),
                           ),
                         ],

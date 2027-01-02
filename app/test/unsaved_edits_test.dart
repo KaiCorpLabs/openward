@@ -5,11 +5,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart';
 import 'package:vaelik/l10n/formats.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/sftp/remote_edit.dart';
 import 'package:vaelik/sftp/unsaved_edits.dart';
+import 'package:vaelik/ui/notices.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/widgets.dart';
 

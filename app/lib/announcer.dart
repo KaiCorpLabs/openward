@@ -1,37 +1,23 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../hosts/sidebar.dart' show tabConnections;
-import '../l10n/l10n.dart';
-import '../logs/logs.dart' show logStopTitle;
-import '../security/state.dart';
-import '../sftp/dialogs.dart' show fileErrorText;
-import '../sftp/queue_view.dart' show jobName;
-import '../sftp/transfers.dart';
-import '../src/rust/api/logs.dart' show LogStop;
-import '../src/rust/api/session.dart';
-import '../src/rust/api/sftp.dart';
-import '../src/rust/api/tunnels.dart';
-import '../tabs/messages.dart';
-import '../tabs/tabs.dart';
-import '../terminal/controller.dart';
-import '../tunnels/tunnels.dart';
-import '../tunnels/tunnels_page.dart';
-
-/// Says `message` to screen readers, leaving the focus where it is.
-void announce(BuildContext context, String message) {
-  if (message.isEmpty) return;
-  unawaited(
-    SemanticsService.sendAnnouncement(
-      View.of(context),
-      message,
-      Directionality.of(context),
-    ),
-  );
-}
+import 'core/errors.dart' show fileErrorText;
+import 'core/vault_state.dart';
+import 'hosts/status.dart' show tabConnections;
+import 'l10n/l10n.dart';
+import 'logs/logs.dart' show logStopTitle;
+import 'sftp/queue_view.dart' show jobName;
+import 'sftp/transfers.dart';
+import 'src/rust/api/logs.dart' show LogStop;
+import 'src/rust/api/session.dart';
+import 'src/rust/api/sftp.dart';
+import 'src/rust/api/tunnels.dart';
+import 'tabs/messages.dart';
+import 'tabs/tabs.dart';
+import 'terminal/controller.dart';
+import 'tunnels/format.dart';
+import 'tunnels/tunnels.dart';
+import 'ui/announce.dart';
 
 /// Tells screen readers what changes away from the focus: a session or a
 /// file browser that connects, drops, stops answering, asks something, waits

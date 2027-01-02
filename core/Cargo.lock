@@ -4178,7 +4178,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-app"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "anyhow",
  "data-encoding",
@@ -4226,7 +4226,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-crypto"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -4253,7 +4253,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-ffi"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
@@ -4272,7 +4272,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-fido"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "anyhow",
  "ctap-hid-fido2",
@@ -4284,7 +4284,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-ghostty"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "vaelik-measure",
  "vaelik-term",
@@ -4292,7 +4292,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-import"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "base64 0.23.1",
  "crypto_secretbox",
@@ -4312,18 +4312,18 @@ dependencies = [
 
 [[package]]
 name = "vaelik-limits"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "rustix",
 ]
 
 [[package]]
 name = "vaelik-measure"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 
 [[package]]
 name = "vaelik-proto"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "ciborium",
  "serde",
@@ -4334,7 +4334,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-pty"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "anyhow",
  "nix 0.32.0",
@@ -4345,7 +4345,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-serial"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "serialport",
  "thiserror 2.0.27",
@@ -4354,10 +4354,11 @@ dependencies = [
 
 [[package]]
 name = "vaelik-sftp"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
+ "rand",
  "russh-sftp",
  "rustix",
  "tempfile",
@@ -4369,7 +4370,7 @@ dependencies = [
 
 [[package]]
 name = "vaelik-ssh"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "anyhow",
  "data-encoding",
@@ -4391,22 +4392,26 @@ dependencies = [
 
 [[package]]
 name = "vaelik-telnet"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
+dependencies = [
+ "proptest",
+]
 
 [[package]]
 name = "vaelik-term"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "alacritty_terminal",
 ]
 
 [[package]]
 name = "vaelik-vault"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.1.1"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
  "ciborium",
+ "proptest",
  "rusqlite",
  "rustix",
  "serde",

@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
-import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
+import '../hosts/status.dart' show hostStatusText, tabStatus;
 import '../l10n/l10n.dart';
 import '../logs/log_chip.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView, HostView;
@@ -16,12 +16,21 @@ import '../terminal/controller.dart';
 import '../ui/environment.dart';
 import '../ui/list_focus.dart' show revealRow;
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_destination.dart';
+import '../core/visible_text.dart';
+import 'session_navigation.dart';
+import '../ui/vigia_host.dart';
+import 'vigia_pane.dart';
 import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
 import 'close_guard.dart' as guard;
 import 'drag.dart';
-import 'tab_strip.dart' show tabTitle;
 import 'tabs.dart';
+import 'titles.dart';
+
+part 'vigia_picker.dart';
 
 /// Says when the title of any of them changes: where two are alike, one's
 /// name depends on the others'.
@@ -51,6 +60,12 @@ class PaneHeader extends ConsumerWidget {
     final tabs = ref.read(tabsProvider.notifier);
     final receives = panes.receives(pane);
     final controller = pane.controller;
+    final vigia = Vigia.of(context);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final id = controller?.hostId;
+    final environment = !vigia || id == null
+        ? null
+        : ref.watch(libraryProvider.select((lib) => lib.host(id)?.environment));
     PopupMenuItem<VoidCallback> item(
       String text,
       String keys,
@@ -82,23 +97,39 @@ class PaneHeader extends ConsumerWidget {
           ],
           if (s != null) ...[
             Tooltip(
-              message: hostStatusText(l, tabStatus(s)),
-              child: StatusDot(tabStatus(s), size: 7),
+              message: vigia
+                  ? connectionStateLabel(l, s)
+                  : hostStatusText(l, tabStatus(s)),
+              child: StatusDot(
+                vigia ? desktopStatus(s) : tabStatus(s),
+                size: 7,
+              ),
             ),
             const SizedBox(width: 8),
           ],
           Flexible(
             child: NameWithMark(
-              name: Text(
-                names()[pane] ?? l.newPane,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: OwText.small,
-                  fontWeight: FontWeight.w500,
-                  color: active ? c.text : c.textMuted,
-                ),
-              ),
+              name: vigia
+                  ? VigiaPaneName(
+                      name: names()[pane] ?? l.newPane,
+                      base: paneTitle(context, pane),
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        height: 1.25,
+                        fontWeight: OwWeight.medium,
+                        color: active ? c.text : c.textMuted,
+                      ),
+                    )
+                  : Text(
+                      names()[pane] ?? l.newPane,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        fontWeight: FontWeight.w500,
+                        color: active ? c.text : c.textMuted,
+                      ),
+                    ),
               // The status line is only the active one's.
               mark: !active && s != null && tabStatus(s) == Status.warning
                   ? Text(
@@ -114,141 +145,208 @@ class PaneHeader extends ConsumerWidget {
         ],
       ),
     );
-    // 28 inside its line, for the controls in it (more for a finger).
-    return Container(
-      height: OwSize.control(28) + 1,
-      padding: const EdgeInsets.only(left: OwSpace.s2, right: OwSpace.s1),
-      decoration: BoxDecoration(
-        color: receives
-            ? c.warnSoft
-            : active
-            ? c.raised
-            : c.sunken,
-        border: Border(
-          bottom: BorderSide(color: receives ? c.warnLine : c.border),
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            // All of them: the title of another may be what numbers this one.
-            child: ListenableBuilder(
-              listenable: paneTitles(panes),
-              builder: (context, _) => title(controller),
+    // Keep server labels out of the terminal cell grid, including in a
+    // split. On a narrow pane give the environment its own line.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final room = box.maxWidth / scale;
+        final compact = vigia && room < 330;
+        final stacked = compact && environment != null;
+        final height = vigia
+            ? ((stacked ? 30 : 16) * scale + OwSpace.s4).clamp(
+                OwSpace.s18,
+                76.0,
+              )
+            : OwSize.control(28);
+        return Container(
+          height: height + 1,
+          padding: const EdgeInsets.only(left: OwSpace.s2, right: OwSpace.s1),
+          decoration: BoxDecoration(
+            color: receives
+                ? c.warnSoft
+                : active
+                ? c.raised
+                : c.sunken,
+            border: Border(
+              bottom: BorderSide(color: receives ? c.warnLine : c.border),
             ),
           ),
-          // The box and its word, one target: a click on either.
-          if (panes.broadcast && controller != null)
-            MergeSemantics(
-              child: InkWell(
-                key: const ValueKey('pane.receives'),
-                borderRadius: BorderRadius.circular(context.ow.shape.radius),
-                onTap: () {
-                  panes.setReceives(pane, !receives);
-                  tabs.focusActive(tab);
-                },
-                child: SizedBox(
-                  height: OwSize.control(28),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox.square(
-                        dimension: OwSize.control(28),
-                        child: Checkbox(
-                          value: receives,
-                          visualDensity: OwSize.density,
-                          onChanged: (v) {
-                            panes.setReceives(pane, v ?? false);
-                            tabs.focusActive(tab);
-                          },
-                        ),
-                      ),
-                      Text(
-                        l.receives,
-                        style: TextStyle(
-                          fontSize: OwText.small,
-                          color: receives ? c.warn : c.textMuted,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          if (controller != null)
-            ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => Padding(
-                padding: const EdgeInsets.only(left: OwSpace.s3),
-                child: LogChip(
-                  controller: controller,
-                  onDone: () => tabs.focusActive(tab),
-                ),
-              ),
-            ),
-          PopupMenuButton<VoidCallback>(
-            tooltip: l.paneOptions,
-            iconSize: 16,
-            padding: EdgeInsets.zero,
-            icon: Icon(Icons.more_horiz, size: 16, color: c.textMuted),
-            onSelected: (f) {
-              f();
-              tabs.focusActive(tab);
-            },
-            onCanceled: () => tabs.focusActive(tab),
-            itemBuilder: (_) => [
-              if (panes.isSplit) ...[
-                item(l.moveToNewTab, '', () => tabs.moveToNewTab(tab, pane)),
-                if (panes.swapPartner(pane) case final partner?)
-                  item(
-                    l.swapWith(names()[partner] ?? ''),
-                    '',
-                    () => tabs.swapPane(tab, pane),
-                  ),
-              ],
-              if (controller != null)
-                item(l.openOtherHere, '', () => tabs.openOtherHere(tab, pane)),
-              if (panes.isSplit || controller != null) const PopupMenuDivider(),
-              item(l.splitRight, AppShortcut.splitRight.label(l), () {
-                panes.focus(pane);
-                tabs.split(Axis.horizontal);
-              }),
-              item(l.splitDown, AppShortcut.splitDown.label(l), () {
-                panes.focus(pane);
-                tabs.split(Axis.vertical);
-              }),
-              if (panes.isSplit) ...[
-                item(
-                  l.equalizePanes,
-                  AppShortcut.equalizePanes.label(l),
-                  panes.equalize,
-                ),
-                item(
-                  panes.maximized == null ? l.maximizePane : l.restorePanes,
-                  AppShortcut.maximizePane.label(l),
-                  () {
-                    panes.focus(pane);
-                    tabs.toggleMaximize();
+          child: Row(
+            children: [
+              Expanded(
+                // All of them: the title of another may be what numbers this one.
+                child: ListenableBuilder(
+                  listenable: paneTitles(panes),
+                  builder: (context, _) {
+                    if (environment == null) return title(controller);
+                    final mark = EnvironmentName(
+                      environment,
+                      key: const ValueKey('pane.environment'),
+                      plain: stacked,
+                      background: receives
+                          ? c.warnSoft
+                          : active
+                          ? c.raised
+                          : c.sunken,
+                      compact: !stacked && room < 460,
+                    );
+                    return stacked
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              title(controller),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: OwSpace.s2,
+                                ),
+                                child: mark,
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: title(controller)),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: box.maxWidth * .30,
+                                ),
+                                child: mark,
+                              ),
+                              const SizedBox(width: OwSpace.s4),
+                            ],
+                          );
                   },
                 ),
-              ],
-              const PopupMenuDivider(),
-              if (panes.isSplit)
-                item(
-                  panes.broadcast ? l.broadcastOff : l.broadcastOn,
-                  AppShortcut.broadcast.label(l),
-                  tabs.toggleBroadcast,
+              ),
+              // The box and its word, one target: a click on either.
+              if (panes.broadcast && controller != null)
+                MergeSemantics(
+                  child: InkWell(
+                    key: const ValueKey('pane.receives'),
+                    borderRadius: BorderRadius.circular(
+                      context.ow.shape.radius,
+                    ),
+                    onTap: () {
+                      panes.setReceives(pane, !receives);
+                      tabs.focusActive(tab);
+                    },
+                    child: SizedBox(
+                      height: OwSize.control(28),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: OwSize.control(28),
+                            child: Checkbox(
+                              semanticLabel: compact ? l.receives : null,
+                              value: receives,
+                              visualDensity: OwSize.density,
+                              onChanged: (v) {
+                                panes.setReceives(pane, v ?? false);
+                                tabs.focusActive(tab);
+                              },
+                            ),
+                          ),
+                          if (!compact) ...[
+                            Text(
+                              l.receives,
+                              style: TextStyle(
+                                fontSize: OwText.small,
+                                color: receives ? c.warn : c.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              item(
-                l.closePane,
-                AppShortcut.closeTab.label(l),
-                () => guard.closePane(context, tab, pane),
+              if (controller != null)
+                ListenableBuilder(
+                  listenable: controller,
+                  builder: (context, _) => Padding(
+                    padding: const EdgeInsets.only(left: OwSpace.s3),
+                    child: LogChip(
+                      controller: controller,
+                      onDone: () => tabs.focusActive(tab),
+                    ),
+                  ),
+                ),
+              PopupMenuButton<VoidCallback>(
+                tooltip: l.paneOptions,
+                iconSize: 16,
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.more_horiz, size: 16, color: c.textMuted),
+                onSelected: (f) {
+                  f();
+                  tabs.focusActive(tab);
+                },
+                onCanceled: () => tabs.focusActive(tab),
+                itemBuilder: (_) => [
+                  if (panes.isSplit) ...[
+                    item(
+                      l.moveToNewTab,
+                      '',
+                      () => tabs.moveToNewTab(tab, pane),
+                    ),
+                    if (panes.swapPartner(pane) case final partner?)
+                      item(
+                        l.swapWith(names()[partner] ?? ''),
+                        '',
+                        () => tabs.swapPane(tab, pane),
+                      ),
+                  ],
+                  if (controller != null)
+                    item(
+                      l.openOtherHere,
+                      '',
+                      () => tabs.openOtherHere(tab, pane),
+                    ),
+                  if (panes.isSplit || controller != null)
+                    const PopupMenuDivider(),
+                  item(l.splitRight, AppShortcut.splitRight.label(l), () {
+                    panes.focus(pane);
+                    tabs.split(Axis.horizontal);
+                  }),
+                  item(l.splitDown, AppShortcut.splitDown.label(l), () {
+                    panes.focus(pane);
+                    tabs.split(Axis.vertical);
+                  }),
+                  if (panes.isSplit) ...[
+                    item(
+                      l.equalizePanes,
+                      AppShortcut.equalizePanes.label(l),
+                      panes.equalize,
+                    ),
+                    item(
+                      panes.maximized == null ? l.maximizePane : l.restorePanes,
+                      AppShortcut.maximizePane.label(l),
+                      () {
+                        panes.focus(pane);
+                        tabs.toggleMaximize();
+                      },
+                    ),
+                  ],
+                  const PopupMenuDivider(),
+                  if (panes.isSplit)
+                    item(
+                      panes.broadcast ? l.broadcastOff : l.broadcastOn,
+                      AppShortcut.broadcast.label(l),
+                      tabs.toggleBroadcast,
+                    ),
+                  item(
+                    l.closePane,
+                    AppShortcut.closeTab.label(l),
+                    () => guard.closePane(context, tab, pane),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -269,7 +367,7 @@ class _Choice {
   final String? detail;
   final Widget lead;
   final EnvironmentView? env;
-  final VoidCallback open;
+  final VoidCallback? open;
 }
 
 /// A new pane: what to open in it. Enter takes the highlighted choice,
@@ -378,49 +476,52 @@ class _PanePickerState extends ConsumerState<PanePicker> {
     final fromHost = hostOf(from?.hostId);
     final fromIsLocal =
         from != null && from.hostId == null && from.target == null;
-    final choices = <_Choice>[
-      for (final t in open)
-        _Choice(
-          section: l.paneOpenTabs,
-          title: tabTitle(context, t),
-          lead: badgeOf(hostOf(t.panes.active.controller?.hostId)),
-          env: hostOf(t.panes.active.controller?.hostId)?.environment,
-          open: () => tabs.bringTab(t, widget.tab, widget.pane),
-        ),
-      if (from != null && !fromIsLocal && q.isEmpty)
-        _Choice(
-          section: l.paletteHosts,
-          title: from.label,
-          detail: l.sameHost,
-          lead: badgeOf(fromHost),
-          env: fromHost?.environment,
-          open: () => tabs.fillSame(widget.tab, widget.pane),
-        ),
-      // A part of a long list: typing finds the others.
-      for (final h
-          in (q.isEmpty ? library.hosts : hosts.filter(library.hosts)).take(50))
-        if (q.isNotEmpty || h.id != from?.hostId)
-          _Choice(
-            section: l.paletteHosts,
-            title: h.label,
-            lead: badgeOf(h),
-            env: h.environment,
-            open: () => tabs.fillPane(widget.tab, widget.pane, host: h),
-          ),
-      if (Device.localTerminal && matches(l.localTerminal))
-        _Choice(
-          section: l.thisComputer,
-          title: l.localTerminal,
-          lead: badgeOf(null),
-          open: () => tabs.fillPane(widget.tab, widget.pane),
-        ),
-    ];
+    final choices = Vigia.of(context)
+        ? _desktopChoices(q, from, fromHost, open, hosts, library)
+        : <_Choice>[
+            for (final t in open)
+              _Choice(
+                section: l.paneOpenTabs,
+                title: tabTitle(context, t),
+                lead: badgeOf(hostOf(t.panes.active.controller?.hostId)),
+                env: hostOf(t.panes.active.controller?.hostId)?.environment,
+                open: () => tabs.bringTab(t, widget.tab, widget.pane),
+              ),
+            if (from != null && !fromIsLocal && q.isEmpty)
+              _Choice(
+                section: l.paletteHosts,
+                title: from.label,
+                detail: l.sameHost,
+                lead: badgeOf(fromHost),
+                env: fromHost?.environment,
+                open: () => tabs.fillSame(widget.tab, widget.pane),
+              ),
+            // A part of a long list: typing finds the others.
+            for (final h
+                in (q.isEmpty ? library.hosts : hosts.filter(library.hosts))
+                    .take(50))
+              if (q.isNotEmpty || h.id != from?.hostId)
+                _Choice(
+                  section: l.paletteHosts,
+                  title: h.label,
+                  lead: badgeOf(h),
+                  env: h.environment,
+                  open: () => tabs.fillPane(widget.tab, widget.pane, host: h),
+                ),
+            if (Device.localTerminal && matches(l.localTerminal))
+              _Choice(
+                section: l.thisComputer,
+                title: l.localTerminal,
+                lead: badgeOf(null),
+                open: () => tabs.fillPane(widget.tab, widget.pane),
+              ),
+          ];
     final at = choices.isEmpty ? 0 : _at.clamp(0, choices.length - 1);
     while (_rows.length < choices.length) {
       _rows.add(GlobalKey());
     }
     void take() {
-      if (choices.isNotEmpty) choices[at].open();
+      if (choices.isNotEmpty) choices[at].open?.call();
     }
 
     // Round from one end to the other.
@@ -431,6 +532,20 @@ class _PanePickerState extends ConsumerState<PanePicker> {
       _highlight((at + step) % choices.length);
     }
 
+    if (Vigia.of(context)) {
+      return _desktopPicker(choices, at, {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            tabs.closePane(widget.tab, widget.pane),
+        const SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false):
+            take,
+        const SingleActivator(
+          LogicalKeyboardKey.numpadEnter,
+          includeRepeats: false,
+        ): take,
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => move(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => move(-1),
+      });
+    }
     Widget row(int i, _Choice choice, {required bool chosen}) => Material(
       color: chosen ? c.selected : Colors.transparent,
       borderRadius: BorderRadius.circular(ow.shape.radius),

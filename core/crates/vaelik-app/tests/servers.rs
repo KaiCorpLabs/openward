@@ -1,6 +1,7 @@
 //! Connections through `App` against the S2 test servers
 //! (`spikes/s2-ssh/servers/up.sh`). Skipped when they are not running,
-//! unless `VAELIK_REQUIRE_SERVERS` is set (`make ci`).
+//! unless `VAELIK_REQUIRE_SERVERS` is set (`make ci`). On Windows, also
+//! against the system's own sshd (`system_sshd`, at the end).
 
 #[cfg(unix)]
 use std::future::Future;
@@ -37,7 +38,14 @@ static AUTHORIZED_KEYS_INSTALLER: Mutex<()> = Mutex::new(());
 // The bastion's tmux sessions are counted: one test at a time makes them.
 static BASTION_TMUX: Mutex<()> = Mutex::new(());
 
+/// Where the servers' keys are, if they run. Looked for once: on Windows a
+/// connection to a port that nobody has takes two seconds to fail.
 fn fixtures() -> Option<PathBuf> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND.get_or_init(find_fixtures).clone()
+}
+
+fn find_fixtures() -> Option<PathBuf> {
     let dir = std::env::var_os("S2_FIXTURES")
         .map(PathBuf::from)
         .or_else(|| {
@@ -48,8 +56,18 @@ fn fixtures() -> Option<PathBuf> {
                 home.join(".cache/vaelik/s2-fixtures")
             })
         })?;
-    let up = std::net::TcpStream::connect(("127.0.0.1", BASTION)).is_ok();
-    (up && dir.join("id_ed25519").is_file()).then_some(dir)
+    let up = || std::net::TcpStream::connect(("127.0.0.1", BASTION)).is_ok();
+    (dir.join("id_ed25519").is_file() && up()).then_some(dir)
+}
+
+/// Says that this test did nothing, and why: a skipped one counts as passed,
+/// and the harness hides what `eprintln` writes. The CI counts these lines
+/// (`.github/scripts/count-skipped.sh`); each goes in one write, so that
+/// another test's cannot split it.
+fn skipped(why: &str) {
+    let test = std::thread::current();
+    let line = format!("skipped test: {}: {why}\n", test.name().unwrap_or("?"));
+    let _ = std::io::stderr().write_all(line.as_bytes());
 }
 
 macro_rules! servers {
@@ -61,7 +79,7 @@ macro_rules! servers {
                 panic!("S2 servers not running (spikes/s2-ssh/servers/up.sh)")
             }
             None => {
-                eprintln!("S2 servers not running: skipped");
+                skipped("S2 servers not running");
                 return;
             }
         }
@@ -1166,7 +1184,7 @@ fn persistent_panes_that_share_a_connection_come_back_to_their_sessions() {
     let f = Fixture::new(servers!());
     let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
     if !bastion_has_tmux() {
-        return eprintln!("skipped: no tmux in bastion");
+        return skipped("no tmux in bastion");
     }
     let relay = Relay::to(BASTION);
     let host = persistent_password_host(&f, relay.port);
@@ -1426,7 +1444,7 @@ fn mosh_where_it_cannot_be_goes_on_over_ssh() {
 fn a_mosh_session_over_udp() {
     let f = Fixture::new(servers!());
     if !has_mosh_client() {
-        return eprintln!("skipped: no mosh-client here");
+        return skipped("no mosh-client here");
     }
     let host = mosh_host(&f, "bastion", BASTION);
     let (term, rx) = f.connect(host, |_| Answer::Cancel);
@@ -1466,7 +1484,7 @@ fn a_mosh_session_over_udp() {
 fn mosh_goes_to_the_address_that_ssh_got_to() {
     let f = Fixture::new(servers!());
     if !has_mosh_client() {
-        return eprintln!("skipped: no mosh-client here");
+        return skipped("no mosh-client here");
     }
     let host = mosh_host_at(&f, "by name", "localhost", BASTION);
     let (term, rx) = f.connect(host, |_| Answer::Cancel);
@@ -1485,7 +1503,7 @@ fn mosh_goes_to_the_address_that_ssh_got_to() {
 fn mosh_without_udp_goes_on_over_ssh() {
     let f = Fixture::new(servers!());
     if !has_mosh_client() {
-        return eprintln!("skipped: no mosh-client here");
+        return skipped("no mosh-client here");
     }
     let host = mosh_host(&f, "s2-openssh-9.2", 22092);
     let (term, rx) = f.connect(host, |_| Answer::Cancel);
@@ -1511,7 +1529,7 @@ fn the_log_of_a_persistent_session_says_that_it_has_no_text() {
     let f = Fixture::new(servers!());
     let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
     if !bastion_has_tmux() {
-        return eprintln!("skipped: no tmux in bastion");
+        return skipped("no tmux in bastion");
     }
     let host = f.host(
         "bastion",
@@ -1617,7 +1635,7 @@ fn closing_a_persistent_session_says_that_it_ended() {
     let f = Fixture::new(servers!());
     let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
     if !bastion_has_tmux() {
-        return eprintln!("skipped: no tmux in bastion");
+        return skipped("no tmux in bastion");
     }
     let host = bastion_host(&f, Some(true));
     let (term, rx) = f.connect(host, |_| Answer::Cancel);
@@ -1635,7 +1653,7 @@ fn clearing_the_history_of_a_persistent_session_reaches_tmux() {
     let f = Fixture::new(servers!());
     let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
     if !bastion_has_tmux() {
-        return eprintln!("skipped: no tmux in bastion");
+        return skipped("no tmux in bastion");
     }
     let host = bastion_host(&f, Some(true));
     let (term, rx) = f.connect(host, |_| Answer::Cancel);
@@ -1680,7 +1698,7 @@ fn a_session_left_by_a_cut_ends_over_the_next_connection() {
     let f = Fixture::new(servers!());
     let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
     if !bastion_has_tmux() {
-        return eprintln!("skipped: no tmux in bastion");
+        return skipped("no tmux in bastion");
     }
     let relay = Relay::to(BASTION);
     let host = demo_host(&f, "relayed", relay.port, Some(true));
@@ -1718,7 +1736,7 @@ fn a_saved_session_is_resumed_only_while_it_exists() {
     let f = Fixture::new(servers!());
     let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
     if !bastion_has_tmux() {
-        return eprintln!("skipped: no tmux in bastion");
+        return skipped("no tmux in bastion");
     }
     let host = bastion_host(&f, Some(true));
     let (term, rx) = f.connect(host, |_| Answer::Cancel);
@@ -1777,7 +1795,7 @@ fn a_persistent_session_comes_back_as_it_was() {
     let f = Fixture::new(servers!());
     let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
     if !bastion_has_tmux() {
-        return eprintln!("skipped: no tmux in bastion");
+        return skipped("no tmux in bastion");
     }
     let persistence = |rx: &Receiver<Event>| {
         let mut state = None;
@@ -2276,7 +2294,7 @@ fn a_session_says_whether_the_agent_goes_with_it() {
 fn over_mosh_the_agent_does_not_go() {
     let f = Fixture::new(servers!());
     if !has_mosh_client() {
-        return eprintln!("skipped: no mosh-client here");
+        return skipped("no mosh-client here");
     }
     let host = mosh_host(&f, "s2-openssh-9.2", 22092);
     with_agent(&f, host, true);
@@ -5574,4 +5592,246 @@ fn enclave_identity_authenticates_and_cancellation_or_missing_key_never_falls_ba
     let (result, prompts) = outcome(&events);
     assert_eq!(result.unwrap_err(), Some(Failure::Cancelled));
     assert!(prompts.is_empty());
+}
+
+// ------------------------------------------------ the system's own sshd
+
+/// What people with a Windows server have: its OpenSSH, as a service, with
+/// `cmd.exe` behind it. `.github/scripts/windows-sshd.ps1` starts it in the
+/// CI; where it has not, these are skipped, unless
+/// `VAELIK_REQUIRE_SYSTEM_SSHD` is set.
+#[cfg(windows)]
+mod system_sshd {
+    use super::*;
+    use vaelik_app::files::{Direction, JobState, OnConflict, Request};
+
+    /// How long the server's console may take, over a busy runner where the
+    /// first one needs tens of seconds. Only a hang spends it.
+    const PATIENCE: Duration = Duration::from_secs(120);
+
+    struct Sshd {
+        /// The folder with the key it lets in.
+        keys: PathBuf,
+        port: u16,
+        user: String,
+    }
+
+    fn set(name: &str) -> Option<String> {
+        std::env::var(name).ok().filter(|v| !v.is_empty())
+    }
+
+    fn find() -> Option<Sshd> {
+        let sshd = Sshd {
+            keys: set("VAELIK_SYSTEM_SSHD")?.into(),
+            port: set("VAELIK_SYSTEM_SSHD_PORT")?.parse().ok()?,
+            user: set("VAELIK_SYSTEM_SSHD_USER")?,
+        };
+        let up = std::net::TcpStream::connect(("127.0.0.1", sshd.port)).is_ok();
+        up.then_some(sshd)
+    }
+
+    fn sshd() -> Option<Sshd> {
+        let found = find();
+        if found.is_none() {
+            assert!(
+                set("VAELIK_REQUIRE_SYSTEM_SSHD").is_none(),
+                "the system's sshd is not running (.github/scripts/windows-sshd.ps1)"
+            );
+            skipped("the system's sshd is not running");
+        }
+        found
+    }
+
+    /// An app with that server as a host.
+    fn with_host(sshd: &Sshd) -> (Fixture, ItemId) {
+        let f = Fixture::new(sshd.keys.clone());
+        let host = f.host(
+            "windows",
+            "127.0.0.1",
+            sshd.port,
+            Settings {
+                user: Some(sshd.user.clone()),
+                identity_files: f.key("id_ed25519"),
+                host_key_policy: Some(HostKeyPolicy::AcceptNew),
+                ..Settings::default()
+            },
+        );
+        (f, host)
+    }
+
+    /// Whether `mode con` has said that the console is `cols` by `rows`. Its
+    /// words are in the system's language: only the numbers are looked at.
+    fn says_size(screen: &str, cols: &str, rows: &str) -> bool {
+        let ends_with = |n| {
+            screen
+                .lines()
+                .any(|l| l.contains(':') && l.split_whitespace().last() == Some(n))
+        };
+        ends_with(cols) && ends_with(rows)
+    }
+
+    #[test]
+    fn the_system_s_sshd_runs_a_shell() {
+        let Some(sshd) = sshd() else { return };
+        let (f, host) = with_host(&sshd);
+        let (term, rx) = f.connect(host, |_| Answer::Cancel);
+        let (connected, prompts) = outcome(&rx);
+        let connected = connected.unwrap();
+        assert!(prompts.is_empty(), "{prompts:?}");
+        assert_eq!(connected.user, Some(sshd.user.clone()));
+        assert_eq!(connected.trust, Trust::New);
+        let system = system_of(&f, host);
+        assert_eq!(
+            (system.code.as_str(), system.name.as_str()),
+            ("win", "Windows")
+        );
+
+        // `set` leaves its result without a line break. What is typed does
+        // not have the two together, nor does the version cmd greets with.
+        term.text("set /a 6*7&echo -app\r");
+        let deadline = Instant::now() + PATIENCE;
+        while !term.screen_text().contains("42-app") {
+            assert!(
+                Instant::now() < deadline,
+                "no answer:\n{}",
+                term.screen_text()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        // The new size and what is typed reach the console by different
+        // pipes, so it is asked until it has it.
+        term.resize(100, 30);
+        let deadline = Instant::now() + PATIENCE;
+        let mut ask = Instant::now();
+        while !says_size(&term.screen_text(), "100", "30") {
+            let now = Instant::now();
+            assert!(now < deadline, "not resized:\n{}", term.screen_text());
+            if now >= ask {
+                term.text("mode con\r");
+                ask = now + Duration::from_secs(2);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        term.text("exit 5\r");
+        let closed = loop {
+            if let Event::Closed {
+                exit_code, failure, ..
+            } = rx.recv_timeout(PATIENCE).unwrap()
+            {
+                break (exit_code, failure);
+            }
+        };
+        // Not which one: with a console of its own in between, this server
+        // (Windows Server 2025) answers 0 to an `exit 5`.
+        assert!(matches!(closed, (Some(_), None)), "{closed:?}");
+
+        let (_term, rx) = f.connect(host, |_| Answer::Cancel);
+        assert_eq!(outcome(&rx).0.unwrap().trust, Trust::Known);
+    }
+
+    /// Copies `from` into `to`, and waits until all of it is there.
+    fn copy(f: &Fixture, sftp: &vaelik_app::Sftp, way: Direction, from: &str, to: &str) {
+        let request = Request::one(way, from, to, OnConflict::Replace);
+        let id = f.app.transfer(&sftp.site(), request);
+        let job = block_on(f.app.transfers().wait(id)).unwrap();
+        assert_eq!(job.state, JobState::Done, "{from}: {:?}", job.error);
+        assert_eq!(job.uncopied, 0, "{from}: {:?}", job.uncopied_why);
+    }
+
+    fn names(sftp: &vaelik_app::Sftp, dir: &str) -> Vec<String> {
+        let entries = block_on(sftp.site().list(dir.to_owned())).unwrap();
+        let mut names: Vec<String> = entries.into_iter().map(|e| e.name).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn files_go_to_the_system_s_sshd_and_back() {
+        const SPACED: &str = "con espacio y ñ.txt";
+        let Some(sshd) = sshd() else { return };
+        let (f, host) = with_host(&sshd);
+        let (sftp, events) = f.sftp(host, |_| Answer::Cancel);
+        outcome(&events).0.unwrap();
+        let home = block_on(sftp.site().home()).unwrap();
+        assert!(
+            matches!(home.as_bytes(), [b'/', drive, b':', b'/', _, ..] if drive.is_ascii_alphabetic()),
+            "{home}"
+        );
+        let there = format!("{home}/vk-app-windows-{}", std::process::id());
+        block_on(sftp.site().remove(vec![there.clone()])).unwrap();
+        block_on(sftp.site().mkdir(there.clone())).unwrap();
+
+        // No two stretches alike, so that one out of its place is seen.
+        let big: Vec<u8> = (0..5u32 << 18)
+            .flat_map(|i| i.wrapping_mul(0x9e37_79b1).to_le_bytes())
+            .collect();
+        let local = tempfile::tempdir().unwrap();
+        let up = local.path().join("up");
+        let tree = up.join("tree");
+        std::fs::create_dir_all(tree.join("inner")).unwrap();
+        std::fs::write(up.join("data.bin"), &big).unwrap();
+        std::fs::write(tree.join(SPACED), b"a name").unwrap();
+        std::fs::write(tree.join("inner").join("deep.txt"), b"deep").unwrap();
+        for name in ["data.bin", "tree"] {
+            let from = up.join(name).display().to_string();
+            copy(&f, &sftp, Direction::Upload, &from, &there);
+        }
+        assert_eq!(names(&sftp, &there), ["data.bin", "tree"]);
+        assert_eq!(names(&sftp, &format!("{there}/tree")), [SPACED, "inner"]);
+
+        let back = |to: &str| {
+            let down = local.path().join(to);
+            std::fs::create_dir(&down).unwrap();
+            let dest = down.display().to_string();
+            for name in ["data.bin", "tree"] {
+                let from = format!("{there}/{name}");
+                copy(&f, &sftp, Direction::Download, &from, &dest);
+            }
+            down
+        };
+        let down = back("down");
+        // Not `assert_eq`: it would print the 5 MiB.
+        assert!(std::fs::read(down.join("data.bin")).unwrap() == big);
+        let tree = down.join("tree");
+        assert_eq!(std::fs::read(tree.join(SPACED)).unwrap(), b"a name");
+        let deep = tree.join("inner").join("deep.txt");
+        assert_eq!(std::fs::read(deep).unwrap(), b"deep");
+
+        // One that is there already, by a shorter one: nothing of it is left.
+        std::fs::write(up.join("data.bin"), b"replaced").unwrap();
+        let from = up.join("data.bin").display().to_string();
+        copy(&f, &sftp, Direction::Upload, &from, &there);
+        assert_eq!(names(&sftp, &there), ["data.bin", "tree"]);
+        let down = back("again");
+        assert_eq!(std::fs::read(down.join("data.bin")).unwrap(), b"replaced");
+
+        block_on(sftp.site().remove(vec![there.clone()])).unwrap();
+        assert!(block_on(sftp.site().stat(there)).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_tunnel_through_the_system_s_sshd() {
+        let Some(sshd) = sshd() else { return };
+        let (f, host) = with_host(&sshd);
+        let port = free_port();
+        let dest = Some(("127.0.0.1", sshd.port));
+        let tunnel = f.tunnel(host, ForwardKind::Local, port, dest, false);
+        let rx = f.open_tunnel(tunnel, |_| Answer::Cancel);
+        outcome(&rx).0.unwrap();
+        assert!(is_open(&f.state(tunnel)));
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let said = banner(&mut s);
+        assert!(said.starts_with("SSH-2.0-OpenSSH_for_Windows"), "{said}");
+        drop(s);
+
+        f.app.close_tunnel(tunnel);
+        assert_eq!(f.state(tunnel), TunnelState::Closed);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !is_free(port) {
+            assert!(Instant::now() < deadline, "still listening");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }

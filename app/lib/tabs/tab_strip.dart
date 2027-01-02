@@ -10,15 +10,15 @@ import 'package:flutter/gestures.dart'
         kPrimaryMouseButton,
         kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart' show hostAndPort;
-import '../core/providers.dart';
-import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
+import '../core/library.dart';
+import '../hosts/status.dart' show hostStatusText, tabStatus;
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart';
-import '../logs/logs.dart' show logLabel, whenText;
 import '../sftp/queue_view.dart';
 import '../terminal/controller.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
@@ -26,6 +26,11 @@ import '../ui/confirm.dart';
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
+import '../core/visible_text.dart';
+import '../ui/vigia.dart';
+import 'session_navigation.dart' show desktopStatus, connectionStateLabel;
+import '../ui/vigia_controls.dart';
+import '../window/vigia_chrome.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
 import '../window/shortcut_table.dart';
@@ -35,6 +40,7 @@ import 'close_guard.dart' as guard;
 import 'drag.dart';
 import 'messages.dart' show viaText;
 import 'tabs.dart';
+import 'titles.dart';
 
 /// The row of tabs at the top of the window: click to bring to front, drag
 /// to reorder (or onto a terminal, to split it), double-click to rename,
@@ -55,6 +61,7 @@ class TabStrip extends ConsumerWidget {
     final ow = context.ow;
     final l = context.l10n;
     final style = ow.shape.tabs;
+    final vigia = Vigia.of(context);
     // Folder tabs sit on the line under the bar; blocks fill the bar; pills
     // and segments float in the middle of it.
     final (
@@ -65,7 +72,7 @@ class TabStrip extends ConsumerWidget {
       TabStyle.folder => (33, 2, CrossAxisAlignment.end),
       TabStyle.pill => (30, 6, CrossAxisAlignment.center),
       TabStyle.block => (topBarHeight - 1, 0, CrossAxisAlignment.start),
-      TabStyle.segment => (28, 4, CrossAxisAlignment.center),
+      TabStyle.segment => (vigia ? 32 : 28, 4, CrossAxisAlignment.center),
     };
     // The bar keeps its height (the window's buttons sit in it on macOS):
     // its text grows only so far.
@@ -82,63 +89,132 @@ class TabStrip extends ConsumerWidget {
         padding: EdgeInsets.only(
           left: style == TabStyle.block ? 0 : OwSpace.s3,
         ),
-        child: Row(
-          crossAxisAlignment: align,
-          children: [
-            ?leading,
-            // The tabs take what they need (scrolling past that); all the
-            // rest of the bar is empty, after the + button.
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) => Row(
-                  crossAxisAlignment: align,
-                  children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: math.max(0, box.maxWidth - _emptyAtLeast),
-                      ),
-                      child: SizedBox(
-                        height: height,
-                        child: _TabRow(state: state, gap: gap),
-                      ),
-                    ),
-                    // Somewhere to go: the hosts, where the local terminal
-                    // is too.
-                    Padding(
-                      padding: EdgeInsets.only(
-                        left: OwSpace.s1,
-                        bottom: style == TabStyle.folder ? OwSpace.s1 : 0,
-                        top: style == TabStyle.block ? OwSpace.s2 : 0,
-                      ),
-                      child: IconButton(
-                        key: const ValueKey('tabs.new'),
-                        tooltip: withKeys(
-                          l.openHosts,
-                          AppShortcut.hosts.label(l),
-                        ),
-                        icon: const Icon(Icons.add, size: 16),
-                        onPressed: () => tabs.openPage(PageKind.hosts),
-                      ),
-                    ),
-                    // Empty, it moves the window; while something is
-                    // dragged, it takes it as a tab of its own.
-                    const Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _NewTabDrop(child: WindowDragArea()),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TransferIndicator(),
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final compact = bounds.maxWidth < 760;
+            final index = vigia && state.tabs.length >= (compact ? 2 : 4);
+            return Row(
+              crossAxisAlignment: vigia ? CrossAxisAlignment.center : align,
+              children: [
+                ?leading,
+                if (vigia && bounds.maxWidth >= 265)
+                  VigiaStartTab(
+                    compact: compact,
+                    active: state.current == null,
+                  ),
+                // The tabs take what they need (scrolling past that); all the
+                // rest of the bar is empty, after the + button.
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      crossAxisAlignment: align,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.max(
+                              0,
+                              box.maxWidth -
+                                  (vigia && compact
+                                      ? (index ? 100 : 70)
+                                      : _emptyAtLeast),
+                            ),
                           ),
-                        ],
-                      ),
+                          child: SizedBox(
+                            height: height,
+                            child: _TabRow(state: state, gap: gap),
+                          ),
+                        ),
+                        // Somewhere to go: the hosts, where the local terminal
+                        // is too.
+                        Padding(
+                          padding: EdgeInsets.only(
+                            left: OwSpace.s1,
+                            bottom: style == TabStyle.folder ? OwSpace.s1 : 0,
+                            top: style == TabStyle.block ? OwSpace.s2 : 0,
+                          ),
+                          child: IconButton(
+                            key: const ValueKey('tabs.new'),
+                            tooltip: withKeys(
+                              l.openHosts,
+                              AppShortcut.hosts.label(l),
+                            ),
+                            icon: vigia
+                                ? VigiaIcon(
+                                    Glyph.plus,
+                                    semanticLabel: l.openHosts,
+                                  )
+                                : const Icon(Icons.add, size: 16),
+                            onPressed: () => tabs.openPage(PageKind.hosts),
+                          ),
+                        ),
+                        if (index && box.maxWidth >= 100)
+                          VigiaMenu<OpenTab>(
+                            key: const ValueKey('vigia.tabList'),
+                            icon: Glyph.chevronDown,
+                            size: OwSpace.s16,
+                            tooltip: l.paneOpenTabs,
+                            outlined: false,
+                            items: (context) => [
+                              for (final (position, tab) in state.tabs.indexed)
+                                PopupMenuItem(
+                                  key: ValueKey('vigia.tabChoice.$position'),
+                                  value: tab,
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: OwSpace.s14,
+                                        child: Text(
+                                          '${position + 1}',
+                                          style: monoStyle(
+                                            context,
+                                            color: ow.colors.textSubtle,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(tabTitle(context, tab)),
+                                      ),
+                                      if (identical(tab, state.current))
+                                        VigiaIcon(
+                                          Glyph.check,
+                                          color: ow.colors.accentText,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                            onSelected: (target) {
+                              // The order may change while the popup is open.
+                              final live = ref
+                                  .read(tabsProvider)
+                                  .tabs
+                                  .indexOf(target);
+                              if (live != -1) tabs.select(live);
+                            },
+                          ),
+                        // Empty, it moves the window; while something is
+                        // dragged, it takes it as a tab of its own.
+                        const Expanded(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _NewTabDrop(child: WindowDragArea()),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TransferIndicator(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ],
+                if (vigia && bounds.maxWidth >= 220)
+                  VigiaWindowActions(compact: compact),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -459,6 +535,10 @@ class _TabRowState extends ConsumerState<_TabRow> {
                               tab: t,
                               active: i == state.active,
                               onSelect: () => _press(t),
+                              onActivate: () => _at(
+                                t,
+                                ref.read(tabsProvider.notifier).select,
+                              ),
                               onClose: () => guard.closeTabs(context, [t]),
                               onRename: () =>
                                   _at(t, (i) => renameTab(context, i)),
@@ -514,6 +594,9 @@ class _TabRowState extends ConsumerState<_TabRow> {
     }
 
     final several = tab is SessionTab && tab.panes.isSplit;
+    final vigia = Vigia.of(context);
+    final current = identical(widget.state.current, tab);
+    final focus = several ? tab.panes.active : null;
     final many = widget.state.tabs.length > 1;
     final action = await showMenu<VoidCallback>(
       context: context,
@@ -545,10 +628,19 @@ class _TabRowState extends ConsumerState<_TabRow> {
             menuItem(context, l.separatePanes, '', here(tabs.separate)),
           const PopupMenuDivider(),
         ],
+        if (vigia && several)
+          menuItem(
+            context,
+            l.closePane,
+            current ? AppShortcut.closeTab.label(l) : '',
+            here((_) => guard.closePane(context, tab, focus!)),
+          ),
         menuItem(
           context,
-          l.closeTab,
-          AppShortcut.closeTab.label(l),
+          vigia && several
+              ? l.vigiaCloseGroup(tab.panes.leaves.length)
+              : l.closeTab,
+          vigia && (several || !current) ? '' : AppShortcut.closeTab.label(l),
           here((i) => guard.closeTab(context, i)),
         ),
         if (many)
@@ -561,7 +653,7 @@ class _TabRowState extends ConsumerState<_TabRow> {
         if (tabs.canReopen)
           menuItem(
             context,
-            l.reopenTab,
+            vigia ? l.vigiaReopenLayout : l.reopenTab,
             AppShortcut.reopenTab.label(l),
             tabs.reopen,
           ),
@@ -598,7 +690,7 @@ class _MoreTabs extends StatelessWidget {
       right: after ? 0 : null,
       top: 0,
       bottom: 0,
-      width: _fade,
+      width: Vigia.of(context) ? OwSpace.s14 : _fade,
       child: IgnorePointer(
         child: ValueListenableBuilder(
           valueListenable: more,
@@ -715,62 +807,6 @@ class _NewTabDrop extends ConsumerWidget {
   }
 }
 
-/// A page's icon, the same in its tab, the rail and the palette.
-IconData pageIcon(PageKind page) => switch (page) {
-  PageKind.hosts => Icons.dns_outlined,
-  PageKind.settings => Icons.settings_outlined,
-  PageKind.tunnels => Icons.swap_horiz,
-  PageKind.identities => Icons.badge_outlined,
-  PageKind.keys => Icons.key_outlined,
-  // Their own: the terminal's is a shell's, the shield the post-quantum
-  // exchange's.
-  PageKind.snippets => Icons.text_snippet_outlined,
-  PageKind.workspaces => Icons.dashboard_outlined,
-  PageKind.knownHosts => Icons.fingerprint,
-  PageKind.logs => Icons.history,
-  PageKind.log => Icons.subject,
-};
-
-/// A tab's name, as its label says.
-String tabTitle(BuildContext context, OpenTab tab) {
-  final l = context.l10n;
-  return switch (tab) {
-    // Split: its panes' names, «web-1 · db-primary».
-    SessionTab(:final panes) when panes.isSplit => () {
-      final names = paneNames(
-        panes,
-        (p) => paneTitle(context, p),
-      ).values.toList();
-      final shown = names.take(3).join(' · ');
-      return names.length > 3 ? '$shown +${names.length - 3}' : shown;
-    }(),
-    SessionTab(:final panes) =>
-      (panes.active.controller ?? panes.controllers.firstOrNull)
-              ?.displayTitle ??
-          l.newPane,
-    SftpTab(:final controller) => l.sftpTabTitle(controller.label),
-    PageTab(:final page) => switch (page) {
-      PageKind.hosts => l.hosts,
-      PageKind.settings => l.settings,
-      PageKind.tunnels => l.tunnels,
-      PageKind.identities => l.identities,
-      PageKind.keys => l.keys,
-      PageKind.snippets => l.snippets,
-      PageKind.workspaces => l.workspaces,
-      PageKind.knownHosts => l.knownHosts,
-      PageKind.logs => l.logs,
-      // The recording it shows: «web-1 · ayer, 18:10».
-      PageKind.log => switch (ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(logViewerProvider)) {
-        final v? => l.logTabTitle(logLabel(l, v.entry), whenText(l, v.entry)),
-        null => l.logTab,
-      },
-    },
-  };
-}
-
 /// A row of a context menu: what it does, and its shortcut.
 PopupMenuItem<VoidCallback> menuItem(
   BuildContext context,
@@ -826,6 +862,7 @@ class _Tab extends ConsumerWidget {
     required this.tab,
     required this.active,
     required this.onSelect,
+    required this.onActivate,
     required this.onClose,
     required this.onRename,
     required this.onMenu,
@@ -834,6 +871,7 @@ class _Tab extends ConsumerWidget {
   final OpenTab tab;
   final bool active;
   final VoidCallback onSelect;
+  final VoidCallback onActivate;
   final VoidCallback onClose;
   final VoidCallback onRename;
   final ValueChanged<Offset> onMenu;
@@ -866,11 +904,21 @@ class _Tab extends ConsumerWidget {
           final c = context.ow.colors;
           final style = context.ow.shape.tabs;
           final ink = active ? _activeInk(c, style) : null;
-          final status = shown == null ? null : tabStatus(shown);
+          final desktop = Vigia.of(context);
+          final status = shown == null
+              ? null
+              : desktop
+              ? desktopStatus(shown)
+              : tabStatus(shown);
+          final label = status == null
+              ? null
+              : desktop
+              ? connectionStateLabel(context.l10n, shown!)
+              : hostStatusText(context.l10n, status);
           return _frame(
             context,
             hint: shown == null ? null : _hint(context, shown),
-            status: status,
+            status: label,
             leading: panes.broadcast
                 ? Icon(Icons.podcasts, size: OwIcon.small, color: ink ?? c.warn)
                 : status == null
@@ -878,8 +926,7 @@ class _Tab extends ConsumerWidget {
                 // Split: the panes' glyph, in the colour of how it is doing.
                 : panes.isSplit
                 ? _said(
-                    context,
-                    status,
+                    label!,
                     Icon(
                       Icons.vertical_split_outlined,
                       size: OwIcon.small,
@@ -887,8 +934,7 @@ class _Tab extends ConsumerWidget {
                     ),
                   )
                 : _said(
-                    context,
-                    status,
+                    label!,
                     StatusDot(
                       status,
                       size: 7,
@@ -909,13 +955,18 @@ class _Tab extends ConsumerWidget {
         listenable: controller,
         builder: (context, _) {
           final c = context.ow.colors;
-          final status = tabStatus(controller);
+          final desktop = Vigia.of(context);
+          final status = desktop
+              ? desktopStatus(controller)
+              : tabStatus(controller);
+          final label = desktop
+              ? connectionStateLabel(context.l10n, controller)
+              : hostStatusText(context.l10n, status);
           return _frame(
             context,
-            status: status,
+            status: label,
             leading: _said(
-              context,
-              status,
+              label,
               Icon(
                 Icons.folder_outlined,
                 size: OwIcon.small,
@@ -948,12 +999,8 @@ class _Tab extends ConsumerWidget {
 
   /// A tab's mark, with its words under the pointer: its label says them to
   /// a screen reader.
-  static Widget _said(BuildContext context, Status status, Widget mark) =>
-      Tooltip(
-        message: hostStatusText(context.l10n, status),
-        excludeFromSemantics: true,
-        child: mark,
-      );
+  static Widget _said(String label, Widget mark) =>
+      Tooltip(message: label, excludeFromSemantics: true, child: mark);
 
   /// The saved hosts it goes to, as it is now.
   Iterable<String> get _hostIds => switch (tab) {
@@ -988,7 +1035,7 @@ class _Tab extends ConsumerWidget {
     required String title,
     EnvironmentView? env,
     String? hint,
-    Status? status,
+    String? status,
     bool waiting = false,
     bool bell = false,
     VoidCallback? onRename,
@@ -999,6 +1046,7 @@ class _Tab extends ConsumerWidget {
     final style = ow.shape.tabs;
     final ink = active ? _activeInk(c, style) : null;
     final fg = ink ?? (active || style == TabStyle.pill ? c.text : c.textMuted);
+    final vigia = Vigia.of(context);
     final decoration = switch (style) {
       TabStyle.pill => BoxDecoration(
         color: active ? c.primary : c.raised,
@@ -1010,7 +1058,8 @@ class _Tab extends ConsumerWidget {
         border: Border(right: BorderSide(color: c.border)),
       ),
       TabStyle.segment => BoxDecoration(
-        color: active ? c.selected : Colors.transparent,
+        color: active ? (vigia ? c.raised : c.selected) : Colors.transparent,
+        border: vigia && active ? Border.all(color: c.outline) : null,
         borderRadius: BorderRadius.circular(ow.shape.radius),
       ),
       TabStyle.folder => BoxDecoration(
@@ -1025,6 +1074,15 @@ class _Tab extends ConsumerWidget {
             : null,
       ),
     };
+    final closeLabel = !vigia
+        ? l.closeTab
+        : switch (this.tab) {
+            SessionTab(:final panes) when panes.isSplit => l.vigiaWholeTabNamed(
+              visibleName(title),
+              panes.leaves.length,
+            ),
+            _ => l.vigiaCloseTabNamed(visibleName(title)),
+          };
     // A press on the × only closes: this hears of it before the tab does.
     var onCross = false;
     Widget tab = _Hover(
@@ -1034,10 +1092,10 @@ class _Tab extends ConsumerWidget {
         label: [
           title,
           if (env != null) shownEnv(l, env).name,
-          if (status != null) hostStatusText(l, status),
+          ?status,
         ].join(', '),
         // The pointer goes by press, not tap: say what a tap does.
-        onTap: onSelect,
+        onTap: onActivate,
         child: Listener(
           // At once on press, without waiting to tell a click from a double
           // click; middle click closes, as in browsers.
@@ -1120,7 +1178,18 @@ class _Tab extends ConsumerWidget {
                                 padding: const EdgeInsets.only(
                                   left: OwSpace.s3,
                                 ),
-                                child: ExcludeSemantics(child: EnvChip(env)),
+                                child: ExcludeSemantics(
+                                  child: vigia
+                                      ? EnvironmentName(
+                                          env,
+                                          plain: true,
+                                          compact: true,
+                                          background: decoration.color?.a == 1
+                                              ? decoration.color
+                                              : c.window,
+                                        )
+                                      : EnvChip(env),
+                                ),
                               ),
                           ],
                         ),
@@ -1132,7 +1201,7 @@ class _Tab extends ConsumerWidget {
                   Center(
                     widthFactor: 1,
                     child: Visibility(
-                      visible: active || hovered,
+                      visible: vigia || active || hovered,
                       maintainSize: true,
                       maintainAnimation: true,
                       maintainState: true,
@@ -1141,11 +1210,20 @@ class _Tab extends ConsumerWidget {
                       child: Listener(
                         onPointerDown: (_) => onCross = true,
                         child: IconButton(
-                          tooltip: l.closeTab,
+                          key: vigia
+                              ? ValueKey(('vigia.closeTab', this.tab))
+                              : null,
+                          tooltip: closeLabel,
                           visualDensity: OwSize.density,
                           iconSize: 14,
                           color: fg,
-                          icon: const Icon(Icons.close),
+                          icon: vigia
+                              ? VigiaIcon(
+                                  Glyph.x,
+                                  size: OwIcon.small,
+                                  semanticLabel: closeLabel,
+                                )
+                              : const Icon(Icons.close),
                           onPressed: onClose,
                         ),
                       ),
@@ -1158,8 +1236,49 @@ class _Tab extends ConsumerWidget {
         ),
       ),
     );
+    if (vigia) {
+      final visual = tab;
+      tab = FocusOutline(
+        radius: ow.shape.tab,
+        child: Builder(
+          builder: (context) {
+            void menu() {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box != null) {
+                onMenu(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+              }
+            }
+
+            return CallbackShortcuts(
+              bindings: {
+                const SingleActivator(
+                  LogicalKeyboardKey.f10,
+                  shift: true,
+                  includeRepeats: false,
+                ): menu,
+                const SingleActivator(
+                  LogicalKeyboardKey.contextMenu,
+                  includeRepeats: false,
+                ): menu,
+              },
+              child: FocusableActionDetector(
+                actions: {
+                  ActivateIntent: CallbackAction<ActivateIntent>(
+                    onInvoke: (_) {
+                      onActivate();
+                      return null;
+                    },
+                  ),
+                },
+                child: visual,
+              ),
+            );
+          },
+        ),
+      );
+    }
     // The mark's line across the top, but on pills, which have no top.
-    if (env != null && style != TabStyle.pill) {
+    if (!vigia && env != null && style != TabStyle.pill) {
       tab = Stack(
         children: [
           tab,

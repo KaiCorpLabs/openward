@@ -2,7 +2,7 @@
 // command was run. Only commands the screen shows are kept: what the
 // terminal does not echo (a password) never is.
 
-import '../terminal/keys.dart';
+import '../core/keys.dart';
 import 'origin.dart';
 
 /// What the tracker reads from the screen.

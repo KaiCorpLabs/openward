@@ -4,9 +4,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+import 'package:vaelik/core/visible_text.dart';
 import 'package:vaelik/sftp/open_safety.dart';
 import 'package:vaelik/sftp/remote_edit.dart';
-import 'package:vaelik/terminal/visible_text.dart';
 
 /// Takes note of what it is asked to open, and opens nothing.
 class _Launcher extends UrlLauncherPlatform {

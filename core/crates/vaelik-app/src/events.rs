@@ -505,45 +505,31 @@ pub enum NetCause {
 }
 
 impl NetCause {
-    /// What `e` says went wrong: by the error's type where it has one; a
-    /// name that does not resolve only says so in words.
-    pub fn of(e: &anyhow::Error) -> Self {
-        use vaelik_ssh::russh::{ChannelOpenFailure, Error as Ssh};
-        // Its words say more than the error it went with.
-        if let Some(said) = e.downcast_ref::<vaelik_ssh::client::ProxyCommandSaid>() {
-            return Self::ProxyCommand(said.0.clone());
-        }
-        for cause in e.chain() {
-            if let Some(silent) = cause.downcast_ref::<vaelik_ssh::client::NoAnswer>() {
-                return Self::Silent(silent.0.as_secs() as u32);
-            }
-            let io = cause.downcast_ref::<std::io::Error>();
-            // russh's own is transparent: its io error is not in the chain.
-            let io = io.or(match cause.downcast_ref::<Ssh>() {
-                Some(Ssh::IO(io)) => Some(io),
-                _ => None,
-            });
-            if let Some(kind) = io.and_then(Self::of_io) {
-                return kind;
-            }
-            match cause.downcast_ref::<Ssh>() {
-                Some(Ssh::Disconnect | Ssh::HUP | Ssh::SendError | Ssh::RecvError) => {
-                    return Self::Lost;
-                }
-                Some(
-                    Ssh::ConnectionTimeout
-                    | Ssh::KeepaliveTimeout
-                    | Ssh::InactivityTimeout
-                    | Ssh::Elapsed(_),
-                ) => return Self::Silent(0),
-                // A jump host that could not get to the next one.
-                Some(Ssh::ChannelOpenFailure(ChannelOpenFailure::ConnectFailed)) => {
-                    return Self::Unreachable;
-                }
-                _ => {}
-            }
-        }
-        let text = format!("{e:#}").to_lowercase();
+    /// What `e` says went wrong: by its type where it tells; a name that does
+    /// not resolve only says so in words.
+    pub fn of(e: &vaelik_ssh::Error) -> Self {
+        use vaelik_ssh::Error as E;
+        // All of them: one that is new has to be given its words.
+        let told = match e {
+            // What it wrote says more than the error it went with.
+            E::ProxyCommand { said, .. } => Some(Self::ProxyCommand(said.clone())),
+            E::NoAnswer(silent) => Some(Self::Silent(silent.as_secs() as u32)),
+            E::Io(io) | E::IoWhile { source: io, .. } => Self::of_io(io),
+            E::Ssh(ssh) | E::Jump(ssh) => Self::of_ssh(ssh),
+            // An HTTP proxy says in words why it did not get there.
+            E::Other(_) => None,
+            E::UntrustedHost(_)
+            | E::ProxyAuthRequired
+            | E::AgentRefused(_)
+            | E::NoSftp
+            | E::NoMoreSessions
+            | E::Signing(_) => Some(Self::Other),
+        };
+        told.unwrap_or_else(|| Self::in_words(&e.full()))
+    }
+
+    fn in_words(text: &str) -> Self {
+        let text = text.to_lowercase();
         let says = |words: &[&str]| words.iter().any(|w| text.contains(w));
         if says(&[
             "failed to lookup address",
@@ -556,6 +542,21 @@ impl NetCause {
             Self::Unreachable
         } else {
             Self::Other
+        }
+    }
+
+    fn of_ssh(e: &vaelik_ssh::russh::Error) -> Option<Self> {
+        use vaelik_ssh::russh::{ChannelOpenFailure, Error as Ssh};
+        match e {
+            Ssh::IO(io) => Self::of_io(io),
+            Ssh::Disconnect | Ssh::HUP | Ssh::SendError | Ssh::RecvError => Some(Self::Lost),
+            Ssh::ConnectionTimeout
+            | Ssh::KeepaliveTimeout
+            | Ssh::InactivityTimeout
+            | Ssh::Elapsed(_) => Some(Self::Silent(0)),
+            // A jump host that could not get to the next one.
+            Ssh::ChannelOpenFailure(ChannelOpenFailure::ConnectFailed) => Some(Self::Unreachable),
+            _ => None,
         }
     }
 
@@ -598,10 +599,10 @@ impl NetCause {
 
 impl Failure {
     /// The network failed `label`, as `e` says.
-    pub fn network(label: String, e: &anyhow::Error) -> Self {
+    pub fn network(label: String, e: &vaelik_ssh::Error) -> Self {
         Self::Network {
             label,
-            message: format!("{e:#}"),
+            message: e.full(),
             cause: NetCause::of(e),
         }
     }
@@ -769,13 +770,22 @@ mod tests {
     use std::io;
     use std::time::Duration;
 
-    use anyhow::{Context, anyhow};
+    use vaelik_ssh::Error;
+    use vaelik_ssh::client::AgentRefused;
+    use vaelik_ssh::known_hosts::Verdict;
     use vaelik_ssh::russh::{ChannelOpenFailure, Error as Ssh};
 
-    use super::NetCause;
+    use super::{Failure, NetCause};
 
-    fn io(kind: io::ErrorKind) -> anyhow::Error {
-        anyhow::Error::new(io::Error::from(kind)).context("connecting to db.example:22")
+    fn connecting(source: io::Error) -> Error {
+        Error::IoWhile {
+            doing: "connecting to db.example:22".into(),
+            source,
+        }
+    }
+
+    fn io(kind: io::ErrorKind) -> Error {
+        connecting(kind.into())
     }
 
     #[test]
@@ -799,7 +809,7 @@ mod tests {
         for down in [io::ErrorKind::NetworkDown, io::ErrorKind::AddrNotAvailable] {
             assert_eq!(NetCause::of(&io(down)), NetCause::Unreachable);
         }
-        let os = |code| anyhow::Error::new(io::Error::from_raw_os_error(code)).context("db");
+        let os = |code| connecting(io::Error::from_raw_os_error(code));
         let host_down = if cfg!(windows) {
             10064
         } else if cfg!(target_vendor = "apple") {
@@ -812,7 +822,7 @@ mod tests {
             assert_eq!(NetCause::of(&os(11001)), NetCause::NotFound);
         }
         // Behind a jump host, one that is off and one that is not allowed.
-        let jump = |why| anyhow::Error::new(Ssh::ChannelOpenFailure(why)).context("db");
+        let jump = |why| Error::Jump(Ssh::ChannelOpenFailure(why));
         assert_eq!(
             NetCause::of(&jump(ChannelOpenFailure::ConnectFailed)),
             NetCause::Unreachable
@@ -821,25 +831,138 @@ mod tests {
             NetCause::of(&jump(ChannelOpenFailure::AdministrativelyProhibited)),
             NetCause::Other
         );
-        let silent: anyhow::Error = vaelik_ssh::client::NoAnswer(Duration::from_secs(7)).into();
-        assert_eq!(
-            NetCause::of(&silent.context("handshake")),
-            NetCause::Silent(7)
-        );
-        let gone: anyhow::Error = vaelik_ssh::russh::Error::Disconnect.into();
+        let silent = Error::NoAnswer(Duration::from_secs(7));
+        assert_eq!(NetCause::of(&silent), NetCause::Silent(7));
+        let gone = Error::Ssh(Ssh::Disconnect);
         assert_eq!(NetCause::of(&gone), NetCause::Lost);
-        // russh's own error hides the io one from the chain.
-        let refused =
-            vaelik_ssh::russh::Error::IO(io::Error::from(io::ErrorKind::ConnectionRefused));
-        let refused = anyhow::Error::new(refused).context("connecting to db.example:22");
+        // Within russh's own.
+        let refused = Error::Ssh(Ssh::IO(io::ErrorKind::ConnectionRefused.into()));
         assert_eq!(NetCause::of(&refused), NetCause::Refused);
-        let said = vaelik_ssh::client::ProxyCommandSaid(vec!["command not found".into()]);
-        let failed = io(io::ErrorKind::UnexpectedEof)
-            .context(said)
-            .context("hop db");
+    }
+
+    /// Each cause: what the UI says it was, and the text of «Detalles».
+    #[test]
+    fn what_is_said_of_each_cause() {
+        let of_kind: fn(io::ErrorKind) -> io::Error = io::Error::from;
+        let in_words = |words: &str| io::Error::other(words.to_owned());
+        let while_doing = |source| Error::IoWhile {
+            doing: "proxy px:3128".into(),
+            source,
+        };
+        let lookup = "failed to lookup address information: Name or service not known";
+        let closed = || Ssh::ChannelOpenFailure(ChannelOpenFailure::ConnectFailed);
+        let banned = || Ssh::ChannelOpenFailure(ChannelOpenFailure::AdministrativelyProhibited);
+        let silent = Duration::from_secs(120);
+        for (error, cause, message) in [
+            (
+                Error::Io(of_kind(io::ErrorKind::ConnectionRefused)),
+                NetCause::Refused,
+                "connection refused",
+            ),
+            (Error::Io(in_words(lookup)), NetCause::NotFound, lookup),
+            (
+                while_doing(of_kind(io::ErrorKind::TimedOut)),
+                NetCause::Silent(0),
+                "proxy px:3128: timed out",
+            ),
+            (
+                while_doing(in_words("No route to host")),
+                NetCause::Unreachable,
+                "proxy px:3128: No route to host",
+            ),
+            (
+                Error::NoAnswer(Duration::from_secs(7)),
+                NetCause::Silent(7),
+                "no answer for 7 s",
+            ),
+            (
+                Error::Jump(closed()),
+                NetCause::Unreachable,
+                "direct-tcpip through the jump host: Failed to open channel (ConnectFailed)",
+            ),
+            (
+                Error::Jump(banned()),
+                NetCause::Other,
+                "direct-tcpip through the jump host: \
+                 Failed to open channel (AdministrativelyProhibited)",
+            ),
+            (Error::Ssh(Ssh::Disconnect), NetCause::Lost, "Disconnected"),
+            (
+                Error::Ssh(Ssh::KeepaliveTimeout),
+                NetCause::Silent(0),
+                "Keepalive timeout",
+            ),
+            (
+                Error::Ssh(Ssh::IO(of_kind(io::ErrorKind::ConnectionReset))),
+                NetCause::Lost,
+                "connection reset",
+            ),
+            (Error::Ssh(Ssh::Kex), NetCause::Other, "Key exchange failed"),
+            (
+                Error::Other("proxy px:3128: HTTP/1.1 502 Bad Gateway".into()),
+                NetCause::Other,
+                "proxy px:3128: HTTP/1.1 502 Bad Gateway",
+            ),
+            (
+                Error::Other("proxy px:3128: HTTP/1.1 502 No such host".into()),
+                NetCause::NotFound,
+                "proxy px:3128: HTTP/1.1 502 No such host",
+            ),
+            (
+                Error::ProxyAuthRequired,
+                NetCause::Other,
+                "the proxy asks for a user and password",
+            ),
+            (
+                Error::UntrustedHost(Verdict::Changed),
+                NetCause::Other,
+                "host key not trusted: Changed",
+            ),
+            (
+                Error::AgentRefused(AgentRefused::Silent(silent)),
+                NetCause::Other,
+                "the agent did not sign: no answer for 120 s",
+            ),
+            (
+                Error::NoSftp,
+                NetCause::Other,
+                "the server has no SFTP subsystem",
+            ),
+            (
+                Error::NoMoreSessions,
+                NetCause::Other,
+                "the server lets no more sessions in on this connection",
+            ),
+            (
+                Error::Signing("another login has it touched".into()),
+                NetCause::Other,
+                "another login has it touched",
+            ),
+        ] {
+            let said = Failure::Network {
+                label: "db".into(),
+                message: message.into(),
+                cause,
+            };
+            assert_eq!(Failure::network("db".into(), &error), said);
+        }
+    }
+
+    /// What a ProxyCommand wrote goes before the error that it failed with,
+    /// whatever that one would say.
+    #[test]
+    fn a_proxy_command_is_told_by_what_it_wrote() {
+        let failed = Error::ProxyCommand {
+            said: vec!["command not found".into()],
+            source: Box::new(Error::Ssh(Ssh::IO(io::ErrorKind::UnexpectedEof.into()))),
+        };
         assert_eq!(
-            NetCause::of(&failed),
-            NetCause::ProxyCommand(vec!["command not found".into()])
+            Failure::network("db".into(), &failed),
+            Failure::Network {
+                label: "db".into(),
+                message: "ProxyCommand: command not found: unexpected end of file".into(),
+                cause: NetCause::ProxyCommand(vec!["command not found".into()]),
+            }
         );
     }
 
@@ -850,11 +973,12 @@ mod tests {
             "failed to lookup address information: nodename nor servname provided, or not known",
             "failed to lookup address information: Name or service not known",
         ] {
-            let e = Err::<(), _>(anyhow!("{words}"))
-                .context("db.example")
-                .unwrap_err();
+            let e = connecting(io::Error::other(words));
             assert_eq!(NetCause::of(&e), NetCause::NotFound);
         }
-        assert_eq!(NetCause::of(&anyhow!("something else")), NetCause::Other);
+        assert_eq!(
+            NetCause::of(&Error::Other("something else".into())),
+            NetCause::Other
+        );
     }
 }

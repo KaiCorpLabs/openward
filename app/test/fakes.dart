@@ -245,6 +245,20 @@ class FakeVaelik extends Fake implements Vaelik {
       if (p.name != name) p,
   ];
 
+  /// Where it tells of its changes. At once, for the core tells of each one
+  /// before it answers who made it (`integration_test/ffi_test.dart`).
+  // Closed with the test.
+  // ignore: close_sinks
+  final vaultEvents = StreamController<bool>.broadcast(sync: true);
+
+  /// The vault changed: each fake says so in what writes to it.
+  void tellChange() => vaultEvents.add(true);
+  @override
+  Stream<bool> watchVault() {
+    count('watchVault');
+    return vaultEvents.stream;
+  }
+
   List<HostView> hostList = [];
   List<GroupView> groupList = [];
   List<TransferView> transferList = [];

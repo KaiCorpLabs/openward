@@ -43,10 +43,11 @@ reuse the old value. Locking revokes prompt tickets and prevents late saving.
 
 SQLite `user_version = 3` is committed with FULL synchronization **before**
 auxiliary data is encrypted, or in the same transaction as the first Secret.
-Format3 has format2's tables/header/envelopes. D3–D5 clients reject version3;
+Format3 has format2's tables/header/envelopes. Older clients reject it;
 otherwise they could overwrite an encrypted local document with plaintext.
-This app accepts format2 and format3; format2 is upgraded on app unlock. The
-legacy migration still stages and verifies format2 before installation, then
+This app accepts [formats 2 to 4](vault-sqlite-v2.md#formats-3-and-4); 2 becomes 3
+on unlock, and 4 stays. The legacy migration still stages and verifies format 2, or
+4 with a key of the system's keyring, before installation, then
 D6 runs before the unlocked state is published. There is no downgrade path.
 
 A new random key per recording is wrapped by a device-local key derived using

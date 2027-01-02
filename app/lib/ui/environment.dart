@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../core/systems.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
+import '../core/palette.dart' show TermPalette;
 import 'svg_path.dart';
 import 'system_logos.dart';
 import 'tokens.dart';
@@ -344,6 +345,62 @@ class EnvTag extends StatelessWidget {
             height: 1.15,
             fontWeight: OwWeight.strong,
             color: colors.fg,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Full environment name, including if the visible field is truncated.
+/// Plain text on a card, a softly tinted chip beside a destination.
+class EnvironmentName extends StatelessWidget {
+  const EnvironmentName(
+    this.env, {
+    super.key,
+    this.plain = false,
+    this.compact = false,
+    this.background,
+  });
+  final Color? background;
+  final EnvironmentView env;
+  final bool plain;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = context.ow;
+    final mark = shownEnv(context.l10n, env);
+    final tone = envColors(ow.colors, mark.color);
+    // A bare label may sit on a selected card or a bright active tab.
+    final surface = plain ? (background ?? ow.colors.raised) : tone.soft;
+    final ink = TermPalette.ensureContrast(tone.fg, surface, 4.6);
+    return Tooltip(
+      message: mark.name,
+      excludeFromSemantics: true,
+      child: Container(
+        padding: plain
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(
+                horizontal: OwSpace.s4,
+                vertical: OwSpace.s2,
+              ),
+        decoration: plain
+            ? null
+            : BoxDecoration(
+                color: tone.soft,
+                borderRadius: BorderRadius.circular(ow.shape.radiusSmall),
+              ),
+        child: Text(
+          compact && mark.short.isNotEmpty ? mark.short : mark.name,
+          semanticsLabel: mark.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: OwText.small,
+            fontWeight: OwWeight.medium,
+            height: 1.2,
+            color: ink,
           ),
         ),
       ),

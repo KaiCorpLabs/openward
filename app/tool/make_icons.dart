@@ -16,6 +16,8 @@ const _svg = '../assets/brand/vaelik/svg';
 const _sizes = [16, 24, 32, 48, 64, 128, 256, 512, 1024];
 const _macSizes = [16, 32, 64, 128, 256, 512, 1024];
 const _icoSizes = [16, 24, 32, 48, 64, 128, 256];
+// Besides linux/vaelik.png, which the package also carries as the 512 one.
+const _linuxSizes = [48, 128, 256];
 
 const _graphite = Color(0xFF12161B);
 const _bone = Color(0xFFF3F0EA);
@@ -332,6 +334,12 @@ void main() {
         }
         await _write('windows/runner/resources/app_icon.ico', ico);
         await _write('linux/vaelik.png', pngs[512]!);
+        for (final size in _linuxSizes) {
+          await _write(
+            'linux/icons/hicolor/${size}x$size/apps/com.hesperialabs.vaelik.png',
+            pngs[size]!,
+          );
+        }
       }
     }
   });

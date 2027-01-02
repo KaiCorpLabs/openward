@@ -107,7 +107,7 @@ Linux, Windows y el macOS de la CI: en el §6.1.
 
 ### 6.1 En la CI
 
-[Ejecución 42606374587](https://github.com/KaiCorpLabs/openward/actions/runs/42606374587), con 2000 llamadas. En los tres sistemas pasan las 32 comprobaciones (vectores e interoperabilidad). Tiempos en µs, mediana y p95 entre paréntesis:
+[Ejecución 42606374587](https://github.com/hesperialabs/vaelik/actions/runs/42606374587), con 2000 llamadas. En los tres sistemas pasan las 32 comprobaciones (vectores e interoperabilidad). Tiempos en µs, mediana y p95 entre paréntesis:
 
 | | Sellar X25519 | Abrir X25519 | Sellar X-Wing | Abrir X-Wing | Par X-Wing |
 |---|---|---|---|---|---|

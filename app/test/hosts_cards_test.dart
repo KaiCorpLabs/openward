@@ -5,10 +5,8 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
-import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/hosts/hosts_page.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/ui/themes.dart';
@@ -245,10 +243,8 @@ void main() {
       for (final h in core.hostList)
         if (h.id != 'host2') h,
     ];
-    ProviderScope.containerOf(tester.element(find.byType(HostsPage)))
-        .read(libraryProvider.notifier)
-        .refresh();
-    await tester.pump();
+    core.tellChange();
+    await tester.pump(const Duration(milliseconds: 40));
     expect(card('host2'), findsNothing);
     expect(focused(), isNull);
     await press(tester, LogicalKeyboardKey.arrowDown);

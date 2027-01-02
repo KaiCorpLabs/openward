@@ -11,11 +11,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/settings/open.dart';
 import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/terminal/controller.dart';
-import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/terminal/send_target.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
 import 'package:vaelik/window/shortcut_table.dart';
@@ -108,6 +109,9 @@ class _Session extends PhoneSession {
   final wheels = <int>[];
   final selecting = <String>[];
 
+  /// Where each drag of the selection got to, and whether it is a block.
+  final drags = <(Offset, bool)>[];
+
   /// What the next look finds.
   TermFrame? next;
   @override
@@ -179,7 +183,11 @@ class _Session extends PhoneSession {
     required double x,
     required double y,
     required bool rectangle,
-  }) => selecting.add('drag');
+  }) {
+    selecting.add('drag');
+    drags.add((Offset(x, y), rectangle));
+  }
+
   @override
   void selectRelease({required double x, required double y}) =>
       selecting.add('release');
@@ -1071,6 +1079,102 @@ void main() {
       await endPhone(tester);
     });
 
+    testWidgets('that stays after a pinch moves the lines, and two are no '
+        'tap nor a long press', (tester) async {
+      final (c, session) = await open(tester);
+      // The keyboard is away: a tap would bring it.
+      tester.testTextInput.hide();
+      final zoom = c.zoom;
+      final a = await tester.startGesture(at, pointer: 31);
+      await tester.pump(const Duration(milliseconds: 100));
+      final b = await tester.startGesture(
+        at + const Offset(100, 0),
+        pointer: 32,
+      );
+      await tester.pump(kLongPressTimeout * 2);
+      expect(session.selecting, isEmpty);
+
+      // With a third one there is no zoom, until it goes.
+      final third = await tester.startGesture(
+        at + const Offset(0, 100),
+        pointer: 33,
+      );
+      await b.moveBy(const Offset(60, 0));
+      expect(c.zoom, zoom);
+      await third.up();
+      await b.moveBy(const Offset(1, 0));
+      expect(c.zoom, zoom + 1);
+
+      expect(session.wheels, isEmpty);
+      await b.up();
+      await a.moveBy(const Offset(0, 100));
+      final dragged = session.offset;
+      expect(dragged, greaterThan(0));
+      await a.up();
+      await settle(tester);
+      expect(session.offset, dragged);
+
+      final again = await tester.startGesture(at, pointer: 34);
+      final other = await tester.startGesture(
+        at + const Offset(100, 0),
+        pointer: 35,
+      );
+      await again.up();
+      await other.up();
+      await settle(tester);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(session.selecting, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('taken away halfway does nothing more', (tester) async {
+      final (_, session) = await open(tester);
+      tester.testTextInput.hide();
+      // Before it was a long press.
+      var finger = await tester.startGesture(at, pointer: 41);
+      await finger.cancel();
+      await tester.pump(kLongPressTimeout * 2);
+      expect(session.selecting, isEmpty);
+
+      // While it selects: what it selected stays, with no menu.
+      finger = await tester.startGesture(at, pointer: 42);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 20));
+      expect(session.selecting, ['press', 'drag']);
+      await finger.cancel();
+      await tester.pump(const Duration(seconds: 1));
+      expect(session.selecting, ['press', 'drag']);
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsNothing);
+
+      // While it drags the lines: it throws nothing.
+      finger = await tester.startGesture(at, pointer: 43);
+      for (var i = 1; i <= 8; i++) {
+        await finger.moveBy(
+          const Offset(0, 30),
+          timeStamp: Duration(milliseconds: 16 * i),
+        );
+      }
+      final dragged = session.offset;
+      expect(dragged, greaterThan(0));
+      await finger.cancel();
+      await settle(tester);
+      expect(session.offset, dragged);
+      expect(session.moves, isEmpty);
+
+      // Two of them: the next one is one again, and its tap a tap.
+      final a = await tester.startGesture(at, pointer: 44);
+      final b = await tester.startGesture(
+        at + const Offset(100, 0),
+        pointer: 45,
+      );
+      await a.cancel();
+      await b.cancel();
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.tapAt(at);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await endPhone(tester);
+    });
+
     testWidgets('at an end of the text sizes, one step back is one size', (
       tester,
     ) async {
@@ -1189,6 +1293,85 @@ void main() {
       expect(wheeled, greaterThan(caught));
       await settle(tester);
       expect(session.offset, wheeled);
+      expect(session.moves, isEmpty);
+      await endPhone(tester);
+    });
+  });
+
+  group('a mouse that selects past an edge', () {
+    const at = Offset(100, 300);
+    const step = Duration(milliseconds: 60);
+
+    testWidgets('moves the history while it is out, faster the further', (
+      tester,
+    ) async {
+      final (c, session) = await open(tester);
+      // A pager: for it the wheel is arrows.
+      c.altScreen = true;
+      final mouse = await tester.startGesture(
+        at,
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveTo(at + const Offset(0, 10));
+      await tester.pump(step * 3);
+      expect(session.selecting, ['press', 'drag']);
+      expect(session.moves, isEmpty);
+
+      // Just over the top: in the margin of the text.
+      await mouse.moveTo(const Offset(100, 5));
+      expect(session.moves, isEmpty, reason: 'not at once');
+      await tester.pump(step);
+      expect(session.moves, [1]);
+      final x = session.drags.last.$1.dx;
+      expect(session.drags.last, (Offset(x, 0), false));
+      await mouse.moveTo(const Offset(100, -800));
+      await tester.pump(step * 3);
+      expect(session.moves, [1, 6, 6, 6]);
+
+      session.moves.clear();
+      await mouse.moveTo(const Offset(100, 2000));
+      await tester.pump(step);
+      expect(session.moves, [-6]);
+      final height = rowsOf(c) * c.currentRenderer!.metrics.height;
+      expect(session.drags.last.$1.dy, moreOrLessEquals(height - 1));
+
+      // Back in, it stops.
+      session.moves.clear();
+      await mouse.moveTo(at);
+      await tester.pump(step * 3);
+      expect(session.moves, isEmpty);
+
+      // Alt selects a block, out there too.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await mouse.moveTo(const Offset(100, 5));
+      await tester.pump(step);
+      expect(session.moves, [1]);
+      expect(session.drags.last, (Offset(x, 0), true));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+
+      // Let go out there, it stops too.
+      session.moves.clear();
+      await mouse.up();
+      expect(session.selecting.last, 'release');
+      await tester.pump(step * 3);
+      expect(session.moves, isEmpty);
+      expect(session.selecting.last, 'release');
+      expect(session.wheels, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('moves nothing once the terminal is gone', (tester) async {
+      final (_, session) = await open(tester);
+      final mouse = await tester.startGesture(
+        at,
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveTo(const Offset(100, -50));
+      await tester.pump(step);
+      expect(session.moves, isNotEmpty);
+      await tester.pumpWidget(const SizedBox());
+      session.moves.clear();
+      await tester.pump(step * 3);
       expect(session.moves, isEmpty);
       await endPhone(tester);
     });

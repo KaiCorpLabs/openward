@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/highlight_rules.dart';
 import 'package:vaelik/terminal/cells.dart';
 import 'package:vaelik/terminal/frame.dart';
 import 'package:vaelik/terminal/highlight.dart';

@@ -23,9 +23,14 @@ class _Core extends FakeVaelik {
       previews.future;
 
   @override
-  Future<ImportReport> importSshConfig({String? file, List<String>? only}) {
+  Future<ImportReport> importSshConfig({
+    String? file,
+    List<String>? only,
+  }) async {
     asked.add(only);
-    return report.future;
+    final came = await report.future;
+    tellChange();
+    return came;
   }
 }
 
@@ -234,5 +239,111 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(es.reportNotEverything), findsOneWidget);
     expect(find.text(es.reportAgentForwards(0)), findsNothing);
+  });
+
+  group('what is picked', () {
+    Finder row(String alias) => find.widgetWithText(CheckboxListTile, alias);
+    Set<String> picked(WidgetTester tester, List<ImportPreview> previews) => {
+      for (final p in previews)
+        if (tester.widget<CheckboxListTile>(row(p.alias)).value!) p.alias,
+    };
+
+    Future<_Core> pick(
+      WidgetTester tester,
+      List<ImportPreview> previews,
+    ) async {
+      final core = await open(
+        tester,
+        (context, ref) => importSshConfig(context, ref, previews: previews),
+      );
+      await tester.pumpAndSettle();
+      return core;
+    }
+
+    Future<void> tap(WidgetTester tester, String alias) async {
+      await tester.tap(row(alias));
+      await tester.pumpAndSettle();
+    }
+
+    /// Imports `n` hosts: those that were asked of the core.
+    Future<List<String>> imported(
+      WidgetTester tester,
+      _Core core,
+      int n,
+    ) async {
+      await tester.tap(find.text(es.importN(n)));
+      await tester.pump();
+      core.report.complete(_report());
+      await tester.pumpAndSettle();
+      return core.asked.single!;
+    }
+
+    final chain = [
+      _host('web', jumps: ['inner']),
+      _host('inner', jumps: ['bastion']),
+      _host('bastion'),
+      _host('db'),
+    ];
+
+    testWidgets('a host brings all that it jumps through', (tester) async {
+      final core = await pick(tester, chain);
+      expect(picked(tester, chain), {'web', 'inner', 'bastion', 'db'});
+      await tap(tester, es.selectAll);
+      expect(picked(tester, chain), isEmpty);
+      final button = find.widgetWithText(FilledButton, es.importN(0));
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+
+      await tap(tester, 'web');
+      expect(picked(tester, chain), {'web', 'inner', 'bastion'});
+      expect(
+        await imported(tester, core, 3),
+        unorderedEquals(['web', 'inner', 'bastion']),
+      );
+    });
+
+    testWidgets('without a jump, whoever goes through it is left out', (
+      tester,
+    ) async {
+      final core = await pick(tester, chain);
+      await tap(tester, 'bastion');
+      expect(picked(tester, chain), {'db'});
+      expect(await imported(tester, core, 1), ['db']);
+    });
+
+    testWidgets('jumps that go round in a circle end', (tester) async {
+      final circle = [
+        _host('a', jumps: ['b']),
+        _host('b', jumps: ['a']),
+        _host('c'),
+      ];
+      await pick(tester, circle);
+      await tap(tester, 'a');
+      expect(picked(tester, circle), {'c'});
+      await tap(tester, 'b');
+      expect(picked(tester, circle), {'a', 'b', 'c'});
+    });
+
+    testWidgets('what was imported before is not, unless it brings tunnels', (
+      tester,
+    ) async {
+      final hosts = [
+        _host('web', jumps: ['old']),
+        _host('old', existing: true),
+        _host('tun', existing: true, tunnels: 2),
+      ];
+      final core = await pick(tester, hosts);
+      expect(picked(tester, hosts), {'web', 'tun'});
+      expect(find.text(es.selectedOf(2, 2)), findsOneWidget);
+      expect(
+        tester.widget<CheckboxListTile>(row('old')).onChanged,
+        isNull,
+        reason: 'it cannot be picked',
+      );
+      // Nor does the one that jumps through it pick it.
+      await tap(tester, 'web');
+      await tap(tester, 'web');
+      expect(picked(tester, hosts), {'web', 'tun'});
+      expect(await imported(tester, core, 2), unorderedEquals(['web', 'tun']));
+    });
   });
 }

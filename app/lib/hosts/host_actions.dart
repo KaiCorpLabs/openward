@@ -5,50 +5,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/host_address.dart';
 import '../core/errors.dart';
-import '../core/providers.dart';
+import '../core/library.dart';
 import '../import/import_dialog.dart';
 import '../l10n/l10n.dart';
-import '../src/rust/api/app.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
 import '../tunnels/tunnels.dart';
+import '../core/visible_text.dart' show visibleName;
 import '../ui/confirm.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_dialog.dart';
+import '../ui/widgets.dart' show monoStyle;
 import '../ui/environment.dart';
+import '../ui/notices.dart';
 import '../ui/undo.dart';
-import 'editor/serial_fields.dart';
 import 'editors.dart';
-import '../ui/tokens.dart' show OwSize;
+import '../ui/tokens.dart' show OwSize, OwSpace;
 
-/// How a host is reached, written out: `user@address` with the port when
-/// it is not 22, `telnet://address` with it when not 23, or a serial
-/// port with its speed and format.
-String hostAddress(HostView h) => switch (h.protocol) {
-  ProtocolKind.ssh =>
-    '${h.user.isEmpty ? '' : '${h.user}@'}${h.address}'
-        '${h.port == 22 ? '' : ':${h.port}'}',
-  ProtocolKind.telnet =>
-    'telnet://${h.address}${h.port == 23 ? '' : ':${h.port}'}',
-  ProtocolKind.serial =>
-    '${h.address} · ${h.serial?.baud ?? 9600} ${h.serial?.frame ?? '8N1'}',
-};
+export '../core/host_address.dart' show hostAddress, overSsh, destinationOf;
 
-/// What only SSH gives: files, tunnels, keys copied over, the server's
-/// system told.
-bool overSsh(HostView h) => h.protocol == ProtocolKind.ssh;
+/// What a host's system is called: as it says itself, or by its code.
+String systemText(AppLocalizations l, SystemView s) =>
+    s.name.isEmpty ? systemName(l, s.code) : s.name;
 
 /// The actions, for the widget at `context`.
 class HostActions {
   HostActions(this.context, this.ref)
-    : _library = ref.read(libraryProvider.notifier);
+    : _hosts = ref.read(hostsRepositoryProvider);
 
   final BuildContext context;
   final WidgetRef ref;
 
   /// Taken now: a change can end after the widget that asked for it is gone.
-  final LibraryNotifier _library;
-
-  void refresh() => _library.refresh();
+  final HostsRepository _hosts;
 
   void connect(HostView h) => ref.read(tabsProvider.notifier).openHost(h);
 
@@ -62,29 +54,23 @@ class HostActions {
   Future<void> toggleFavorite(HostView h) async {
     await runAction(
       context,
-      () => ref
-          .read(vaelikProvider)
-          .setFavorite(id: h.id, favorite: h.favorite == null),
+      () => _hosts.setFavorite(h.id, favorite: h.favorite == null),
     );
-    refresh();
   }
 
   Future<void> editHost({String? id, String? groupId}) async {
-    if (await showHostEditor(context, ref, id: id, groupId: groupId)) {
-      refresh();
-    }
+    await showHostEditor(context, ref, id: id, groupId: groupId);
   }
 
   /// A copy of `h` beside it, without the star, opened in its editor to
   /// tell it apart.
   Future<void> duplicate(HostView h) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     String? copy;
     final ok = await runAction(context, () async {
-      final s = app.host(id: h.id).spec;
-      copy = await app.createHost(
-        spec: HostSpec(
+      final s = _hosts.host(h.id).spec;
+      copy = await _hosts.createHost(
+        HostSpec(
           label: l.copyOfName(s.label),
           address: s.address,
           groupId: s.groupId,
@@ -95,7 +81,6 @@ class HostActions {
         ),
       );
     });
-    refresh();
     if (ok && copy != null && context.mounted) await editHost(id: copy);
   }
 
@@ -103,35 +88,27 @@ class HostActions {
   /// there; the notice takes it back to where it was.
   Future<void> moveToGroup(HostView h, String? groupId) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final group = groupId == null
         ? l.hostsNoGroup
         : ref.read(libraryProvider).group(groupId)?.name ?? '';
-    final ok = await runAction(context, () => _putInGroup(app, h.id, groupId));
-    refresh();
+    Future<void> put(String? groupId) => _putInGroup(h.id, groupId);
+    final ok = await runAction(context, () => put(groupId));
     if (!ok || messenger == null) return;
-    showUndoNotice(messenger, l.movedToGroup(h.label, group), () async {
-      try {
-        await _putInGroup(app, h.id, h.groupId);
-      } finally {
-        refresh();
-      }
-    });
+    showUndoNotice(
+      messenger,
+      l.movedToGroup(h.label, group),
+      () => put(h.groupId),
+    );
   }
 
   /// Everything else of the host stays as it is at that moment.
-  static Future<void> _putInGroup(
-    Vaelik app,
-    String id,
-    String? groupId,
-  ) async {
-    final d = app.host(id: id);
+  Future<void> _putInGroup(String id, String? groupId) async {
+    final d = _hosts.host(id);
     final s = d.spec;
-    await app.updateHost(
-      id: id,
-      rev: d.rev,
-      spec: HostSpec(
+    await _hosts.updateHost(
+      d,
+      HostSpec(
         label: s.label,
         address: s.address,
         groupId: groupId,
@@ -141,75 +118,55 @@ class HostActions {
         favorite: s.favorite,
         systemCode: s.systemCode,
       ),
-      base: s,
     );
   }
 
   Future<void> editGroup({String? id, String? parentId}) async {
-    if (await showGroupEditor(context, ref, id: id, parentId: parentId)) {
-      refresh();
-    }
+    await showGroupEditor(context, ref, id: id, parentId: parentId);
   }
 
-  Future<void> import() async {
-    await showImport(context, ref);
-    refresh();
-  }
+  Future<void> import() => showImport(context, ref);
 
   /// Asks first, saying what goes with it, and can be undone from the
   /// notice; a host others jump through stays.
   Future<void> delete(String id, String name, {required bool group}) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     final board = ref.read(tunnelBoardProvider);
     final messenger = ScaffoldMessenger.of(context);
     final ok = await confirmDestructive(
       context,
       title: group ? l.deleteGroupTitle(name) : l.deleteHostTitle(name),
       body: group
-          ? _groupLosses(l, app, id)
+          ? _groupLosses(l, id)
           : l.deleteHostBody(board.ofHost(id).length),
       action: l.delete,
       actionKey: const ValueKey('host.delete.confirm'),
     );
     if (!ok) return;
-    void refreshAll() {
-      refresh();
-      board.refresh();
-    }
-
     try {
-      await app.delete(id: id);
+      await _hosts.delete(id);
     } catch (e) {
-      refreshAll();
       final why = isVaultError(e, VaultErrorKind.inUse)
           ? l.hostInUse(name)
           : l.deleteFailed(errorReason(l, e));
       if (!messenger.mounted) return showLateError(why, e);
       return showErrorNotice(messenger, why, e);
     }
-    refreshAll();
     showUndoNotice(
       messenger,
       group ? l.groupDeleted(name) : l.hostDeleted(name),
-      () async {
-        try {
-          await app.undoDelete(id: id);
-        } finally {
-          refreshAll();
-        }
-      },
+      () => _hosts.undoDelete(id),
       // The core forgets what was deleted.
       untilLock: true,
     );
   }
 
   /// What deleting a group does to what is in it.
-  String _groupLosses(AppLocalizations l, Vaelik app, String id) {
+  String _groupLosses(AppLocalizations l, String id) {
     final hosts = ref.read(libraryProvider).countUnder(id);
     SettingsSpec? own;
     try {
-      own = app.group(id: id).spec.settings;
+      own = _hosts.group(id).spec.settings;
     } catch (_) {
       // Not known: better to warn of a loss that is not.
     }
@@ -239,26 +196,71 @@ class HostActions {
   /// now if it is connected; says what came of it.
   Future<void> findOutSystem(HostView h) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     final messenger = ScaffoldMessenger.of(context);
+    if (Vigia.of(context)) {
+      // This choice persists for this host. Show both the scope and the
+      // exact endpoint before running anything on a server.
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => VigiaDialog(
+          title: l.findOutSystem,
+          icon: Glyph.monitor,
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: OwSpace.s10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(visibleName(destinationOf(h)), style: monoStyle(context)),
+                if (h.environment case final env?) ...[
+                  const SizedBox(height: OwSpace.s3),
+                  EnvironmentName(env),
+                ],
+                const SizedBox(height: OwSpace.s6),
+                Text(l.vigiaSystemBody(visibleName(h.label))),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.cancel),
+            ),
+            VigiaButton(
+              l.vigiaSystemEnable,
+              key: const ValueKey('vigia.system.enable'),
+              tone: VigiaTone.primary,
+              onPressed: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !context.mounted) return;
+      final current = ref.read(libraryProvider).host(h.id);
+      if (current == null ||
+          current.address != h.address ||
+          current.user != h.user ||
+          current.port != h.port ||
+          current.label != h.label ||
+          current.environment != h.environment ||
+          !overSsh(current)) {
+        showAnswerNotice(messenger, l.vigiaHostChanged);
+        return;
+      }
+    }
     String text;
     try {
-      if (await app.readOsRelease(id: h.id)) {
-        final s = app.host(id: h.id).system;
+      if (await _hosts.readOsRelease(h.id)) {
+        final s = _hosts.host(h.id).system;
         text = systemKnown(s?.code)
-            ? l.systemTold(
-                h.label,
-                s!.name.isEmpty ? systemName(l, s.code) : s.name,
-              )
+            ? l.systemTold(h.label, systemText(l, s!))
             : l.systemStillUnknown(h.label);
       } else {
         text = l.systemOnNextConnection(h.label);
       }
     } catch (e) {
-      refresh();
       return showErrorNotice(messenger, saveErrorText(l, e), e);
     }
-    refresh();
     showAnswerNotice(messenger, text);
   }
 

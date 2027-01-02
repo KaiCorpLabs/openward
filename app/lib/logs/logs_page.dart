@@ -10,24 +10,27 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart';
+import '../core/keys.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
-import '../hosts/hosts_page.dart' show FilterPill;
+import '../core/vault_state.dart';
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
-import '../security/state.dart';
-import '../settings/settings_page.dart' show SettingsSection, openSettings;
+import '../settings/open.dart';
 import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/app.dart' show Vaelik;
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
-import '../terminal/keys.dart';
+import '../tabs/tabs.dart' show tabsProvider, PageKind;
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
+import '../ui/filter_pill.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/widgets.dart';
 import 'log_viewer.dart';
 import 'logs.dart';
@@ -181,7 +184,12 @@ class _LogsPageState extends ConsumerState<LogsPage> {
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
       items: [
-        if (e.recorded) item('open', l.logsOpen, () => _open(e)),
+        if (e.recorded)
+          item(
+            'open',
+            Vigia.of(context) ? l.vigiaLogsPlay : l.logsOpen,
+            () => _open(e),
+          ),
         if (e.place != LogPlace.local)
           item('connect', l.logsConnectAgain, () => connectAgain(ref, e)),
         const PopupMenuDivider(),
@@ -246,11 +254,19 @@ class _LogsPageState extends ConsumerState<LogsPage> {
         shown.where((e) => e.id == _selected).firstOrNull ?? shown.firstOrNull;
     // The one chosen may not be there any more: its match goes with it.
     final hit = selected?.id == _selected ? _hit : null;
+    final desktop = Vigia.of(context);
     final top = [
       _header(context, entries),
       const SizedBox(height: OwSpace.s7),
       if (entries.isNotEmpty) ...[
-        _searchField(context, found),
+        if (!desktop || searching || entries.any((e) => e.recorded))
+          _searchField(context, found)
+        else
+          Text(
+            context.l10n.vigiaLogsRecords,
+            key: const ValueKey('logs.metadata'),
+            style: TextStyle(color: c.textMuted, fontSize: OwText.body),
+          ),
         const SizedBox(height: OwSpace.s6),
         _filters(context, searching ? shown : entries),
         const SizedBox(height: OwSpace.s6),
@@ -258,16 +274,21 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     ];
     // A phone on its side has no height for them and the logs: they scroll
     // away with the list.
-    final short = shortLayout(context);
+    final scale = MediaQuery.textScalerOf(context);
+    final short =
+        shortLayout(context) ||
+        (desktop && MediaQuery.sizeOf(context).height < scale.scale(450));
     return ColoredBox(
       color: c.surface,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          OwSpace.s14,
-          OwSpace.s11,
-          OwSpace.s14,
-          OwSpace.s6,
-        ),
+        padding: desktop
+            ? libraryPadding(context).copyWith(bottom: OwSpace.s6)
+            : const EdgeInsets.fromLTRB(
+                OwSpace.s14,
+                OwSpace.s11,
+                OwSpace.s14,
+                OwSpace.s6,
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -282,7 +303,12 @@ class _LogsPageState extends ConsumerState<LogsPage> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    final narrow = short || box.maxWidth < 760;
+                    final narrow =
+                        short ||
+                        (desktop
+                            ? box.maxWidth < scale.scale(800) ||
+                                  box.maxHeight < scale.scale(375)
+                            : box.maxWidth < 760);
                     final list = RowsFocus(
                       child: _list(
                         context,
@@ -301,7 +327,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
                         Expanded(child: list),
                         const SizedBox(width: OwSpace.s8),
                         SizedBox(
-                          width: 360,
+                          width: desktop ? scale.scale(354) : 360,
                           child: selected == null
                               ? const SizedBox()
                               : _Preview(
@@ -331,18 +357,22 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     final config = ref.watch(logsConfigProvider);
     final size = formatSize(l, usage.bytes.toInt());
     // All of them, whatever is filtered below: as the size is.
+    final desktop = Vigia.of(context);
     final summary = Text(
       [
-        l.logsCount(entries.length),
+        desktop ? sessionCounts(l, usage) : l.logsCount(entries.length),
         config.maxBytes > BigInt.zero
             ? l.logsBytesOf(size, formatSize(l, config.maxBytes.toInt()))
             : size,
         if (config.keepDays > 0) l.logsKeptFor(config.keepDays),
       ].join(' · '),
       key: const ValueKey('logs.summary'),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+      maxLines: desktop ? null : 2,
+      overflow: desktop ? TextOverflow.visible : TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: desktop ? OwText.lead : OwText.small,
+        color: c.textMuted,
+      ),
     );
     final title = Semantics(
       header: true,
@@ -354,6 +384,36 @@ class _LogsPageState extends ConsumerState<LogsPage> {
         // On a phone, or in a narrow window, there is no line for the three.
         final narrow =
             box.maxWidth < 620 * MediaQuery.textScalerOf(context).scale(1);
+        if (desktop) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: VigiaHeading(l.logs)),
+                  if (narrow)
+                    VigiaAction(
+                      Glyph.settings2,
+                      l.logsSettings,
+                      key: const ValueKey('logs.settings'),
+                      onPressed: settings,
+                      outlined: true,
+                    )
+                  else
+                    VigiaButton(
+                      l.logsSettings,
+                      key: const ValueKey('logs.settings'),
+                      onPressed: settings,
+                      icon: Glyph.settings2,
+                    ),
+                ],
+              ),
+              const SizedBox(height: OwSpace.s5),
+              summary,
+              const SizedBox(height: OwSpace.s4),
+            ],
+          );
+        }
         final button = narrow
             ? IconButton(
                 key: const ValueKey('logs.settings'),
@@ -391,12 +451,22 @@ class _LogsPageState extends ConsumerState<LogsPage> {
 
   Widget _empty(BuildContext context) {
     final l = context.l10n;
+    final desktop = Vigia.of(context);
     return Center(
       child: SingleChildScrollView(
         child: OwEmptyState(
           icon: Icons.history,
           title: l.logsEmptyTitle,
-          body: l.logsEmptyBody,
+          body: desktop ? l.vigiaLogsRecords : l.logsEmptyBody,
+          action: desktop
+              ? VigiaButton(
+                  l.vigiaViewHosts,
+                  icon: Glyph.server,
+                  key: const ValueKey('vigia.logs.hosts'),
+                  onPressed: () =>
+                      ref.read(tabsProvider.notifier).openPage(PageKind.hosts),
+                )
+              : null,
         ),
       ),
     );
@@ -422,36 +492,68 @@ class _LogsPageState extends ConsumerState<LogsPage> {
           _runSearch();
         },
       },
-      child: TextField(
-        key: const ValueKey('logs.search'),
-        controller: _query,
-        // A finger comes to tap a log; the keyboard would cover them.
-        autofocus: !touchFirst,
-        onChanged: _onQuery,
-        onSubmitted: (_) => _runSearch(),
-        style: const TextStyle(fontSize: OwText.body),
-        decoration: InputDecoration(
-          isDense: OwSize.dense,
-          hintText: l.logsSearchHint,
-          prefixIcon: Icon(Icons.search, size: 16, color: c.textSubtle),
-          prefixIconConstraints: const BoxConstraints(minWidth: 36),
-          suffixIcon: status == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(right: OwSpace.s5),
-                  child: Text(
-                    status,
-                    key: const ValueKey('logs.search.status'),
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: c.textMuted,
+      child: Vigia.of(context)
+          ? OwFilterField(
+              bar: true,
+              fieldKey: const ValueKey('logs.search'),
+              controller: _query,
+              hint: l.vigiaLogsSearch,
+              autofocus: !touchFirst,
+              onChanged: _onQuery,
+              onSubmitted: (_) => _runSearch(),
+              suffix: status == null
+                  ? null
+                  : Semantics(
+                      liveRegion: true,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width * .28,
+                        ),
+                        child: Text(
+                          status,
+                          key: const ValueKey('logs.search.status'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textMuted,
+                            fontSize: OwText.small,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+            )
+          : TextField(
+              key: const ValueKey('logs.search'),
+              controller: _query,
+              // A finger comes to tap a log; the keyboard would cover them.
+              autofocus: !touchFirst,
+              onChanged: _onQuery,
+              onSubmitted: (_) => _runSearch(),
+              style: const TextStyle(fontSize: OwText.body),
+              decoration: InputDecoration(
+                isDense: OwSize.dense,
+                hintText: l.logsSearchHint,
+                prefixIcon: Icon(Icons.search, size: 16, color: c.textSubtle),
+                prefixIconConstraints: const BoxConstraints(minWidth: 36),
+                suffixIcon: status == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(right: OwSpace.s5),
+                        child: Text(
+                          status,
+                          key: const ValueKey('logs.search.status'),
+                          style: TextStyle(
+                            fontSize: OwText.small,
+                            color: c.textMuted,
+                          ),
+                        ),
+                      ),
+                suffixIconConstraints: const BoxConstraints(minHeight: 0),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: OwSpace.s5,
                 ),
-          suffixIconConstraints: const BoxConstraints(minHeight: 0),
-          contentPadding: const EdgeInsets.symmetric(vertical: OwSpace.s5),
-        ),
-      ),
+              ),
+            ),
     );
   }
 
@@ -493,7 +595,11 @@ class _LogsPageState extends ConsumerState<LogsPage> {
         runSpacing: 6,
         children: [
           pill(_Show.all, l.logsAll),
-          if (count(_Show.recorded) > 0) pill(_Show.recorded, l.logsRecorded),
+          if (count(_Show.recorded) > 0)
+            pill(
+              _Show.recorded,
+              Vigia.of(context) ? l.vigiaWithRecording : l.logsRecorded,
+            ),
           if (count(_Show.saved) > 0)
             pill(_Show.saved, l.logsSaved, star: true),
           for (final (env, n)
@@ -622,7 +728,9 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   Widget _searchNote() => Padding(
     padding: const EdgeInsets.all(OwSpace.s6),
     child: Text(
-      context.l10n.logsSearchNote,
+      Vigia.of(context)
+          ? context.l10n.vigiaLogsSearchNote
+          : context.l10n.logsSearchNote,
       style: TextStyle(
         fontSize: OwText.small,
         color: context.ow.colors.textMuted,
@@ -744,6 +852,7 @@ class _RowState extends State<_Row> {
     final c = ow.colors;
     final e = widget.entry;
     final selected = widget.selected;
+    final desktop = Vigia.of(context);
     final env = logEnv(e);
     final open = e.end == LogEnd.open;
     // In full screen, as in tmux: no text, and no commands to count.
@@ -764,7 +873,11 @@ class _RowState extends State<_Row> {
       LogEnd.open => (l.logsOpenEntry, c.textMuted, null),
       LogEnd.lost => (l.logsCut, c.warn, Icons.warning_amber_rounded),
       LogEnd.appQuit => (l.logsAppQuit, c.warn, Icons.warning_amber_rounded),
-      LogEnd.closed when !e.recorded => (l.logsNotRecorded, c.textMuted, null),
+      LogEnd.closed when !e.recorded => (
+        desktop ? l.vigiaLogsOff : l.logsNotRecorded,
+        c.textMuted,
+        null,
+      ),
       LogEnd.closed when noText => (l.logsNoText, c.textMuted, null),
       LogEnd.closed => (l.logsCommands(e.commands), c.textMuted, null),
     };
@@ -783,7 +896,11 @@ class _RowState extends State<_Row> {
               _menuUnder(context),
       },
       child: Material(
-        color: selected ? c.selected : Colors.transparent,
+        color: selected
+            ? desktop
+                  ? c.accentSoft
+                  : c.selected
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(ow.shape.radius),
         // The button beside what opens it, not in it: with the pointer on
         // one, the other does not light.
@@ -798,54 +915,87 @@ class _RowState extends State<_Row> {
                 onTapCancel: _clicks.cancel,
                 onTap: _tap,
                 child: Opacity(
-                  opacity: e.recorded || open ? 1 : 0.8,
+                  opacity: desktop || e.recorded || open ? 1 : 0.8,
                   child: Container(
                     constraints: BoxConstraints(minHeight: OwSize.control(0)),
                     padding: EdgeInsets.fromLTRB(
                       OwSpace.s6,
-                      OwSpace.s4,
+                      desktop ? OwSpace.s6 : OwSpace.s4,
                       more ? OwSpace.s2 : OwSpace.s6,
-                      OwSpace.s4,
+                      desktop ? OwSpace.s6 : OwSpace.s4,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SystemBadge(code: logSystem(e), env: env, size: 22),
+                        SystemBadge(
+                          code: logSystem(e),
+                          env: env,
+                          size: desktop ? OwSpace.s16 : 22,
+                        ),
                         const SizedBox(width: OwSpace.s6),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
+                              if (desktop)
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: OwSpace.s4,
+                                  runSpacing: OwSpace.s2,
+                                  children: [
+                                    Text(
                                       logLabel(l, e),
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontWeight: FontWeight.w500,
+                                        fontWeight: OwWeight.strong,
+                                        fontSize: OwText.title,
                                       ),
                                     ),
-                                  ),
-                                  if (env != null) ...[
-                                    const SizedBox(width: OwSpace.s4),
-                                    EnvChip(env),
+                                    if (env != null) EnvironmentName(env),
+                                    if (e.saved)
+                                      VigiaIcon(
+                                        Glyph.star,
+                                        filled: true,
+                                        color: c.warn,
+                                        semanticLabel: l.logSaved,
+                                        size: OwIcon.small,
+                                      ),
+                                    if (e.tmux)
+                                      Pill('tmux', tone: PillTone.warm),
                                   ],
-                                  if (e.saved) ...[
-                                    const SizedBox(width: OwSpace.s3),
-                                    Icon(
-                                      Icons.star,
-                                      size: 14,
-                                      color: c.warn,
-                                      semanticLabel: l.logSaved,
+                                )
+                              else
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        logLabel(l, e),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
                                     ),
+                                    if (env != null) ...[
+                                      const SizedBox(width: OwSpace.s4),
+                                      EnvChip(env),
+                                    ],
+                                    if (e.saved) ...[
+                                      const SizedBox(width: OwSpace.s3),
+                                      Icon(
+                                        Icons.star,
+                                        size: 14,
+                                        color: c.warn,
+                                        semanticLabel: l.logSaved,
+                                      ),
+                                    ],
+                                    if (e.tmux) ...[
+                                      const SizedBox(width: OwSpace.s3),
+                                      Pill('tmux', tone: PillTone.warm),
+                                    ],
                                   ],
-                                  if (e.tmux) ...[
-                                    const SizedBox(width: OwSpace.s3),
-                                    Pill('tmux', tone: PillTone.warm),
-                                  ],
-                                ],
-                              ),
+                                ),
                               Text(
                                 second,
                                 maxLines: 1,
@@ -1096,7 +1246,11 @@ class _PreviewState extends ConsumerState<_Preview> {
         children: [
           Row(
             children: [
-              SystemBadge(code: logSystem(e), env: env, size: 24),
+              SystemBadge(
+                code: logSystem(e),
+                env: env,
+                size: Vigia.of(context) ? OwSpace.s18 : 24,
+              ),
               const SizedBox(width: OwSpace.s5),
               Expanded(
                 child: Column(
@@ -1181,7 +1335,7 @@ class _PreviewState extends ConsumerState<_Preview> {
           ],
           if (!e.recorded)
             Text(
-              l.logsNoRecording,
+              Vigia.of(context) ? l.vigiaLogsNoRecording : l.logsNoRecording,
               style: TextStyle(fontSize: OwText.small, color: c.textMuted),
             )
           else
@@ -1193,14 +1347,29 @@ class _PreviewState extends ConsumerState<_Preview> {
               spacing: OwSpace.s4,
               runSpacing: OwSpace.s4,
               children: [
-                if (e.recorded)
+                if (e.recorded && Vigia.of(context))
+                  VigiaButton(
+                    hit == null ? l.vigiaLogsPlay : l.vigiaLogsHere,
+                    key: const ValueKey('logs.open'),
+                    onPressed: () => widget.onOpen(hit?.at),
+                    icon: Glyph.play,
+                    tone: VigiaTone.primary,
+                  )
+                else if (e.recorded)
                   FilledButton.icon(
                     key: const ValueKey('logs.open'),
                     onPressed: () => widget.onOpen(hit?.at),
                     icon: const Icon(Icons.subject, size: 16),
                     label: Text(hit == null ? l.logsOpen : l.logsOpenHere),
                   ),
-                if (e.place != LogPlace.local)
+                if (e.place != LogPlace.local && Vigia.of(context))
+                  VigiaButton(
+                    l.logsConnectAgain,
+                    key: const ValueKey('logs.connect'),
+                    onPressed: () => connectAgain(ref, e),
+                    icon: Glyph.rotateCcw,
+                  )
+                else if (e.place != LogPlace.local)
                   OutlinedButton.icon(
                     key: const ValueKey('logs.connect'),
                     onPressed: () => connectAgain(ref, e),

@@ -7,12 +7,8 @@ import '../src/rust/api/app.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart' show ProtocolKind;
-import 'errors.dart';
 import 'address.dart';
-
-/// Rises when the core changed saved hosts by itself (a connection told a
-/// host's system): the library reads them again.
-final hostsChanged = ValueNotifier<int>(0);
+import 'errors.dart';
 
 /// Saved hosts a connection just found not to tell their system, which do
 /// not read `/etc/os-release`: the window offers to.
@@ -277,7 +273,7 @@ abstract class ConnectionController extends ChangeNotifier {
       case SessionEventKind.hops:
         hopRttMs = e.hopRttMs;
       case SessionEventKind.hostsChanged:
-        hostsChanged.value++;
+        // What was learned of them is in the vault, which tells of it.
         if (e.unknownSystems.isNotEmpty) {
           systemsNotTold.value = e.unknownSystems;
         }

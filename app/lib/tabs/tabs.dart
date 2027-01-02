@@ -5,15 +5,15 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/errors.dart' show appMessenger, appNavigator, reportUncaught;
+import '../core/library.dart';
 import '../core/local_documents.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_state.dart' show vaultVisible;
 import '../history/history.dart' show historyPlace;
 import '../home/recent.dart';
 import '../l10n/l10n.dart';
-import '../security/state.dart' show vaultVisible;
 import '../sftp/sftp_controller.dart';
 import '../sftp/transfers.dart';
 import '../snippets/snippets.dart'
@@ -25,10 +25,10 @@ import '../snippets/snippets.dart'
         snippetDestination,
         tellNotSent,
         terminalNames;
-import '../src/rust/api/app.dart' show Vaelik;
 import '../src/rust/api/vault.dart';
 import '../terminal/controller.dart';
-import '../terminal/visible_text.dart' show visibleName;
+import '../core/visible_text.dart' show visibleName;
+import '../ui/notices.dart' show appMessenger, appNavigator, reportUncaught;
 import 'panes.dart';
 
 export 'panes.dart' show DropSide, Pane, PaneNode, PaneSplit, Panes, paneNames;
@@ -61,6 +61,7 @@ final class SftpTab extends OpenTab {
 
 enum PageKind {
   hosts,
+  sessions,
   settings,
   tunnels,
   identities,
@@ -411,9 +412,14 @@ class TabsNotifier extends Notifier<TabsState> {
 
   /// Whether `hostId`'s sessions stay in tmux; null when that cannot be
   /// told because it, its group or its identity is damaged.
-  bool? _persists(Vaelik app, String hostId) {
+  bool? _persists(String hostId) {
     try {
-      return app.host(id: hostId).effective.persistentSession == true;
+      return ref
+              .read(hostsRepositoryProvider)
+              .host(hostId)
+              .effective
+              .persistentSession ==
+          true;
     } on VaultError catch (e) {
       return e.kind == VaultErrorKind.damaged ? null : false;
     }
@@ -421,9 +427,14 @@ class TabsNotifier extends Notifier<TabsState> {
 
   /// Whether `hostId` says that its sessions do not stay in tmux: not when
   /// what it says cannot be read.
-  bool _turnedOff(Vaelik app, String hostId) {
+  bool _turnedOff(String hostId) {
     try {
-      return app.host(id: hostId).effective.persistentSession != true;
+      return ref
+              .read(hostsRepositoryProvider)
+              .host(hostId)
+              .effective
+              .persistentSession !=
+          true;
     } on VaultError {
       return false;
     }
@@ -458,7 +469,7 @@ class TabsNotifier extends Notifier<TabsState> {
       final app = ref.read(vaelikProvider);
       if (!vaultVisible(app.securityState()) ||
           ref.read(libraryProvider).host(c.hostId!) == null ||
-          _persists(app, c.hostId!) != true) {
+          _persists(c.hostId!) != true) {
         return;
       }
       c.savedTmux = p.session;
@@ -468,7 +479,7 @@ class TabsNotifier extends Notifier<TabsState> {
       // and authentication failures keep the bookmark for the next attempt.
       // So does the setting turned off meanwhile: the server is not asked
       // then, and what runs there may go on.
-      if (!_turnedOff(ref.read(vaelikProvider), c.hostId!)) {
+      if (!_turnedOff(c.hostId!)) {
         _saveTmux(c.savedTmux!, null);
       }
       c.savedTmux = null;
@@ -548,7 +559,7 @@ class TabsNotifier extends Notifier<TabsState> {
       for (final MapEntry(key: name, value: (host: hostId, :ending))
           in saved.entries) {
         if (open.contains(name)) continue;
-        final persists = _persists(app, hostId);
+        final persists = _persists(hostId);
         if (persists == null) {
           // Set aside is not deleted: it may open at another try.
           damaged = true;

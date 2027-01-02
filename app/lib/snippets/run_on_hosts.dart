@@ -7,13 +7,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/providers.dart';
+import '../core/library.dart';
+import '../core/visible_text.dart';
 import '../hosts/host_actions.dart' show hostAddress;
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
-import '../terminal/visible_text.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart' show heightForText;
 import 'snippets.dart';

@@ -6,14 +6,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../history/history.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../settings/setting_row.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_dialog.dart';
 import '../ui/widgets.dart';
-import 'state.dart';
 import 'credentials.dart';
 import 'backups.dart';
 import 'failure.dart';
@@ -304,7 +308,8 @@ class _Note extends StatelessWidget {
 enum _Step { password, kit, confirm }
 
 class VaultSetup extends ConsumerStatefulWidget {
-  const VaultSetup({this.regenerate = false, super.key});
+  const VaultSetup({this.regenerate = false, this.firstUse = false, super.key});
+  final bool firstUse;
   final bool regenerate;
   @override
   ConsumerState<VaultSetup> createState() => _VaultSetupState();
@@ -488,44 +493,87 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      title: Text(widget.regenerate ? l.vaultRegenerateKit : l.vaultEnable),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ...switch (step) {
-                _Step.password => _password(l),
-                _Step.kit => _kit(l),
-                _Step.confirm => _groups(l),
-              },
-              if (error case final text?) VaultFailure(text, cause: cause),
-            ],
+    final desktop = Vigia.of(context);
+    final body = SingleChildScrollView(
+      key: desktop ? ValueKey(step) : null,
+      padding: desktop
+          ? const EdgeInsets.symmetric(vertical: OwSpace.s10)
+          : EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...switch (step) {
+            _Step.password => _password(l),
+            _Step.kit => _kit(l),
+            _Step.confirm => _groups(l),
+          },
+          if (error case final text?) VaultFailure(text, cause: cause),
+        ],
+      ),
+    );
+    final actions = <Widget>[
+      TextButton(
+        onPressed: busy ? null : () => Navigator.of(context).pop(),
+        child: Text(l.vaultCancel),
+      ),
+      OwBusyButton(
+        key: const ValueKey('vault.setup.next'),
+        busy: busy,
+        onPressed: ready ? advance : null,
+        label: switch (step) {
+          _Step.password =>
+            desktop
+                ? l.vigiaPrepareKit
+                : widget.regenerate
+                ? l.vaultRegenerateKit
+                : l.vaultEnable,
+          _Step.kit => l.vaultKitContinue,
+          _Step.confirm =>
+            widget.regenerate ? l.vaultConfirmReplacement : l.vaultConfirmKit,
+        },
+        busyLabel: doing,
+      ),
+    ];
+    if (desktop) {
+      return VigiaDialog(
+        icon: Glyph.shieldCheck,
+        title: switch (step) {
+          _Step.password =>
+            widget.regenerate ? l.vaultCurrentPassword : l.vaultPassword,
+          _Step.kit => l.vaultKit,
+          _Step.confirm => l.vigiaCheckKit,
+        },
+        trailing: Semantics(
+          liveRegion: true,
+          child: Text(
+            l.jobProgress('${step.index + 1}', '${_Step.values.length}'),
+            key: const ValueKey('vigia.security.progress'),
+            style: TextStyle(
+              color: context.ow.colors.textMuted,
+              fontSize: OwText.body,
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l.vaultCancel),
+        width: 584,
+        height: 586,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LinearProgressIndicator(
+              value: (step.index + 1) / _Step.values.length,
+            ),
+            Expanded(child: body),
+          ],
         ),
-        OwBusyButton(
-          key: const ValueKey('vault.setup.next'),
-          busy: busy,
-          onPressed: ready ? advance : null,
-          label: switch (step) {
-            _Step.password =>
-              widget.regenerate ? l.vaultRegenerateKit : l.vaultEnable,
-            _Step.kit => l.vaultKitContinue,
-            _Step.confirm =>
-              widget.regenerate ? l.vaultConfirmReplacement : l.vaultConfirmKit,
-          },
-          busyLabel: doing,
-        ),
-      ],
+        actions: actions,
+        showClose: false,
+      );
+    }
+    return AlertDialog(
+      title: Text(widget.regenerate ? l.vaultRegenerateKit : l.vaultEnable),
+      content: SizedBox(width: 520, child: body),
+      actions: actions,
     );
   }
 
@@ -538,10 +586,12 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
         style: TextStyle(color: owOf(context).colors.textMuted),
       ),
     ] else
-      Text(l.vaultCompatibility),
+      Text(
+        Vigia.of(context) ? l.vigiaVaultCompatibility : l.vaultCompatibility,
+      ),
     const SizedBox(height: 12),
-    Text(l.vaultScope),
-    if (!widget.regenerate) ...[
+    Text(Vigia.of(context) ? l.vigiaVaultScope : l.vaultScope),
+    if (!widget.regenerate && !widget.firstUse) ...[
       const SizedBox(height: 8),
       Text(l.vaultCloseSessions),
     ],
@@ -599,6 +649,10 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
   ];
 
   List<Widget> _groups(AppLocalizations l) => [
+    if (Vigia.of(context)) ...[
+      Text(l.vigiaCheckKitHint),
+      const SizedBox(height: OwSpace.s10),
+    ],
     VaultSecretField(
       fieldKey: const ValueKey('vault.group3'),
       controller: group3,

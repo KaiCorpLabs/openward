@@ -12,6 +12,7 @@ import 'package:vaelik/snippets/snippets.dart';
 import 'package:vaelik/src/rust/api/snippets.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/ui/notices.dart';
 import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
@@ -27,7 +28,11 @@ class _SlowVaelik extends FakeVaelik {
   final saving = Completer<String>();
 
   @override
-  Future<String> createSnippet({required SnippetSpec spec}) => saving.future;
+  Future<String> createSnippet({required SnippetSpec spec}) async {
+    final id = await saving.future;
+    tellChange();
+    return id;
+  }
 }
 
 /// A core with one snippet, that deletes it and brings it back.
@@ -48,12 +53,14 @@ class _Deleting extends FakeVaelik {
   Future<void> delete({required String id}) async {
     calls.add('delete $id');
     snippetList = [];
+    tellChange();
   }
 
   @override
   Future<void> undoDelete({required String id}) async {
     calls.add('undo delete $id');
     snippetList = [saved];
+    tellChange();
   }
 }
 

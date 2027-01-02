@@ -24,7 +24,7 @@ import 'tunnels.dart';
 import 'vault.dart';
 import 'workspaces.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply_group`, `apply_host`, `for_tests`, `host_spec`, `next_favorite`, `warning`
+// These functions are ignored because they are not marked as `pub`: `for_tests`, `warning`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// The core's version, for «Acerca de» and problem reports.
@@ -714,17 +714,20 @@ abstract class Vaelik implements RustOpaqueInterface {
   /// Lets the limits delete it again.
   Future<void> unsaveLog({required String id});
 
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`.
   Future<BigInt> updateGroup({
     required String id,
     required BigInt rev,
     required GroupSpec spec,
+    GroupSpec? base,
   });
 
-  /// Returns the new revision. Fails if the host changed since `rev`.
-  /// Saves `spec` over host `id` as read at `rev`. If it changed
-  /// meanwhile (connecting learned its system, another window) and
-  /// `base` is the spec as it was read, what this one changed goes over
-  /// what is there now: only a field both changed is a conflict.
+  /// Saves `spec` over host `id` as read at `rev`, and returns its new
+  /// revision. If it changed meanwhile (connecting learned its system,
+  /// another window) and `base` is the spec as it was read, what this one
+  /// changed goes over what is there now: only a field both changed is a
+  /// conflict.
   Future<BigInt> updateHost({
     required String id,
     required BigInt rev,
@@ -732,34 +735,43 @@ abstract class Vaelik implements RustOpaqueInterface {
     HostSpec? base,
   });
 
-  /// Returns the new revision. Fails if it changed since `rev`.
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`.
   Future<BigInt> updateIdentity({
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
+    IdentitySpec? base,
   });
 
-  /// Returns the new revision. Fails if it changed since `rev`.
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`.
   Future<BigInt> updateSnippet({
     required String id,
     required BigInt rev,
     required SnippetSpec spec,
+    SnippetSpec? base,
   });
 
-  /// Returns the new revision. An open tunnel whose forward changed
-  /// closes, to open again as it is now; a new name or "open on connect"
-  /// leaves it open.
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`. An open
+  /// tunnel whose forward changed closes, to open again as it is now; a
+  /// new name or "open on connect" leaves it open.
   Future<BigInt> updateTunnel({
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
+    TunnelSpec? base,
   });
 
-  /// Returns the new revision. Fails if it changed since `rev`.
+  /// Returns the new revision. The tabs of `spec` take the place of those
+  /// of `base`, the spec as it was read: with it, one that was only renamed
+  /// since `rev` keeps its new name, and other tabs are a conflict.
   Future<BigInt> updateWorkspace({
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
+    WorkspaceSpec? base,
   });
 
   /// Makes exactly `choosers` (hosts and groups) choose `identity_id`;

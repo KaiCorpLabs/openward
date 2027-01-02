@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../core/settings.dart';
-import '../terminal/palette.dart';
-import '../terminal/schemes.dart';
+import '../core/palette.dart';
+import '../core/schemes.dart';
 import 'focus_ring.dart';
 import '../core/platform.dart' show touchFirst;
 import 'tokens.dart';
@@ -942,9 +942,65 @@ OwTheme resolveTheme(Settings s, Brightness brightness) {
   );
 }
 
+/// The desktop palette uses the same theme IDs and independent overrides
+/// as the rest of the app. In particular it never changes the terminal's
+/// color scheme, contrast preference, or font.
+OwTheme vigiaTheme(OwTheme ow, Settings settings) {
+  final overrides = settings.overrides[ow.id] ?? const ThemeOverrides();
+  final graphite = ow.id == 'grafito';
+  if (!graphite && ow.id != 'papel') return ow;
+  return ow.copyWith(
+    colors: graphite && overrides.colors == null ? _alpine : null,
+    fonts: overrides.uiFont == null
+        ? ow.fonts.copyWith(ui: () => 'Instrument Sans')
+        : null,
+    shape: overrides.shape == null
+        ? const OwShape(
+            radiusSmall: 5,
+            radius: 9,
+            radiusLarge: 14,
+            tabs: TabStyle.segment,
+          )
+        : null,
+  );
+}
+
+const _alpine = OwColors(
+  brightness: Brightness.dark,
+  window: Color(0xFF0B1119),
+  surface: Color(0xFF0F151D),
+  raised: Color(0xFF151E28),
+  sunken: Color(0xFF0B121B),
+  hover: Color(0xFF1B2632),
+  selected: Color(0xFF192E34),
+  border: Color(0xFF24313F),
+  outline: Color(0xFF354555),
+  control: Color(0xFF627688),
+  text: Color(0xFFF1F4F6),
+  textMuted: Color(0xFFB1BECC),
+  textSubtle: Color(0xFF90A1B3),
+  primary: Color(0xFF65E4C8),
+  onPrimary: Color(0xFF0C261F),
+  accent: Color(0xFF65E4C8),
+  accentText: Color(0xFF77E6D0),
+  accentSoft: Color(0xFF153532),
+  info: Color(0xFF9CCDF3),
+  infoSoft: Color(0xFF1A2A3E),
+  infoLine: Color(0xFF456282),
+  warn: Color(0xFFF2BD79),
+  warnSoft: Color(0xFF32261D),
+  warnLine: Color(0xFF865628),
+  danger: Color(0xFFFFAC9E),
+  dangerSoft: Color(0xFF361E20),
+  dangerLine: Color(0xFF88473F),
+  tagWarm: Color(0xFFF5C08A),
+  tagWarmSoft: Color(0xFF342A1F),
+  scrim: Color(0x99050710),
+);
+
 /// Material's theme from ours, so its widgets (fields, menus, dialogs)
 /// look like the rest.
-ThemeData materialTheme(OwTheme ow) {
+ThemeData materialTheme(OwTheme ow, {bool vigia = false}) {
   final c = ow.colors;
   final shape = ow.shape;
   final scheme = ColorScheme(
@@ -1274,20 +1330,39 @@ ThemeData materialTheme(OwTheme ow) {
         visualDensity: OwSize.density,
       ),
     ),
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: c.text,
-      contentTextStyle: TextStyle(
-        fontFamily: font,
-        fontFamilyFallback: fallback,
-        color: c.onInverse,
-      ),
-      // Not the accent: on the text's color it does not read in any theme.
-      actionTextColor: c.onInverse,
-      actionBackgroundColor: c.onInverse.withValues(alpha: 0.14),
-      closeIconColor: c.onInverse,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: radius),
-    ),
+    snackBarTheme: vigia
+        ? SnackBarThemeData(
+            behavior: SnackBarBehavior.floating,
+            width: 500,
+            backgroundColor: c.raised,
+            contentTextStyle: TextStyle(
+              fontFamily: font,
+              fontFamilyFallback: fallback,
+              color: c.text,
+            ),
+            actionTextColor: c.accentText,
+            actionBackgroundColor: c.accentSoft,
+            showCloseIcon: true,
+            closeIconColor: c.textMuted,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: c.control),
+            ),
+          )
+        : SnackBarThemeData(
+            backgroundColor: c.text,
+            contentTextStyle: TextStyle(
+              fontFamily: font,
+              fontFamilyFallback: fallback,
+              color: c.onInverse,
+            ),
+            // Not the accent: on the text's color it does not read in any theme.
+            actionTextColor: c.onInverse,
+            actionBackgroundColor: c.onInverse.withValues(alpha: 0.14),
+            closeIconColor: c.onInverse,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+          ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: c.accent),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: c.accent,

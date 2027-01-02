@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart';
 import '../home.dart';
 import '../history/history.dart';
 import '../l10n/l10n.dart';
@@ -15,7 +18,7 @@ import '../sftp/transfers.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' show quitQuestionProvider;
 import '../tabs/tabs.dart';
-import '../ui/announcer.dart' show announce;
+import '../ui/announce.dart' show announce;
 import '../ui/undo.dart' show dropUndoUntilLock;
 import '../window/shortcut_table.dart';
 import 'backups.dart';
@@ -268,7 +271,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
   void _onOpened() {
     ref.read(quitQuestionProvider).withdraw();
     ref.read(lockRoutesProvider).locked = false;
-    refreshVaultViews(ref);
+    ref.read(vaultChangesProvider.notifier).opened();
     restoreLogViews(ref);
     ref.read(transferQueueProvider).poke();
     final settings = ref.read(settingsProvider);

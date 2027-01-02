@@ -94,7 +94,7 @@ Es gratis y se hace una vez:
 - [ ] **Avisos de GitHub que lleguen al móvil** para los reportes privados y las alertas de seguridad de este repositorio.
 - [ ] **Una carpeta privada**, fuera de cualquier repositorio público, con copia de esta página y de las plantillas: tiene que servir aunque GitHub no esté disponible o la cuenta esté tomada.
 - [ ] **Códigos de recuperación de GitHub** fuera del equipo, y la lista de credenciales que habría que cambiar.
-- [ ] **El `SHA256SUMS` de cada versión publicada**, copiado a esa carpeta. El [estado del proyecto](../plan/estado.md#procedencia-de-la-beta-6) solo recoge la huella del DMG, y los paquetes de la CI caducan a los 14 días.
+- [ ] **El `SHA256SUMS` de cada versión publicada**, copiado a esa carpeta. El [estado del proyecto](../plan/estado.md) solo recoge la huella del DMG, y los paquetes de la CI caducan a los 14 días.
 - [ ] **El [ensayo](#ensayo-de-15-minutos)**, hecho una vez.
 
 ## Plantillas
@@ -233,7 +233,7 @@ Si alguien ha tomado la cuenta de GitHub, esos canales no son fiables: recupéra
 
 La corrección sale en la beta siguiente; las anteriores no se corrigen.
 
-**Retirar descargas alteradas.** Están en dos sitios: las versiones de este repositorio y las del tap de Homebrew: el de [Hesperia Labs](https://github.com/hesperialabs/homebrew-tap) y, para las versiones hasta la 0.4, el de [KaiCorp Labs](https://github.com/KaiCorpLabs/homebrew-tap). Primero guarda una copia y calcula sus huellas. Compáralas con tu copia de `SHA256SUMS`, no con la publicada, que también puede estar alterada. Después, devuelve la versión a borrador, sin borrarla; en el tap, la etiqueta es `openward-v…` hasta la 0.4.0-beta.10 y `vaelik-v…` después. Orden sin ensayar, desde una copia de este repositorio:
+**Retirar descargas alteradas.** Revisa las versiones de este repositorio y el [tap de Hesperia Labs](https://github.com/hesperialabs/homebrew-tap). Para una versión anterior a la 0.5, consulta su procedencia en el [registro histórico](../plan/estado.md#evidencia-histórica-del-cliente) y avisa a quien controle ese canal. Primero guarda una copia y calcula sus huellas. Compáralas con tu copia de `SHA256SUMS`, no con la publicada, que también puede estar alterada. Después, devuelve la versión a borrador, sin borrarla; en el tap, la etiqueta es `openward-v…` hasta la 0.4.0-beta.10 y `vaelik-v…` después. Orden sin ensayar, desde una copia de este repositorio:
 
 ```bash
 gh release edit v0.4.0-beta.6 --draft

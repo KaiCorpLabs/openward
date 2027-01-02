@@ -3,20 +3,28 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
 import '../security/lock_routes.dart' show ClosesOnLock;
 import '../security/state.dart';
 import '../sftp/unsaved_edits.dart';
 import '../terminal/controller.dart';
+import '../core/visible_text.dart';
 import '../ui/confirm.dart';
+import '../ui/tokens.dart';
+import '../ui/widgets.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_dialog.dart';
+import '../ui/vigia_controls.dart';
+import 'session_navigation.dart';
 import '../ui/environment.dart' show shownEnv;
 import 'tabs.dart';
 
-/// Closing asks first only when it would cut off a session that is up on
-/// a host of a marked environment (production, say), or lose changes to a
-/// remote file opened here that never went up. The rest closes at once and
-/// comes back with ⌘⇧T; a browser's transfers go on in the app.
+/// Keep the protections for marked environments and unsaved remote edits.
+/// Desktop also names the scope of closing a whole group of panes. Reopening
+/// the layout creates new connections. Transfers continue in the app.
 
 ProviderContainer _app(BuildContext context) =>
     ProviderScope.containerOf(context, listen: false);
@@ -48,16 +56,21 @@ Future<bool> _settleEdits(Iterable<OpenTab> tabs, {bool quitting = false}) =>
 /// Whether to go ahead and close what holds `sessions`.
 Future<bool> _confirm(
   BuildContext context,
-  List<(TerminalController, String)> sessions,
-) {
+  List<(TerminalController, String)> sessions, {
+  bool pane = false,
+}) {
   if (sessions.isEmpty) return Future.value(true);
   final l = context.l10n;
   final [(first, env), ...] = sessions;
   return confirmAction(
     context,
-    title: sessions.length == 1
+    title: sessions.length > 1
+        ? l.closeMarkedMany(sessions.length)
+        : !Vigia.of(context)
         ? l.closeMarkedOne(first.label)
-        : l.closeMarkedMany(sessions.length),
+        : pane
+        ? l.vigiaClosePanePrompt(visibleName(first.displayTitle))
+        : l.vigiaCloseTabPrompt(visibleName(first.displayTitle)),
     body: sessions.length == 1
         ? l.closeMarkedOneBody(env)
         : l.closeMarkedManyBody(
@@ -66,6 +79,102 @@ Future<bool> _confirm(
     action: l.closeAction,
     danger: true,
   );
+}
+
+Future<bool> _confirmGroup(
+  BuildContext context,
+  List<OpenTab> tabs,
+  List<TerminalController> live,
+  List<(TerminalController, String)> marked,
+) async {
+  final l = context.l10n;
+  final library = _app(context).read(libraryProvider);
+  final panes = tabs.whereType<SessionTab>().fold<int>(
+    0,
+    (total, tab) => total + tab.panes.leaves.length,
+  );
+  final labels = {for (final (c, env) in marked) c: visibleName(env)};
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      final c = context.ow.colors;
+      return VigiaDialog(
+        title: l.vigiaClosePrompt(tabs.length),
+        icon: Glyph.panelsTopLeft,
+        showClose: false,
+        body: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l.vigiaCloseAffected(panes, live.length),
+                style: TextStyle(color: c.text, fontWeight: OwWeight.strong),
+              ),
+              const SizedBox(height: OwSpace.s3),
+              Text(
+                l.vigiaReopenNotice,
+                style: TextStyle(color: c.textMuted, height: 1.4),
+              ),
+              const SizedBox(height: OwSpace.s6),
+              for (final (i, terminal) in live.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: OwSpace.s5),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          '${i + 1}. ${visibleName(terminal.displayTitle)}',
+                          ?labels[terminal],
+                        ].join(' · '),
+                        style: TextStyle(
+                          color: labels.containsKey(terminal) ? c.warn : c.text,
+                          fontWeight: OwWeight.strong,
+                        ),
+                      ),
+                      Text(
+                        visibleName(
+                          liveDestination(
+                            l,
+                            terminal,
+                            terminal.hostId == null
+                                ? null
+                                : library.host(terminal.hostId!),
+                          ),
+                        ),
+                        style: monoStyle(context, color: c.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            key: const ValueKey('vigia.keepPanes'),
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('vigia.closePanes'),
+            style: dangerButtonStyle(c),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.closeAction),
+          ),
+        ],
+      );
+    },
+  );
+  return ok ?? false;
+}
+
+void _restore(ProviderContainer app, OpenTab? before) {
+  if (before is SessionTab &&
+      identical(before, app.read(tabsProvider).current)) {
+    app.read(tabsProvider.notifier).focusActive(before);
+  }
 }
 
 /// Closes `tabs`, asking first if that cuts off a marked session or loses
@@ -81,8 +190,29 @@ Future<void> closeTabs(BuildContext context, List<OpenTab> tabs) async {
     ];
   }
 
-  if (!await _confirm(context, _marked(context, _sessionsOf(open())))) return;
-  if (!await _settleEdits(open())) return;
+  final desktop = Vigia.of(context);
+  final before = app.read(tabsProvider).current;
+  final targets = open();
+  final sessions = _sessionsOf(targets).toList();
+  final marked = _marked(context, sessions);
+  final live = sessions.where((s) => s.phase != Phase.closed).toList();
+  final group =
+      desktop &&
+      (live.length > 1 ||
+          live.isNotEmpty &&
+              targets.whereType<SessionTab>().any((t) => t.panes.isSplit));
+  final approved = group
+      ? await _confirmGroup(context, targets, live, marked)
+      : await _confirm(context, marked);
+  if (!approved || !await _settleEdits(open())) {
+    if (desktop) _restore(app, before);
+    return;
+  }
+  // A pane created or moved in after the question was never approved.
+  if (desktop && _sessionsOf(open()).any((c) => !sessions.contains(c))) {
+    _restore(app, before);
+    return;
+  }
   final notifier = app.read(tabsProvider.notifier);
   for (final tab in tabs) {
     final at = app.read(tabsProvider).tabs.indexOf(tab);
@@ -107,7 +237,17 @@ Future<void> closeOtherTabs(BuildContext context, int index) {
 Future<void> closePane(BuildContext context, SessionTab tab, Pane pane) async {
   final app = _app(context);
   final c = pane.controller;
-  if (c != null && !await _confirm(context, _marked(context, [c]))) return;
+  final desktop = Vigia.of(context);
+  if (c != null &&
+      !await _confirm(
+        context,
+        _marked(context, [c]),
+        pane: tab.panes.isSplit,
+      )) {
+    if (desktop) _restore(app, tab);
+    return;
+  }
+  if (desktop && !identical(pane.controller, c)) return;
   app.read(tabsProvider.notifier).closePane(tab, pane);
 }
 

@@ -6,14 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
 import '../hosts/editors.dart';
 import '../keys/key_dialogs.dart' show showImportKeyDialog;
 import '../l10n/l10n.dart';
 import '../keys/key_picker.dart';
 import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -29,7 +30,9 @@ Future<String?> showIdentityEditor(
 }) async {
   IdentityView? initial;
   try {
-    if (id != null) initial = await ref.read(vaelikProvider).identity(id: id);
+    if (id != null) {
+      initial = await ref.read(identitiesRepositoryProvider).identity(id);
+    }
   } catch (error) {
     if (context.mounted) await showErrorDetails(context, error);
     return null;
@@ -138,7 +141,6 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
 
   Future<void> _save() async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     // Typed and not added: it is meant to go too.
     _addTyped();
     _cause = null;
@@ -148,17 +150,15 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
     if (_agent == AgentKind.socket && _socket.text.trim().isEmpty) {
       return setState(() => _error = l.missingSocket);
     }
-    final changed = identitiesChanged(ref);
+    final identities = ref.read(identitiesRepositoryProvider);
     try {
-      final old = _old;
       final String id;
-      if (old == null) {
-        id = await app.createIdentity(spec: _spec());
-      } else {
-        await app.updateIdentity(id: old.id, rev: old.rev, spec: _spec());
+      if (_old case final old?) {
+        await identities.update(old, _spec());
         id = old.id;
+      } else {
+        id = await identities.create(_spec());
       }
-      changed();
       widget.onSaved(id);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -184,9 +184,17 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
       actionKey: const ValueKey('identity.delete.confirm'),
     );
     if (!sure || !mounted) return;
-    final changed = identitiesChanged(ref);
-    await ref.read(vaelikProvider).delete(id: old.id);
-    changed();
+    final identities = ref.read(identitiesRepositoryProvider);
+    try {
+      await identities.delete(old.id);
+    } catch (e) {
+      final text = l.deleteFailed(errorReason(l, e));
+      if (!mounted) return showLateError(text, e);
+      return setState(() {
+        _error = text;
+        _cause = e;
+      });
+    }
     if (mounted) Navigator.pop(context, true);
   }
 
@@ -227,6 +235,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
       child: child,
     );
     return EditorFrame(
+      icon: Glyph.userRound,
       title: old == null ? l.newIdentity : l.editIdentity,
       subtitle: old == null
           ? l.identityEditorHint

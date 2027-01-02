@@ -2,27 +2,34 @@
 
 - **Estado:** decisiones del propietario confirmadas el 2026-11-13; reconciliadas el 2026-11-14. Este ADR documenta esas decisiones, no aprueba la API ni declara completa su implementación.
 - **Alcance:** reparto de responsabilidades, repositorio, servicio alojado y modelo comercial de la beta.
-- **Seguimiento:** [#62](https://github.com/KaiCorpLabs/openward/issues/62), [#39](https://github.com/KaiCorpLabs/openward/issues/39) y [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67).
+- **Seguimiento:** [#62](https://github.com/hesperialabs/vaelik/issues/62), [#39](https://github.com/hesperialabs/vaelik/issues/39) y [plan maestro #67](https://github.com/hesperialabs/vaelik/issues/67).
 
 ## Contexto
 
-Los planes y ADR anteriores describían identidad KaiCorp autoalojada, un proxy OIDC, Go en otro repositorio y despliegue doméstico. Los issues ya recogen decisiones posteriores. Hace falta una referencia vigente sin confundir código integrado, pruebas locales y cambios aplicados al proveedor.
+El producto tiene una identidad propia. El 2 de enero de 2027 se confirmó que Vaelik se lanza con Supabase Auth y datos gestionados bajo control de Hesperia Labs. Los proyectos piloto anteriores quedan fuera de la implementación. La decisión delimita el servicio y las pruebas que faltan.
 
 ## Decisión
 
-1. **Un monorepo OpenWard:** app Flutter de escritorio/Android/iOS, núcleo Rust y servidor Go mínimo. No crear otro repositorio backend para esta beta.
-2. **Supabase gestionado para Auth y datos.** Un único proyecto de producción por ahora. No se vuelve al requisito de identidad autoalojada de KaiCorp ni a una base doméstica separada. Los entornos locales desechables no son proyectos de staging alojados.
-3. **Go conserva la lógica de confianza necesaria:** autorización de dispositivos/sync, comprobación de sesiones vigentes, relay, entitlement y webhooks. Auth y persistencia gestionados no se duplican. La selección exacta de API/callbacks y su autorización siguen en #62/#39/#65.
+1. **Un solo repositorio para Vaelik.** Incluye la aplicación Flutter para escritorio, Android e iOS, el núcleo Rust y el servicio en Go.
+2. **Cuenta de Vaelik con Supabase Auth.** Usar un proyecto dedicado a Vaelik y gestionado por Hesperia Labs. Registro, inicio de sesión, verificación, recuperación de la cuenta y cierre de sesión dependen de este proyecto. Quedan excluidos el acceso federado con productos anteriores, la importación de sus usuarios y la reutilización de su código de cuenta, sesiones, claves, dominios, configuraciones o servidores. Los ensayos locales desechables se mantienen separados de producción.
+3. **Go gestiona la autorización de dispositivos y de Sync.** Comprueba las sesiones y los permisos del plan, transmite datos y recibe webhooks. Supabase gestiona la autenticación y la persistencia. Las tareas #62, #39 y #65 concretan la API, las direcciones de retorno y su autorización.
 4. **Edge Functions es alternativa secundaria** para piezas acotadas; Go es el camino principal. No se mantienen dos implementaciones paralelas por defecto.
-5. **el proveedor de alojamiento previsto para Go, aún sin despliegue.** La topología, capacidad, secretos, backups y apertura pública requieren trabajo y evidencia de #40.
+5. **El servicio Go de Vaelik sigue pendiente de despliegue.** La tarea #40 incluye la topología, la capacidad, la gestión de secretos, las copias de seguridad y los requisitos para abrirlo al público.
 6. **Community completa en local y sin cuenta.** Toda la sync es de pago y alojada, sin almacenamiento propio ni servidor autoalojable. Precio **4,99 €/mes o 49 €/año**, prueba de **14 días sin tarjeta**. Inicio del trial, impuestos, vendedor, mercados, retención/gracia y rutas de tienda siguen pendientes.
 7. **Objetivo de #67: beta con pago activo desde la salida**, cuando estén cerradas todas las puertas. Móvil forma parte del producto y de esa aceptación. La antigua secuencia escritorio → móvil → cobro es historia; no se deduce de ella una publicación ni una fecha.
+
+## Cuenta de Vaelik · Decisión del 2 de enero de 2027
+
+- La app presenta **Crear cuenta** e **Iniciar sesión** al elegir Sync. **Usar en local** sigue disponible sin red y sin alta.
+- La consola, los correos de verificación y recuperación, las direcciones de retorno y los enlaces de soporte pertenecen a Vaelik. Antes de conectar la app, comprobar el control del proyecto de Supabase, su dominio de correo y los destinos de retorno. La documentación de pruebas antiguas carece de valor como acreditación de ese control.
+- Una recuperación de cuenta restaura el acceso a la identidad. La autorización del equipo, la recuperación del vault y el plan de Sync tienen estados y requisitos propios.
+- El rediseño de escritorio puede representar estos estados con datos locales de prueba. El alta en el servicio se habilitará cuando se validen los recorridos con el proyecto de Vaelik y las tareas #39, #62, #64 y #65.
 
 ## Límites de seguridad y publicación
 
 - Cuenta, autorización/posesión del dispositivo, descifrado y pago son autoridades distintas. Login o recuperación por correo no descifran el vault ni admiten por sí solos otro equipo.
 - El paquete remoto OWRP actual necesita contraseña maestra+kit; una copia local `.owvault` puede recuperarse con kit. El kit no contiene una copia de los datos ni recupera claves de hardware. No se promete recuperación remota solo con kit sin decisión y prueba.
-- Logout/revocación deben comprobarse con JWT aún vigente en alojamiento. Denegar el API no retira claves previamente entregadas: posesión, generaciones y exclusión criptográfica siguen pendientes. La API permanece cerrada (`design_pending`).
+- Hay que probar el cierre de sesión y la revocación en el servicio alojado mientras el JWT sigue vigente. Retirar el acceso a la API deja en el dispositivo las claves ya entregadas. Quedan pendientes las pruebas de posesión, generaciones y exclusión criptográfica. La API permanece cerrada (`design_pending`).
 - El esquema y el helper privados aplicados en Supabase no acreditan onboarding, aislamiento A/B completo, operación ni seguridad del sistema integrado. [Estado por nivel de evidencia](../plan/estado.md).
 - El monorepo no decide automáticamente licencia, visibilidad ni publicación del servidor. [LICENSE](../../LICENSE) sigue vigente; revisar su conciliación con los componentes antes de publicar código. Este ADR no cambia licencias ni publica el trabajo local.
 

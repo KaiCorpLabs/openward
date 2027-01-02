@@ -1,12 +1,12 @@
 # Android e iOS
 
-- **Estado del 15 de diciembre de 2026** · La [PR #69](https://github.com/KaiCorpLabs/openward/pull/69) incorporó la base móvil a `main`. [#68](https://github.com/KaiCorpLabs/openward/issues/68) sigue abierta por las pruebas físicas, firma, distribución y validación de cuenta, sincronización y pago.
+- **Estado del 15 de diciembre de 2026** · La [PR #69](https://github.com/hesperialabs/vaelik/pull/69) incorporó la base móvil a `main`. [#68](https://github.com/hesperialabs/vaelik/issues/68) sigue abierta por las pruebas físicas, firma, distribución y validación de cuenta, sincronización y pago.
 - **Base:** [ADR-001](../adr/ADR-001-rust-core-flutter-go.md), [ADR-010 vigente](../adr/ADR-010-monorepo-go-supabase.md), [ARCHITECTURE §3.7](../ARCHITECTURE.md#37-móvil) y [decisiones](community.md#decisiones-del-2026-11-13). La misma app Flutter y núcleo Rust en las cinco plataformas; Go mínimo en el monorepo y Supabase gestionado para Auth/datos.
-- **Seguimiento:** #68, contrato [#62](https://github.com/KaiCorpLabs/openward/issues/62), motor #38, backend #39, UX #64, pago #63, seguridad #65, distribución #41 y aceptación #42. El [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67) exige móvil validado para la beta con pago desde salida; la antigua secuencia escritorio → móvil → cobro queda como historia.
+- **Seguimiento:** #68, contrato [#62](https://github.com/hesperialabs/vaelik/issues/62), motor #38, backend #39, UX #64, pago #63, seguridad #65, distribución #41 y aceptación #42. El [plan maestro #67](https://github.com/hesperialabs/vaelik/issues/67) exige móvil validado para la beta con pago desde salida; la antigua secuencia escritorio → móvil → cobro queda como historia.
 
 ## Alcance de la evidencia
 
-**Código integrado.** Los resultados de simulador y emulador proceden de #69. La [CI del 13 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502) sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) generó un APK de depuración y realizó una comprobación parcial del núcleo para iOS. Ninguno de estos resultados acredita una prueba física.
+**Código integrado.** Los resultados de simulador y emulador proceden de #69. La [CI del 13 de diciembre](https://github.com/hesperialabs/vaelik/actions/runs/49135295502) sobre [`dd7bca9`](https://github.com/hesperialabs/vaelik/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) generó un APK de depuración y realizó una comprobación parcial del núcleo para iOS. Ninguno de estos resultados acredita una prueba física.
 
 **Servicio alojado.** El [estado del proyecto](estado.md#trabajo-pendiente-de-integración) separa los ensayos locales anteriores del trabajo pendiente de integración. El inicio de sesión, la recuperación y la revocación de dispositivos con el servicio real siguen pendientes.
 
@@ -76,7 +76,7 @@
 | SFTP | Sí | Sí | Un lado cada vez; los archivos entran y salen por el selector del sistema |
 | Snippets, historial, paleta, workspaces, known hosts, identidades | Sí | Sí | |
 | Registros de sesión y visor | Sí | Sí | Exportar pasa por el selector del sistema |
-| Paneles divididos y broadcast | Sí | Sí | Sin arrastrar paneles: se dividen desde los menús |
+| Paneles divididos y difusión | Sí | Sí | Sin arrastrar paneles: se dividen desde los menús |
 | Vault cifrado, kit y copias | Sí | Sí | #69 probó el cifrado con el llavero, antes llamado «Más tarde». La [configuración actual](../../spec/vault-onboarding-v1.md) permite también continuar sin cifrar. |
 | Desbloqueo biométrico | BiometricPrompt | Face ID / Touch ID | Sin probar en dispositivo (el emulador no tiene huella enrolada) |
 | Claves en hardware para SSH | No (Keystore pendiente) | Secure Enclave (sin probar en dispositivo) | ARCHITECTURE §3.5 |
@@ -139,7 +139,7 @@ Con los cambios del hito Q2, el 2026-12-23: 4 de 4 en el simulador de iPhone (iO
 
 ## Revisar después
 
-**Puertas pendientes de [#68](https://github.com/KaiCorpLabs/openward/issues/68):**
+**Puertas pendientes de [#68](https://github.com/hesperialabs/vaelik/issues/68):**
 - [ ] S1.2: rendimiento y eco del terminal en un Android de gama media y en un iPhone reales, y VoiceOver y TalkBack fila a fila ([ADR-002](../adr/ADR-002-motor-de-terminal.md#validación-y-revisión)). Si falla, se reabre ADR-002.
 - [ ] S2 móvil: la matriz de interoperabilidad desde un dispositivo y la elección `aws-lc-rs` / `ring` ([ADR-003](../adr/ADR-003-ssh-russh-y-firmantes.md)). Hoy se usa aws-lc-rs, igual que en escritorio.
 - [ ] S3: el firmante SSH con Android Keystore / StrongBox, por JNI como el desbloqueo.
@@ -150,7 +150,7 @@ Con los cambios del hito Q2, el 2026-12-23: 4 de 4 en el simulador de iPhone (iO
 **Seguridad ([THREAT_MODEL §8](../THREAT_MODEL.md#8-lo-que-llega-después)):**
 - [ ] Revisar que la excepción a AM-3 en el teléfono es correcta (`create_private_dir` y `openward-vault::migration::path`). El sandbox sustituye a la comprobación de los padres.
 - [ ] Las copias temporales de «Guardar como», que incluyen una clave privada o un JSON en claro si el usuario los exporta: están en la caché de la app y se borran al terminar, pero un cierre a mitad las deja hasta que el sistema limpia la caché.
-- [ ] iOS: el vault en «Application Support» entra en las copias de iCloud y la clave «Más tarde» (`ThisDeviceOnly`) no. Decidir si se excluye de la copia (`isExcludedFromBackup`) como en Android.
+- [ ] iOS: el vault en «Application Support» entra en las copias, y la clave del llavero, la del modo sin contraseña, puede ir con él en una copia cifrada, porque no lleva `ThisDeviceOnly`. Decidir si el vault se excluye de la copia (`isExcludedFromBackup`), como en Android, o si la clave se queda en el teléfono: en los dos casos, restaurar la copia en otro teléfono deja de recuperar un vault sin contraseña.
 - [ ] Capturas de pantalla: en escritorio no se impiden. Valorar `FLAG_SECURE` en Android y la portada de iOS al grabar la pantalla.
 - [ ] `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` y el permiso de notificaciones, para la revisión de Google Play.
 

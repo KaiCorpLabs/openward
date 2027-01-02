@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/app.dart';
 import 'package:vaelik/core/settings.dart';
@@ -15,6 +16,7 @@ import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/startup.dart';
 import 'package:vaelik/startup_error.dart';
+import 'package:vaelik/ui/notices.dart' show tellSettingsNotSaved;
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/welcome/whats_new.dart';
 
@@ -116,6 +118,11 @@ void main() {
     // No time passes: neither the name nor the line had theirs.
     await start(tester, (_) async => LockCore());
     expect(find.byType(VaelikApp), findsOneWidget);
+    // Left out, settings that cannot be saved would go unsaid.
+    final app = ProviderScope.containerOf(
+      tester.element(find.byType(VaelikApp)),
+    );
+    expect(app.read(tellNotSavedProvider), tellSettingsNotSaved);
     await tester.pumpAndSettle();
     await end(tester);
   });

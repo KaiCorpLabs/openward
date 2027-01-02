@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/providers.dart';
+import '../../core/library.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/environment.dart';
 import '../../ui/tokens.dart';
+import '../../ui/vigia.dart';
+import '../../ui/vigia_controls.dart';
 import '../../ui/widgets.dart';
 
 /// The user's own marks, those that hosts and groups have besides the four
@@ -80,6 +82,7 @@ class EnvPicker extends ConsumerWidget {
       final m? => shownEnv(l, m),
       null => null,
     };
+    final desktop = Vigia.of(context);
     final options = <EnvironmentView?>{
       null,
       ...presets,
@@ -108,7 +111,10 @@ class EnvPicker extends ConsumerWidget {
             onTap: () => onChanged(env),
             child: Container(
               constraints: BoxConstraints(minHeight: OwSize.control(38)),
-              padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
+              padding: EdgeInsets.symmetric(
+                horizontal: OwSpace.s5,
+                vertical: desktop ? OwSpace.s4 : 0,
+              ),
               decoration: BoxDecoration(
                 color: on ? c.accentSoft : null,
                 border: Border.all(color: on ? c.accent : c.control),
@@ -130,23 +136,53 @@ class EnvPicker extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      env?.name ?? l.envNone,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w500),
+                  if (desktop) ...[
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            env?.name ?? l.envNone,
+                            style: const TextStyle(fontWeight: OwWeight.medium),
+                          ),
+                          const SizedBox(height: OwSpace.s1),
+                          Text(
+                            env?.short ?? l.envNoneNote,
+                            style: monoStyle(
+                              context,
+                              size: OwText.small,
+                              color: on ? c.accentText : c.textSubtle,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Text(
-                    env?.short ?? l.envNoneNote,
-                    // On the chosen one's fill, the subtle gray does not read.
-                    style: monoStyle(
-                      context,
-                      size: 12,
-                      color: on ? c.accentText : c.textSubtle,
+                    if (on)
+                      VigiaIcon(
+                        Glyph.check,
+                        color: c.accentText,
+                        size: OwIcon.normal,
+                      ),
+                  ] else ...[
+                    Expanded(
+                      child: Text(
+                        env?.name ?? l.envNone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
                     ),
-                  ),
+                    Text(
+                      env?.short ?? l.envNoneNote,
+                      // On the chosen one's fill, the subtle gray does not read.
+                      style: monoStyle(
+                        context,
+                        size: 12,
+                        color: on ? c.accentText : c.textSubtle,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -162,7 +198,7 @@ class EnvPicker extends ConsumerWidget {
           builder: (context, box) {
             // One under the other with large text, which would leave no room
             // for their names.
-            final w = box.maxWidth < heightForText(context, 300)
+            final w = box.maxWidth < heightForText(context, desktop ? 350 : 300)
                 ? box.maxWidth
                 : (box.maxWidth - 8) / 2;
             return Wrap(
@@ -176,7 +212,9 @@ class EnvPicker extends ConsumerWidget {
                   child: OutlinedButton.icon(
                     key: const ValueKey('env.other'),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: Size.fromHeight(OwSize.control(38)),
+                      minimumSize: Size.fromHeight(
+                        OwSize.control(desktop ? 56 : 38),
+                      ),
                       alignment: Alignment.centerLeft,
                     ),
                     onPressed: () async {
@@ -191,7 +229,7 @@ class EnvPicker extends ConsumerWidget {
                     icon: const Icon(Icons.add, size: 16),
                     label: Text(
                       l.envOther,
-                      maxLines: 1,
+                      maxLines: desktop ? 3 : 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

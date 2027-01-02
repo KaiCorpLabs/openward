@@ -2,7 +2,7 @@
 
 - **Estado:** en curso. Cada hito empezado dice en su sección qué deja hecho y en qué se aparta del plan; los demás siguen siendo una propuesta.
 - **Fecha:** 2026-12-22.
-- **Base:** 0.4.0-beta.4+34 (`83ddb2d` de `main`), con la [CI programada del 21 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/50800563070) en verde sobre ese commit. Los hitos se llaman Q0–Q7 para no confundirlos con los de otros planes (A, B, C, D, F, L, P, R, S). Los hallazgos se numeran desde 101 (`DT-101`) para no chocar con los de la [auditoría de la 0.3](auditoria-0.3.md).
+- **Base:** 0.4.0-beta.4+34 (`83ddb2d` de `main`), con la [CI programada del 21 de diciembre](https://github.com/hesperialabs/vaelik/actions/runs/50800563070) en verde sobre ese commit. Los hitos se llaman Q0–Q7 para no confundirlos con los de otros planes (A, B, C, D, F, L, P, R, S). Los hallazgos se numeran desde 101 (`DT-101`) para no chocar con los de la [auditoría de la 0.3](auditoria-0.3.md).
 - **Tamaño:** 378 hallazgos: ningún crítico, 14 altos, 198 medios y 166 bajos. Arreglar altos y medios suma unas 290 jornadas nominales; el reparto está en [Hitos](#hitos).
 - **Fichas:** cada hallazgo tiene la suya (qué pasa, dónde, arreglo y notas) en [auditoria-0.4-hallazgos.md](auditoria-0.4-hallazgos.md). Las tablas del final de este documento son el índice.
 
@@ -363,7 +363,7 @@ Que una copia termine bien o diga por qué, y que importar no dependa de que el 
 - cada importador pasa con BOM, con nombres repetidos, con un `.ini` ajeno y al reimportar con túneles nuevos;
 - una prueba de ventana copia, renombra y borra en el SFTP sin tocar el ratón.
 
-**Qué deja hecho, copias por SFTP** ([#120](https://github.com/KaiCorpLabs/openward/pull/120): DT-116, DT-126, DT-127, DT-128, DT-129, DT-130, DT-131, DT-140, DT-143, DT-144, DT-149, DT-150, DT-151, DT-152, DT-153, DT-156, DT-158, PR-109, la parte del núcleo de DT-154 y las tres filas de SFTP de «Lo que dejó la revisión de Q0 y Q1»):
+**Qué deja hecho, copias por SFTP** ([#120](https://github.com/hesperialabs/vaelik/pull/120): DT-116, DT-126, DT-127, DT-128, DT-129, DT-130, DT-131, DT-140, DT-143, DT-144, DT-149, DT-150, DT-151, DT-152, DT-153, DT-156, DT-158, PR-109, la parte del núcleo de DT-154 y las tres filas de SFTP de «Lo que dejó la revisión de Q0 y Q1»):
 - **Una copia termina donde no hay permisos de Unix** ([DT-126](auditoria-0.4-hallazgos.md#dt-126), [DT-127](auditoria-0.4-hallazgos.md#dt-127)): un USB en FAT, algunos NAS o un servidor que rechaza SETSTAT. La cola dice que no se han conservado.
 - **Una carpeta cancelada no se queda cerrada** ([DT-128](auditoria-0.4-hallazgos.md#dt-128)). Copiar en una que ya era privada lo avisa, y las carpetas nuevas conservan el grupo de una con setgid ([DT-116](auditoria-0.4-hallazgos.md#dt-116)).
 - **Reanudar sigue desde lo que el servidor confirmó** ([DT-131](auditoria-0.4-hallazgos.md#dt-131)). Antes podía quedar un hueco sin escribir que nadie decía. Antes de seguir desde una parte se mira que siga ahí. Un servidor lento ya no se da por perdido ([DT-143](auditoria-0.4-hallazgos.md#dt-143)).
@@ -372,7 +372,7 @@ Que una copia termine bien o diga por qué, y que importar no dependa de que el 
 - **Nombres:** se puede cambiar solo mayúsculas y minúsculas ([DT-144](auditoria-0.4-hallazgos.md#dt-144)) y copiar los que rozan el máximo ([DT-156](auditoria-0.4-hallazgos.md#dt-156)). Los archivos que dicen medir 0 sin estar vacíos se copian enteros ([DT-152](auditoria-0.4-hallazgos.md#dt-152)).
 - **«Quitar las fallidas»** limpia la cola ([DT-130](auditoria-0.4-hallazgos.md#dt-130)), salvo las que nombran un archivo a medias, y no borra la parte con la que otra copia sigue ([DT-151](auditoria-0.4-hallazgos.md#dt-151)).
 
-**Qué deja hecho, panel SFTP** ([#121](https://github.com/KaiCorpLabs/openward/pull/121): SG-114, UI-112, UI-118, UI-122, UI-131, UI-137, UI-138, UI-162, DS-116, DS-125, DS-151 y la mitad de PR-111):
+**Qué deja hecho, panel SFTP** ([#121](https://github.com/hesperialabs/vaelik/pull/121): SG-114, UI-112, UI-118, UI-122, UI-131, UI-137, UI-138, UI-162, DS-116, DS-125, DS-151 y la mitad de PR-111):
 - **Lo que se pregunta es lo que se hace** ([UI-122](auditoria-0.4-hallazgos.md#ui-122)). Si la carpeta cambiaba con la pregunta abierta, se preguntaba por una ruta y se borraba otra.
 - **Se maneja entero con el teclado** ([UI-138](auditoria-0.4-hallazgos.md#ui-138)): Intro copia todo lo elegido, ⌘↩ (Ctrl+Intro) también las carpetas, y F6 va a la cabecera, al pie y a la cola. Con un lector de pantalla, las flechas dicen a qué archivo llegas.
 - **La ruta se puede escribir** ([UI-118](auditoria-0.4-hallazgos.md#ui-118), [DS-151](auditoria-0.4-hallazgos.md#ds-151)): ⌘⇧G en Mac, Ctrl+L en Linux y Windows, un clic en el hueco o el menú. Una primera carpeta que no se abre ya no es un callejón.
@@ -381,7 +381,7 @@ Que una copia termine bien o diga por qué, y que importar no dependa de que el 
 - **Los nombres que esconden caracteres se marcan** en el panel, las preguntas, la cola y los errores ([SG-114](auditoria-0.4-hallazgos.md#sg-114)).
 - **Con 50.000 archivos, filtrar y moverse ya no vuelve a ordenar la carpeta** ([UI-137](auditoria-0.4-hallazgos.md#ui-137)). En la CI de Linux: ordenar, 175 ms; diez letras del filtro, 30 ms; cien flechas, 5 ms.
 
-**Qué deja hecho, carpetas grandes y cola** ([#124](https://github.com/KaiCorpLabs/openward/pull/124): DT-105, DT-115, DT-118, DT-119, DT-132, DT-134, DT-135 y UI-130):
+**Qué deja hecho, carpetas grandes y cola** ([#124](https://github.com/hesperialabs/vaelik/pull/124): DT-105, DT-115, DT-118, DT-119, DT-132, DT-134, DT-135 y UI-130):
 - **Una carpeta remota se ve según llega y se puede parar** ([DT-119](auditoria-0.4-hallazgos.md#dt-119)). Con 50.000 entradas y 20 ms de ida y vuelta, las primeras filas salen en 0,05 s y no en 11,8; el listado entero tarda lo mismo. Los enlaces se resuelven después, de 32 en 32 ([DT-118](auditoria-0.4-hallazgos.md#dt-118)): 300 enlaces pasan de 2,4 a 0,6 s.
 - **Eliminar y cambiar permisos** dicen cuánto llevan y se pueden cancelar ([DT-135](auditoria-0.4-hallazgos.md#dt-135)). Los permisos de 250 archivos pasan de 17,2 a 1,0 s. Nunca se sigue un enlace puesto en lugar de una carpeta ya comprobada.
 - **Una selección es una sola transferencia** ([DT-132](auditoria-0.4-hallazgos.md#dt-132), [UI-130](auditoria-0.4-hallazgos.md#ui-130)). Comprobar 300 elementos pasa de 6,8 a 0,25 s, se ve y se cancela. Lo que se copia otra vez porque ha cambiado se copia con lo nuevo; otro archivo que solo se llama igual no lo sustituye sin preguntar. Lo que iba a una carpeta en la que no se puede escribir se deja fuera y se dice, y lo demás se copia. Si no se puede copiar nada, la transferencia falla y se puede reanudar cuando se arregle.
@@ -390,7 +390,7 @@ Que una copia termine bien o diga por qué, y que importar no dependa de que el 
 - **Lo que corta una caída sigue solo** ([DT-105](auditoria-0.4-hallazgos.md#dt-105)) al reconectar, al desbloquear el vault o al abrir otra vez el host en SFTP. Mientras espera se puede pausar.
 - **Nada pasa de un servidor a otro.** Si editas un host con su pestaña abierta, sus copias a medias no siguen en el servidor nuevo, y lo que está a la vista del anterior no se puede borrar ni cambiar en el nuevo. Lo segundo ya pasaba en la 0.4.0-beta.6.
 
-**Qué deja hecho, importadores** ([#122](https://github.com/KaiCorpLabs/openward/pull/122): DT-107, DT-108, DT-109, DT-110, DT-111, DT-117, DT-120, DT-121, DT-138, DT-139, DT-145, UI-159, PR-101, DC-106 y la fila de los dos perfiles de Tabby):
+**Qué deja hecho, importadores** ([#122](https://github.com/hesperialabs/vaelik/pull/122): DT-107, DT-108, DT-109, DT-110, DT-111, DT-117, DT-120, DT-121, DT-138, DT-139, DT-145, UI-159, PR-101, DC-106 y la fila de los dos perfiles de Tabby):
 - **Volver a importar trae los túneles nuevos** de los hosts que ya estaban ([DT-107](auditoria-0.4-hallazgos.md#dt-107)): salen marcados y se pueden quitar. No vuelven los grupos ni los saltos que borraste.
 - **Claves:** si al importar no guardaste una, puedes volver a importar y marcar solo la clave. Se enlaza con quien se quedó sin ella, sin tocar a quien tenga otra ni a quien entre con la identidad o la clave que hayas puesto en su grupo. Si no se puede dejar en `~/.ssh`, el informe dice quién se quedó sin ella ([DT-138](auditoria-0.4-hallazgos.md#dt-138)).
 - **Reconocer archivos:** un `.ini` cualquiera ya no es SecureCRT ([DT-109](auditoria-0.4-hallazgos.md#dt-109)), `~/.putty` se reconoce, y `ssh_config` se lee con BOM o con bytes sueltos ([DT-108](auditoria-0.4-hallazgos.md#dt-108)). Dos sesiones con el mismo nombre se quedan cada una con sus túneles ([DT-110](auditoria-0.4-hallazgos.md#dt-110)).
@@ -398,7 +398,7 @@ Que una copia termine bien o diga por qué, y que importar no dependa de que el 
 - **Un túnel que no se entiende se deja fuera y se avisa** ([DT-139](auditoria-0.4-hallazgos.md#dt-139)); un reenvío remoto ya no entra como local.
 - **Archivos hostiles:** un `config.yaml` de Tabby muy anidado cerraba la app ([PR-101](auditoria-0.4-hallazgos.md#pr-101)) y ahora se rechaza. Un nombre de megas ya no agota la memoria, y los grupos en círculo se separan y se avisa ([UI-159](auditoria-0.4-hallazgos.md#ui-159)).
 
-**Qué deja hecho, pantalla de importar** ([#123](https://github.com/KaiCorpLabs/openward/pull/123): SG-113, UI-108, UI-120, UI-136, UI-142 y UI-147):
+**Qué deja hecho, pantalla de importar** ([#123](https://github.com/hesperialabs/vaelik/pull/123): SG-113, UI-108, UI-120, UI-136, UI-142 y UI-147):
 - **Antes de importar se ve qué no llegará igual** ([UI-136](auditoria-0.4-hallazgos.md#ui-136)), en general y en cada host. Lo que no afecta a lo marcado queda tachado, y las filas no se mueven al marcar.
 - **La vista previa va al momento** ([UI-120](auditoria-0.4-hallazgos.md#ui-120)). Con 5.000 hosts, medido en la CI de Linux, se abre en 0,1 s y no en 7,7, y un clic pasa de 1,4 s a centésimas. Con el teclado se llega a todas las filas.
 - **Lo que trae un host importado se ve y se cambia en su editor** ([UI-108](auditoria-0.4-hallazgos.md#ui-108)): el reenvío del agente, «solo estas claves», los certificados, las variables y el tipo de terminal. Un reenvío encendido se dice también en los detalles de la conexión y al importar `~/.ssh/config`.
@@ -546,7 +546,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - Con muchas claves en el agente puede quedar algún certificado sin ofrecer. Se arregla nombrando en el host su clave o el certificado (`CertificateFile`). La cuenta es la de `MaxAuthTries` por defecto; un servidor con menos intentos puede colgar antes.
 - Con OpenSSH 7.7 o anterior, el certificado de una clave RSA se ofrece con su nombre antiguo, el único que conocen esas versiones. No hay un servidor así en las pruebas.
 
-**Sin probar, autenticación:** nada a mano. Falta sobre todo una llave de seguridad de verdad ([#33](https://github.com/KaiCorpLabs/openward/issues/33)): que la acepte con credProtect, que rechace firmar sin PIN y qué dice una que no lo sabe hacer; en las pruebas es una por software. También los agentes que no son el de OpenSSH, y el de Windows con certificados.
+**Sin probar, autenticación:** nada a mano. Falta sobre todo una llave de seguridad de verdad ([#33](https://github.com/hesperialabs/vaelik/issues/33)): que la acepte con credProtect, que rechace firmar sin PIN y qué dice una que no lo sabe hacer; en las pruebas es una por software. También los agentes que no son el de OpenSSH, y el de Windows con certificados.
 
 **Qué deja hecho, red y túneles** (CX-109, CX-111, CX-113 y CX-114):
 - **Un IPv6 que no lleva a ninguna parte ya no impide conectar** ([CX-114](auditoria-0.4-hallazgos.md#cx-114)). Las direcciones de un host se prueban por turnos, IPv6 e IPv4, con un cuarto de segundo entre una y otra, y se queda la primera que contesta. Medido en la CI de Linux: antes se agotaban los 15 segundos sin conectar; ahora conecta en 0,25. Vale para SSH, para Telnet, para el proxy y para el destino de un túnel remoto.
@@ -704,7 +704,7 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 - **Se puede contar en las pruebas:** cuánta memoria pide un trozo del núcleo (`openward-measure`, un crate que no va en la app), cuántas veces se despierta la grabación, cuántas veces se construye cada parte de la app, cuántas hay montadas y cuántas veces se lee el núcleo.
 - **Las cifras quedan en el registro de la CI,** en líneas que empiezan por `measured:`. Son cuentas y no tiempos, para que no dependan de lo cargada que esté la máquina. Cuando llegue cada arreglo, su cifra pasa a ser el límite de la prueba.
 
-**Medidas de partida** ([CI en Linux y Windows](https://github.com/KaiCorpLabs/openward/actions/runs/52761704439), 30 de diciembre, con el código de la app de la 0.4.0-beta.8; en Linux y en Windows salió lo mismo):
+**Medidas de partida** ([CI en Linux y Windows](https://github.com/hesperialabs/vaelik/actions/runs/52761704439), 30 de diciembre, con el código de la app de la 0.4.0-beta.8; en Linux y en Windows salió lo mismo):
 
 | Hallazgo | Qué se mide | Hoy |
 |---|---|---|
@@ -738,7 +738,7 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 - **Borrar un grupo, una identidad o una clave copia solo las fichas que cambian** ([DT-160](auditoria-0.4-hallazgos.md#dt-160)), y elegir la identidad que ya estaba no recarga las listas.
 - **En reposo, el núcleo no se despierta para mirar** ([CX-132](auditoria-0.4-hallazgos.md#cx-132)): las grabaciones, los túneles y el SFTP esperan un aviso, y el bloqueo automático también cuando no tiene nada que contar (con el vault bloqueado o sin límite puesto). Los túneles y el SFTP notan un corte en el momento, y no hasta un segundo después.
 
-**Medidas, antes y después** (antes, en [Linux](https://github.com/KaiCorpLabs/openward/actions/runs/52770277490); después, en [Linux y Windows](https://github.com/KaiCorpLabs/openward/actions/runs/52775126533), con las mismas cifras. Ahora son el límite de cada prueba, con algo de margen):
+**Medidas, antes y después** (antes, en [Linux](https://github.com/hesperialabs/vaelik/actions/runs/52770277490); después, en [Linux y Windows](https://github.com/hesperialabs/vaelik/actions/runs/52775126533), con las mismas cifras. Ahora son el límite de cada prueba, con algo de margen):
 
 | Hallazgo | Qué se mide | Antes | Después |
 |---|---|---|---|
@@ -786,7 +786,7 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 - [RG-112](auditoria-0.4-hallazgos.md#rg-112): abrir el vault con 2000 grabaciones tarda 94 ms, sin contar la contraseña. Lo grabado antes de poner la contraseña maestra se cifra a 112 MiB por segundo, una sola vez.
 - [SG-124](auditoria-0.4-hallazgos.md#sg-124): cambiar la contraseña deriva la clave cuatro veces, y tres con el kit de recuperación. Nadie las espera, porque se hacen con el vault libre, y la que se podría quitar es la que comprueba que la cuenta se va a poder recuperar.
 
-**Medidas, antes y después** (antes, en [Linux](https://github.com/KaiCorpLabs/openward/actions/runs/52782357230); después, en [Linux y Windows](https://github.com/KaiCorpLabs/openward/actions/runs/52789703757). Las cuentas son el límite de cada prueba. Los tiempos son de la máquina de la CI, en Linux, y sus límites son amplios):
+**Medidas, antes y después** (antes, en [Linux](https://github.com/hesperialabs/vaelik/actions/runs/52782357230); después, en [Linux y Windows](https://github.com/hesperialabs/vaelik/actions/runs/52789703757). Las cuentas son el límite de cada prueba. Los tiempos son de la máquina de la CI, en Linux, y sus límites son amplios):
 
 | Hallazgo | Qué se mide | Antes | Después |
 |---|---|---|---|

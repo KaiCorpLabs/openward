@@ -7,15 +7,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showErrorDetails;
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../hosts/editors.dart' show showHostEditor;
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
-import '../settings/settings_page.dart' show SettingsSection, openSettings;
+import '../settings/open.dart';
 import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/vault.dart' show HostDetail, OriginKind, VaultError;
 import '../terminal/controller.dart';
+import '../ui/notices.dart' show showErrorDetails;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'log_viewer.dart';
@@ -324,7 +325,7 @@ class _LogChipState extends ConsumerState<LogChip> {
     if (host == null) return null;
     final HostDetail detail;
     try {
-      detail = ref.read(vaelikProvider).host(id: hostId);
+      detail = ref.read(hostsRepositoryProvider).host(hostId);
     } on VaultError {
       // Its group or identity is damaged: there is nothing to edit.
       return null;

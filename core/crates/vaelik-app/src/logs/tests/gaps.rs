@@ -45,7 +45,20 @@ fn seen(logs: &Logs, term: &crate::Terminal, id: &str) -> Seen {
     }
 }
 
+/// What is left of these `steps`: the same encrypted as in the clear.
 fn run(steps: &[Step]) -> Seen {
+    let mut both = Vec::new();
+    in_both(|open| both.push(run_in(open, steps)));
+    let (sealed, clear) = (both.pop().unwrap(), both.pop().unwrap());
+    assert_eq!(sealed.live, clear.live);
+    assert_eq!(sealed.played, clear.played, "encrypted, in the clear");
+    assert_eq!(sealed.out, clear.out, "encrypted, in the clear");
+    assert_eq!(sealed.text, clear.text, "encrypted, in the clear");
+    assert_eq!(sealed.entry.full_screen, clear.entry.full_screen);
+    sealed
+}
+
+fn run_in(open: Open, steps: &[Step]) -> Seen {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
     let term = crate::Terminal::new(80, 24, 100);

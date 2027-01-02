@@ -35,9 +35,15 @@ class Core extends FakeVaelik {
 
   /// Something else that keeps the vault from opening.
   VaultError? failure;
+
+  /// The kits it was given.
+  final kits = <String>[];
   @override
-  Future<void> recoverVault({required String kit}) async =>
-      throw failure ?? wrongCredential;
+  Future<void> recoverVault({required String kit}) async {
+    kits.add(kit);
+    throw failure ?? wrongCredential;
+  }
+
   bool rejectDevice = false;
 
   /// The system does not give its key, or the user said no.
@@ -69,6 +75,13 @@ class Core extends FakeVaelik {
   Future<void> unlockDeviceVault() async {
     if (rejectDevice) throw noKey;
     phase(VaultPhase.unlocked);
+  }
+
+  int resumed = 0;
+  @override
+  Future<void> resumeLegacyVault() async {
+    resumed++;
+    phase(VaultPhase.legacy);
   }
 
   Completer<void>? native;
@@ -606,6 +619,51 @@ void main() {
     expect(top(asked), greaterThan(top(titles[1])));
     expect(bottom(asked), lessThanOrEqualTo(top(buttons[1])));
     expect(find.text('Recommended'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('a paused setup can only be gone back to', (tester) async {
+    final core = Core()..phase(VaultPhase.legacyPaused);
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    expect(find.text('private-content 0'), findsNothing);
+    expect(find.textContaining('remains unencrypted'), findsOneWidget);
+    // There is no vault yet for a password, a kit or the system to open.
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is ButtonStyleButton), findsOne);
+    await tester.tap(find.text('Return to setup'));
+    await tester.pumpAndSettle();
+    expect(core.resumed, 1);
+    expect(find.text('private-content 0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('what was typed as a password is not left as the kit', (
+    tester,
+  ) async {
+    final core = Core();
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('vault.password'));
+    String typed() => tester.widget<TextField>(field).controller!.text;
+    await tester.enterText(field, 'half a password');
+    await tester.tap(find.text('Use recovery kit'));
+    await tester.pumpAndSettle();
+    expect(typed(), isEmpty);
+    await tester.enterText(field, 'the kit');
+    await tester.tap(find.byKey(const ValueKey('vault.unlock')));
+    await tester.pumpAndSettle();
+    expect(core.kits, ['the kit']);
+
+    await tester.enterText(field, 'half a kit');
+    final back = find.widgetWithText(TextButton, 'Master password');
+    await tester.ensureVisible(back);
+    await tester.pumpAndSettle();
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(typed(), isEmpty);
+    // What was wrong with the kit is not said of the password.
+    expect(find.textContaining('not the right recovery kit'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await core.securityEvents.close();
   });

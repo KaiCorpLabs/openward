@@ -3,21 +3,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/credentials.dart';
 import '../src/rust/api/security.dart';
 import '../ui/confirm.dart';
 import '../settings/setting_row.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
-import 'state.dart';
 import 'unlock.dart';
 
 final savedCredentialsProvider = FutureProvider<List<SavedCredential>>((
   ref,
 ) async {
   if (ref.watch(securityProvider).phase != VaultPhase.unlocked) return [];
-  ref.watch(libraryProvider);
+  // What is there stays until the new ones come: watched, it would show as
+  // if it had nothing yet.
+  ref.listen(vaultChangesProvider, (_, _) => ref.invalidateSelf());
   return ref.read(vaelikProvider).savedCredentials();
 });
 
@@ -85,12 +89,8 @@ class StoredCredentials extends ConsumerWidget {
                       icon: const Icon(Icons.delete_outline),
                       tooltip: l.delete,
                       onPressed: () async {
-                        final container = ProviderScope.containerOf(
-                          context,
-                          listen: false,
-                        );
+                        final changes = ref.read(vaultChangesProvider.notifier);
                         final messenger = ScaffoldMessenger.of(context);
-                        final app = ref.read(vaelikProvider);
                         final sure = await confirmDestructive(
                           context,
                           title: l.forgetCredentialTitle(entry.label),
@@ -102,8 +102,9 @@ class StoredCredentials extends ConsumerWidget {
                         );
                         if (!sure) return;
                         try {
-                          await app.forgetCredential(id: entry.id);
-                          container.invalidate(savedCredentialsProvider);
+                          await changes.write(
+                            (app) => app.forgetCredential(id: entry.id),
+                          );
                         } on Object catch (e) {
                           if (!messenger.mounted) return;
                           showErrorNotice(

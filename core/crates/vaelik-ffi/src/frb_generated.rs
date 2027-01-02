@@ -12065,6 +12065,7 @@ fn wire__crate__api__app__Vaelik_update_group_impl(
             let api_id = <String>::sse_decode(&mut deserializer);
             let api_rev = <u64>::sse_decode(&mut deserializer);
             let api_spec = <crate::api::vault::GroupSpec>::sse_decode(&mut deserializer);
+            let api_base = <Option<crate::api::vault::GroupSpec>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::vault::VaultError>((move || {
@@ -12087,6 +12088,7 @@ fn wire__crate__api__app__Vaelik_update_group_impl(
                         api_id,
                         api_rev,
                         api_spec,
+                        api_base,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -12181,6 +12183,8 @@ fn wire__crate__api__app__Vaelik_update_identity_impl(
             let api_id = <String>::sse_decode(&mut deserializer);
             let api_rev = <u64>::sse_decode(&mut deserializer);
             let api_spec = <crate::api::identities::IdentitySpec>::sse_decode(&mut deserializer);
+            let api_base =
+                <Option<crate::api::identities::IdentitySpec>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::vault::VaultError>((move || {
@@ -12203,6 +12207,7 @@ fn wire__crate__api__app__Vaelik_update_identity_impl(
                         api_id,
                         api_rev,
                         api_spec,
+                        api_base,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -12238,6 +12243,8 @@ fn wire__crate__api__app__Vaelik_update_snippet_impl(
             let api_id = <String>::sse_decode(&mut deserializer);
             let api_rev = <u64>::sse_decode(&mut deserializer);
             let api_spec = <crate::api::snippets::SnippetSpec>::sse_decode(&mut deserializer);
+            let api_base =
+                <Option<crate::api::snippets::SnippetSpec>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::vault::VaultError>((move || {
@@ -12260,6 +12267,7 @@ fn wire__crate__api__app__Vaelik_update_snippet_impl(
                         api_id,
                         api_rev,
                         api_spec,
+                        api_base,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -12295,6 +12303,7 @@ fn wire__crate__api__app__Vaelik_update_tunnel_impl(
             let api_id = <String>::sse_decode(&mut deserializer);
             let api_rev = <u64>::sse_decode(&mut deserializer);
             let api_spec = <crate::api::tunnels::TunnelSpec>::sse_decode(&mut deserializer);
+            let api_base = <Option<crate::api::tunnels::TunnelSpec>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::vault::VaultError>((move || {
@@ -12317,6 +12326,7 @@ fn wire__crate__api__app__Vaelik_update_tunnel_impl(
                         api_id,
                         api_rev,
                         api_spec,
+                        api_base,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -12352,6 +12362,8 @@ fn wire__crate__api__app__Vaelik_update_workspace_impl(
             let api_id = <String>::sse_decode(&mut deserializer);
             let api_rev = <u64>::sse_decode(&mut deserializer);
             let api_spec = <crate::api::workspaces::WorkspaceSpec>::sse_decode(&mut deserializer);
+            let api_base =
+                <Option<crate::api::workspaces::WorkspaceSpec>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::vault::VaultError>((move || {
@@ -12374,6 +12386,7 @@ fn wire__crate__api__app__Vaelik_update_workspace_impl(
                         api_id,
                         api_rev,
                         api_spec,
+                        api_base,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -16152,6 +16165,17 @@ impl SseDecode for Option<crate::api::sftp::FileError> {
     }
 }
 
+impl SseDecode for Option<crate::api::vault::GroupSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::vault::GroupSpec>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::session::HealthView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16203,6 +16227,19 @@ impl SseDecode for Option<crate::api::vault::IdentityChoice> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::vault::IdentityChoice>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::identities::IdentitySpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::identities::IdentitySpec>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -16497,6 +16534,19 @@ impl SseDecode for Option<crate::api::vault::SerialLineSpec> {
     }
 }
 
+impl SseDecode for Option<crate::api::snippets::SnippetSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::snippets::SnippetSpec>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::keychain::SshKey> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16604,6 +16654,17 @@ impl SseDecode for Option<crate::api::tunnels::TunnelRefusalView> {
     }
 }
 
+impl SseDecode for Option<crate::api::tunnels::TunnelSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::tunnels::TunnelSpec>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::session::TypedLine> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16653,6 +16714,19 @@ impl SseDecode for Option<crate::api::session::UnreadKeyView> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::session::UnreadKeyView>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::workspaces::WorkspaceSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::workspaces::WorkspaceSpec>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -25475,6 +25549,16 @@ impl SseEncode for Option<crate::api::sftp::FileError> {
     }
 }
 
+impl SseEncode for Option<crate::api::vault::GroupSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::vault::GroupSpec>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::session::HealthView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -25521,6 +25605,16 @@ impl SseEncode for Option<crate::api::vault::IdentityChoice> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::vault::IdentityChoice>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::identities::IdentitySpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::identities::IdentitySpec>::sse_encode(value, serializer);
         }
     }
 }
@@ -25765,6 +25859,16 @@ impl SseEncode for Option<crate::api::vault::SerialLineSpec> {
     }
 }
 
+impl SseEncode for Option<crate::api::snippets::SnippetSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::snippets::SnippetSpec>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::keychain::SshKey> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -25855,6 +25959,16 @@ impl SseEncode for Option<crate::api::tunnels::TunnelRefusalView> {
     }
 }
 
+impl SseEncode for Option<crate::api::tunnels::TunnelSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::tunnels::TunnelSpec>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::session::TypedLine> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -25901,6 +26015,16 @@ impl SseEncode for Option<crate::api::session::UnreadKeyView> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::session::UnreadKeyView>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::workspaces::WorkspaceSpec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::workspaces::WorkspaceSpec>::sse_encode(value, serializer);
         }
     }
 }

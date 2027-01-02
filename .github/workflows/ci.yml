@@ -62,6 +62,8 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts
       - name: The old name does not come back
         run: python3 .github/scripts/check_old_name.py
+      - name: The documents point at what exists
+        run: python3 .github/scripts/check_links.py
       - name: Whether only documents change
         id: docs
         if: github.event_name == 'pull_request'
@@ -161,7 +163,8 @@ jobs:
           sudo mount -t vfat -o "loop,umask=000,uid=$(id -u)" "$disk.img" "$disk"
           echo "VAELIK_FAT_DIR=$disk" >> "$GITHUB_ENV"
       # vaelik-app's connection tests run against the S2 servers; without
-      # them (macOS, Windows) they skip. mosh-client for its Mosh cases.
+      # them (macOS, Windows) they skip, and say so. mosh-client for its
+      # Mosh cases.
       - name: Start SSH test servers
         if: runner.os == 'Linux'
         env:
@@ -172,6 +175,12 @@ jobs:
           echo '::1 localhost' | sudo tee -a /etc/hosts
           python3 -c 'import socket; assert socket.getaddrinfo("localhost", 22)[0][4][0] == "::1"'
           S2_FAT="$VAELIK_FAT_DIR" spikes/s2-ssh/servers/up.sh
+      # The containers need Linux. On Windows, its own OpenSSH: a shell, SFTP
+      # and a tunnel against what a Windows server has.
+      - name: Start the system's SSH server
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/scripts/windows-sshd.ps1
       - name: Test
         working-directory: core
         env:
@@ -181,9 +190,19 @@ jobs:
           VAELIK_REQUIRE_SERVERS: ${{ runner.os == 'Linux' && '1' || '' }}
           # And one that needs the disk without permissions.
           VAELIK_REQUIRE_FAT: ${{ runner.os == 'Linux' && '1' || '' }}
+          # And, on Windows, one that needs its sshd.
+          VAELIK_REQUIRE_SYSTEM_SSHD: ${{ runner.os == 'Windows' && '1' || '' }}
         run: |
-          cargo test --locked --workspace
+          # The tests that did nothing, in the run's summary.
+          ../.github/scripts/count-skipped.sh cargo test --locked --workspace
           cargo test --locked -p vaelik-term --features alacritty
+      - name: What the system's SSH server says of a failure
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-WinEvent -LogName 'OpenSSH/Operational' -MaxEvents 200 -ErrorAction SilentlyContinue |
+            Sort-Object RecordId | Format-Table -Wrap TimeCreated, Message
+          exit 0
       - name: Encrypted vault index and KDF measurements
         working-directory: core
         run: |
@@ -200,7 +219,7 @@ jobs:
           cargo test --release --locked -p vaelik-ghostty --lib copying_a_long_selection -- --ignored --nocapture
           cargo test --release --locked -p vaelik-app --lib -- --ignored --nocapture --test-threads=1 at_scale looks_at_a_busy_terminal logs::tests::waits
           cargo test --release --locked -p vaelik-app --test log_memory -- --ignored --nocapture
-          cargo test --release --locked -p vaelik-ffi --lib at_scale -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-ffi --lib -- --ignored --nocapture --test-threads=1 at_scale
       - name: Stop SSH test servers
         if: always() && runner.os == 'Linux'
         env:
@@ -387,7 +406,11 @@ jobs:
           flutter test test/
       - name: Linux runner tests
         if: runner.os == 'Linux'
-        run: tool/test-linux-runner.sh
+        run: |
+          tool/test-linux-runner.sh
+          # Of the Windows runner, what needs no Windows.
+          c++ -std=c++17 -Wall -Wextra -Werror app/windows/runner/window_fit_test.cc -o "$RUNNER_TEMP/window_fit_test"
+          "$RUNNER_TEMP/window_fit_test"
       - name: Locked Cargokit bootstrap regressions
         run: |
           dart app/rust_builder/cargokit/bootstrap_test.dart
@@ -450,8 +473,10 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then
             flutter test integration_test/ffi_test.dart -d macos
-            flutter test integration_test/ui_test.dart -d macos --plain-name "focus: the sidebar folds"
-            flutter test integration_test/ui_test.dart -d macos --plain-name "window shortcuts with nothing focused"
+            # Whole: the cases that need the SSH servers are skipped, and the
+            # log and the run's summary say which.
+            ../.github/scripts/run_itest.py integration_test/ui_test.dart -d macos \
+              --dart-define=VAELIK_SHOTS="$VAELIK_SHOTS"
             flutter test integration_test/a11y_test.dart -d macos --dart-define=VAELIK_SHOTS="$VAELIK_SHOTS"
           elif [[ "$RUNNER_OS" == Windows ]]; then
             flutter test integration_test/ffi_test.dart -d windows
@@ -510,6 +535,14 @@ jobs:
           path: app/build/Vaelik-*
           retention-days: 14
           if-no-files-found: error
+      # The release build, as people open it: the tests above run it in debug,
+      # where there may be more than one. Not on each PR: it opens the app six
+      # times, and what it looks at seldom changes.
+      - name: One window, inside the screen
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        timeout-minutes: 10
+        shell: pwsh
+        run: .github/scripts/windows-window.ps1
       # Once uploaded, so that a package that grew can be looked into.
       - name: Size against the budget
         run: python3 .github/scripts/check_size.py "$RUNNER_OS"
@@ -534,6 +567,11 @@ jobs:
       - name: What cargo-deny leaves out
         if: always()
         run: python3 .github/scripts/check_advisories.py
+      # The reminder of the monthly round (tool/deps.sh). Only in the weekly
+      # run: the calendar does not turn red a PR that has nothing to do.
+      - name: The locks are not old
+        if: always() && github.event_name == 'schedule'
+        run: python3 .github/scripts/check_advisories.py --lock-age
       # The app's list of licenses is what it ships.
       - name: Licenses the app lists
         if: always()

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tokio::net::TcpListener;
 use tokio::time::timeout;
-use vaelik_ssh::client::{self, Hop, NoAnswer, Options, Session, Target};
+use vaelik_ssh::client::{self, Hop, Options, Session, Target};
 use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
 use vaelik_ssh::russh::keys::{Algorithm, PrivateKey};
 use vaelik_ssh::russh::{self, Channel, ChannelId, server};
@@ -309,8 +309,8 @@ async fn what_it_answers_is_heard() {
     assert!(session.last_heard().is_some());
 }
 
-fn no_answer(e: &anyhow::Error) -> bool {
-    e.is::<NoAnswer>()
+fn no_answer(e: &vaelik_ssh::Error) -> bool {
+    matches!(e, vaelik_ssh::Error::NoAnswer(_))
 }
 
 /// CX-127: logged in, and then nothing: it does not wait for ever.
@@ -358,7 +358,8 @@ async fn a_server_that_goes_quiet_is_hung_up_on() {
         ..options()
     };
     let opened = client::open(&Target::new("127.0.0.1", port), Hop::Tcp, &opts).await;
-    assert!(no_answer(&opened.err().expect("nobody there")));
+    let failed = opened.err().expect("nobody there");
+    assert!(no_answer(&failed), "{failed:?}");
     timeout(PATIENCE, server)
         .await
         .expect("the connection is closed")

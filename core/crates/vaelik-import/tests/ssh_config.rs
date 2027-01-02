@@ -112,6 +112,24 @@ Host personal
     assert_eq!(config.resolve("git").user, None);
 }
 
+/// In folders as in files, and whatever the separators: a leading dot has to
+/// be written.
+#[test]
+fn a_wildcard_does_not_match_a_leading_dot() {
+    let (_dir, paths) = home(
+        "Include config.d//*\nInclude */?\nInclude .ex*/*\nInclude **/e\n",
+        &[
+            ("config.d/a", "Host a\n"),
+            ("config.d/.b", "Host hidden-file\n"),
+            (".git/c", "Host hidden-folder\n"),
+            (".extra/d", "Host d\n"),
+            ("deep/er/e", "Host e\n"),
+            (".git/e", "Host hidden-deep\n"),
+        ],
+    );
+    assert_eq!(load(&paths).aliases(), ["a", "d", "e"]);
+}
+
 /// As programs on Windows save it, in the file and in one it includes.
 #[test]
 fn a_byte_order_mark_does_not_hide_the_first_host() {
@@ -152,7 +170,7 @@ fn a_latin1_comment_does_not_stop_the_file() {
 }
 
 #[test]
-fn an_include_loop_stops_at_the_depth_limit() {
+fn an_include_loop_stops_at_once() {
     let (_dir, paths) = home("Include config\nHost a\n", &[]);
     let config = load(&paths);
     assert!(

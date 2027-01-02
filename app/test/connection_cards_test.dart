@@ -64,7 +64,10 @@ class _Core extends PhoneCore {
     required int port,
     required String key,
     List<String>? previousKeys,
-  }) async => trusted.add('$host:$port');
+  }) async {
+    trusted.add('$host:$port');
+    tellChange();
+  }
 
   @override
   TerminalSession terminal({

@@ -1,7 +1,9 @@
 # What building Vaelik for Linux needs, at the versions the repository
 # pins (passed by package-linux.sh): Flutter's Linux toolchain and GTK 3,
 # Rust, and Zig for libghostty-vt.
-FROM docker.io/library/ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+# Keep the package on the same ABI as its oldest runtime. When updating
+# this digest, check-package.sh and test-check-package.py go with it.
+FROM docker.io/library/ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
 
 RUN apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

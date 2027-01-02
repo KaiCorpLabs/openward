@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 pub use settings::{
     Agent, Backspace, Environment, EnvironmentMark, FlowControl, HostKeyPolicy, IDENTITY_FIELDS,
-    Jump, Parity, Protocol, Proxy, ProxyServer, Route, SerialLine, Settings, UseIdentity,
+    Jump, Parity, Protocol, Proxy, ProxyServer, Route, SerialLine, Settings, UseIdentity, pick,
 };
 pub use target::{TargetError, TypedTarget, parse_stored_target, parse_target};
 

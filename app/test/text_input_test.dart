@@ -14,12 +14,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/frame.dart' as frame;
-import 'package:vaelik/terminal/keys.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
 import 'package:vaelik/ui/themes.dart';
 
@@ -80,10 +80,14 @@ class _Engine {
   /// Where the text being composed starts; it ends with the text.
   int? _composing;
 
+  /// What the terminal asked for, in order.
+  final calls = <String>[];
+
   final _asked = <(TextEditingValue, Completer<void>)>[];
   final _unanswered = <Completer<void>>[];
 
   Future<Object?> _call(MethodCall call) async {
+    calls.add(call.method.replaceFirst('TextInput.', ''));
     switch (call.method) {
       case 'TextInput.setClient':
         _client = (call.arguments as List)[0] as int;
@@ -164,6 +168,15 @@ class _Engine {
     await _tell();
   }
 
+  /// `onConnectionClosed`: the system takes the keyboard away.
+  Future<void> close() => _messenger.handlePlatformMessage(
+    SystemChannels.textInput.name,
+    SystemChannels.textInput.codec.encodeMethodCall(
+      MethodCall('TextInputClient.onConnectionClosed', [_client]),
+    ),
+    (_) {},
+  );
+
   /// `updateEditingState`: all of the text, not what changed, with what is
   /// selected [from] there to the end.
   Future<void> _tell({int? from}) => _messenger.handlePlatformMessage(
@@ -186,6 +199,21 @@ class _Engine {
     (_) {},
   );
 }
+
+/// A screen with nothing but the cursor: what is composed goes there.
+frame.TermFrame _withCursor() => frame.TermFrame(
+  full: true,
+  cols: 20,
+  rows: 3,
+  cursor: const frame.TermCursor(
+    row: 0,
+    col: 0,
+    shape: frame.CursorShape.beam,
+    visible: true,
+  ),
+  displayOffset: 0,
+  lines: const [],
+);
 
 void main() {
   tearDown(() {
@@ -327,6 +355,66 @@ void main() {
     }
   });
 
+  /// What the engine hears when the terminal takes the keyboard.
+  const opening = [
+    'setClient',
+    'setEditingState',
+    'show',
+    'setEditableSizeAndTransform',
+    'setStyle',
+    'setCaretRect',
+    'setMarkedTextRect',
+  ];
+
+  keyboardTest('a composition goes with the focus, and nobody typed it', (
+    engine,
+    sent,
+  ) async {
+    final pane = engine.pane;
+    pane.widget.controller.currentRenderer!.apply(_withCursor());
+    await engine.compose('ni');
+    await engine.rest();
+    expect(find.text('ni'), findsOneWidget);
+
+    engine.calls.clear();
+    pane.focusNode.unfocus();
+    await engine.rest();
+    expect(find.text('ni'), findsNothing);
+    expect(engine.calls, ['clearClient', 'hide']);
+    expect(sent, isEmpty);
+
+    // Back: it starts again, with nothing of before.
+    engine.calls.clear();
+    pane.focusNode.requestFocus();
+    await engine.rest();
+    expect(engine.calls, opening);
+    await engine.type('a');
+    await engine.rest();
+    await engine.delete();
+    expect(sent, ['a', '<BS>']);
+  });
+
+  keyboardTest('and with the keyboard that the system takes away', (
+    engine,
+    sent,
+  ) async {
+    final controller = engine.pane.widget.controller;
+    controller.currentRenderer!.apply(_withCursor());
+    await engine.compose('ni');
+    await engine.rest();
+    expect(find.text('ni'), findsOneWidget);
+
+    await engine.close();
+    await engine.rest();
+    expect(find.text('ni'), findsNothing);
+    engine.calls.clear();
+    controller.keyBar!.barKeyboard(show: true);
+    await engine.rest();
+    expect(engine.calls, opening);
+    await engine.type('a');
+    expect(sent, ['a']);
+  });
+
   // The app's text is twice as big here, and the grid is not.
   testWidgets('a composition is as big as the cells it goes in', (
     tester,
@@ -354,21 +442,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await engine.rest();
     final r = c.currentRenderer!;
-    r.apply(
-      frame.TermFrame(
-        full: true,
-        cols: 20,
-        rows: 3,
-        cursor: const frame.TermCursor(
-          row: 0,
-          col: 0,
-          shape: frame.CursorShape.beam,
-          visible: true,
-        ),
-        displayOffset: 0,
-        lines: const [],
-      ),
-    );
+    r.apply(_withCursor());
     await engine.compose('ni');
     await tester.pump();
     expect(
@@ -431,9 +505,10 @@ void main() {
     // What goes to the program by other ways: the syllable is no longer
     // what is before the cursor.
     final pane = engine.pane;
+    final bar = pane.widget.controller.keyBar!;
     for (final (what, act) in [
-      ('a key of the bar', () => pane.barKey(Hid.tab, 0)),
-      ('text of the bar', () => pane.barText('/')),
+      ('a key of the bar', () => bar.barKey(Hid.tab, 0)),
+      ('text of the bar', () => bar.barText('/')),
       ('Enter', () => pane.performAction(TextInputAction.newline)),
     ]) {
       await engine.type('ㅎ');

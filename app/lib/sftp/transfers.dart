@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
+import '../core/visible_text.dart' show visibleName;
 import '../src/rust/api/app.dart';
 import '../src/rust/api/sftp.dart';
-import '../terminal/visible_text.dart' show visibleName;
 
 extension TransferViewX on TransferView {
   /// Running or waiting its turn.

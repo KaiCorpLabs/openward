@@ -7,12 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/address.dart' show defaultSerialLine;
-import '../../core/providers.dart';
+import '../../core/host_address.dart' show SerialLineChange;
+import '../../core/library.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/app.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
+
+export '../../core/host_address.dart' show SerialLineChange;
 
 /// The speeds a port is usually set to; another one stays as it is.
 const serialBauds = [
@@ -29,30 +32,6 @@ const serialBauds = [
   460800,
   921600,
 ];
-
-extension SerialLineChange on SerialLineSpec {
-  SerialLineSpec copyWith({
-    int? baud,
-    int? dataBits,
-    ParityKind? parity,
-    int? stopBits,
-    FlowKind? flow,
-  }) => SerialLineSpec(
-    baud: baud ?? this.baud,
-    dataBits: dataBits ?? this.dataBits,
-    parity: parity ?? this.parity,
-    stopBits: stopBits ?? this.stopBits,
-    flow: flow ?? this.flow,
-  );
-
-  /// `8N1`, `7E2`.
-  String get frame =>
-      '$dataBits${switch (parity) {
-        ParityKind.none => 'N',
-        ParityKind.odd => 'O',
-        ParityKind.even => 'E',
-      }}$stopBits';
-}
 
 /// «9600 baudios, 8N1, sin control de flujo».
 String serialSummary(AppLocalizations l, SerialLineSpec s) =>
@@ -186,7 +165,7 @@ class SerialPortField extends ConsumerWidget {
   Future<void> _pick(BuildContext context, WidgetRef ref) async {
     final l = context.l10n;
     final box = context.findRenderObject() as RenderBox?;
-    final ports = await ref.read(vaelikProvider).serialPorts();
+    final ports = await ref.read(hostsRepositoryProvider).serialPorts();
     if (!context.mounted || box == null) return;
     final at = box.localToGlobal(Offset(0, box.size.height));
     final chosen = await showMenu<SerialPortView>(

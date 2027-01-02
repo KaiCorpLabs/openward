@@ -1,5 +1,7 @@
 # Prueba de la alfa de escritorio
 
+> **Histórico:** guía de la alfa; la de hoy es la de la [0.5](prueba-v0.5.md). El estado vigente está en [estado.md](estado.md).
+
 La puerta de salida de la [alfa](alfa-escritorio.md) es esta: el equipo trabaja una semana con OpenWard contra sus servidores reales, sin volver a su cliente anterior para lo básico, y anota los problemas que encuentre. Esta guía explica cómo instalarla, qué probar y cómo informar.
 
 ## Instalar

@@ -2725,6 +2725,12 @@ abstract class AppLocalizations {
   /// **'Escribe el salto como usuario@host:puerto.'**
   String get jumpInvalid;
 
+  /// No description provided for @keyLockedMeanwhile.
+  ///
+  /// In es, this message translates to:
+  /// **'El vault se ha bloqueado antes de confirmarlo. Mira la lista de claves: puede que el cambio esté hecho.'**
+  String get keyLockedMeanwhile;
+
   /// No description provided for @keyMenu.
   ///
   /// In es, this message translates to:
@@ -3034,7 +3040,7 @@ abstract class AppLocalizations {
   /// No description provided for @foundSshConfig.
   ///
   /// In es, this message translates to:
-  /// **'{count, plural, =1{1 host} other{{count} hosts}}{existing, plural, =0{} other{ · {existing} ya importados}}'**
+  /// **'{count, plural, =1{1 host} other{{count} hosts}}{existing, plural, =0{} =1{ · 1 ya importado} other{ · {existing} ya importados}}'**
   String foundSshConfig(int count, int existing);
 
   /// No description provided for @foundTabby.
@@ -5112,6 +5118,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Dejar de guardar'**
   String get logUnsave;
+
+  /// No description provided for @logUnsaveDeleted.
+  ///
+  /// In es, this message translates to:
+  /// **'El registro se ha borrado: pasaba de los límites de Ajustes.'**
+  String get logUnsaveDeleted;
+
+  /// No description provided for @logUnsaveDeletesAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Dejar de guardar y borrar'**
+  String get logUnsaveDeletesAction;
+
+  /// No description provided for @logUnsaveDeletesBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Pasa de los límites de Ajustes: si dejas de guardarlo, se borra ahora. No se puede deshacer.'**
+  String get logUnsaveDeletesBody;
 
   /// No description provided for @logViewerEmpty.
   ///
@@ -11020,7 +11044,7 @@ abstract class AppLocalizations {
   /// No description provided for @warnIncludeTooDeep.
   ///
   /// In es, this message translates to:
-  /// **'Include anidado demasiado hondo{at}.'**
+  /// **'Include anidado demasiado hondo, en bucle o con demasiados archivos{at}.'**
   String warnIncludeTooDeep(String at);
 
   /// No description provided for @warnIncomplete.
@@ -13338,6 +13362,1338 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Las sesiones de este servidor van por esta misma conexión, sin volver a preguntar en cada una'**
   String get sharedConnectionInfo;
+
+  /// No description provided for @vigiaSessions.
+  ///
+  /// In es, this message translates to:
+  /// **'Sesiones'**
+  String get vigiaSessions;
+
+  /// No description provided for @vigiaTools.
+  ///
+  /// In es, this message translates to:
+  /// **'Herramientas'**
+  String get vigiaTools;
+
+  /// No description provided for @vigiaSpaces.
+  ///
+  /// In es, this message translates to:
+  /// **'Espacios'**
+  String get vigiaSpaces;
+
+  /// No description provided for @vigiaNoSessions.
+  ///
+  /// In es, this message translates to:
+  /// **'Aún no hay sesiones abiertas'**
+  String get vigiaNoSessions;
+
+  /// No description provided for @vigiaNoSessionsBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Abre un terminal local o elige un host para empezar. Aquí verás los terminales y las ventanas de archivos que dejes abiertos.'**
+  String get vigiaNoSessionsBody;
+
+  /// No description provided for @vigiaProtect.
+  ///
+  /// In es, this message translates to:
+  /// **'Proteger el vault'**
+  String get vigiaProtect;
+
+  /// No description provided for @vigiaFiles.
+  ///
+  /// In es, this message translates to:
+  /// **'Archivos'**
+  String get vigiaFiles;
+
+  /// No description provided for @vigiaRecent.
+  ///
+  /// In es, this message translates to:
+  /// **'Recientes'**
+  String get vigiaRecent;
+
+  /// No description provided for @vigiaActive.
+  ///
+  /// In es, this message translates to:
+  /// **'Sesión activa'**
+  String get vigiaActive;
+
+  /// No description provided for @vigiaClosed.
+  ///
+  /// In es, this message translates to:
+  /// **'Sesión finalizada'**
+  String get vigiaClosed;
+
+  /// No description provided for @vigiaReconnecting.
+  ///
+  /// In es, this message translates to:
+  /// **'Reconectando'**
+  String get vigiaReconnecting;
+
+  /// No description provided for @vigiaQuickAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Conexión rápida'**
+  String get vigiaQuickAction;
+
+  /// No description provided for @vigiaViewHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver hosts'**
+  String get vigiaViewHosts;
+
+  /// No description provided for @vigiaViewSpaces.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver espacios'**
+  String get vigiaViewSpaces;
+
+  /// No description provided for @vigiaSuggested.
+  ///
+  /// In es, this message translates to:
+  /// **'Para empezar'**
+  String get vigiaSuggested;
+
+  /// No description provided for @vigiaLastHost.
+  ///
+  /// In es, this message translates to:
+  /// **'Última conexión'**
+  String get vigiaLastHost;
+
+  /// No description provided for @vigiaWelcomeTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Bienvenido a Vaelik'**
+  String get vigiaWelcomeTitle;
+
+  /// No description provided for @vigiaFirstSteps.
+  ///
+  /// In es, this message translates to:
+  /// **'Guarda un host, importa tu configuración SSH o abre un terminal local.'**
+  String get vigiaFirstSteps;
+
+  /// No description provided for @vigiaNothingSaved.
+  ///
+  /// In es, this message translates to:
+  /// **'Marca un host como favorito para tenerlo a mano aquí.'**
+  String get vigiaNothingSaved;
+
+  /// No description provided for @vigiaNothingRecent.
+  ///
+  /// In es, this message translates to:
+  /// **'Aquí aparecerán tus conexiones recientes.'**
+  String get vigiaNothingRecent;
+
+  /// No description provided for @vigiaInSession.
+  ///
+  /// In es, this message translates to:
+  /// **'En sesión'**
+  String get vigiaInSession;
+
+  /// No description provided for @vigiaDetails.
+  ///
+  /// In es, this message translates to:
+  /// **'Detalles del host'**
+  String get vigiaDetails;
+
+  /// No description provided for @vigiaHideDetails.
+  ///
+  /// In es, this message translates to:
+  /// **'Ocultar detalles'**
+  String get vigiaHideDetails;
+
+  /// No description provided for @vigiaHostImage.
+  ///
+  /// In es, this message translates to:
+  /// **'Cambiar paisaje'**
+  String get vigiaHostImage;
+
+  /// No description provided for @vigiaAutoImage.
+  ///
+  /// In es, this message translates to:
+  /// **'Según el entorno'**
+  String get vigiaAutoImage;
+
+  /// No description provided for @vigiaLandscapeSummit.
+  ///
+  /// In es, this message translates to:
+  /// **'Cumbre'**
+  String get vigiaLandscapeSummit;
+
+  /// No description provided for @vigiaLandscapeBeacon.
+  ///
+  /// In es, this message translates to:
+  /// **'Faro'**
+  String get vigiaLandscapeBeacon;
+
+  /// No description provided for @vigiaLandscapeSunset.
+  ///
+  /// In es, this message translates to:
+  /// **'Ocaso'**
+  String get vigiaLandscapeSunset;
+
+  /// No description provided for @vigiaLandscapeObservatory.
+  ///
+  /// In es, this message translates to:
+  /// **'Observatorio'**
+  String get vigiaLandscapeObservatory;
+
+  /// No description provided for @vigiaLandscapeIsland.
+  ///
+  /// In es, this message translates to:
+  /// **'Isla'**
+  String get vigiaLandscapeIsland;
+
+  /// No description provided for @vigiaLandscapeIce.
+  ///
+  /// In es, this message translates to:
+  /// **'Glaciar'**
+  String get vigiaLandscapeIce;
+
+  /// No description provided for @vigiaCopySsh.
+  ///
+  /// In es, this message translates to:
+  /// **'Copiar destino SSH'**
+  String get vigiaCopySsh;
+
+  /// No description provided for @vigiaCopiedSsh.
+  ///
+  /// In es, this message translates to:
+  /// **'Destino SSH copiado'**
+  String get vigiaCopiedSsh;
+
+  /// No description provided for @vigiaMoreSessions.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver sesiones'**
+  String get vigiaMoreSessions;
+
+  /// No description provided for @vigiaFavoriteHost.
+  ///
+  /// In es, this message translates to:
+  /// **'Host favorito'**
+  String get vigiaFavoriteHost;
+
+  /// No description provided for @vigiaOpenTab.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a la pestaña'**
+  String get vigiaOpenTab;
+
+  /// No description provided for @vigiaHostCount.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 host} other{{count} hosts}}'**
+  String vigiaHostCount(int count);
+
+  /// No description provided for @vigiaQuickHint.
+  ///
+  /// In es, this message translates to:
+  /// **'usuario@servidor:puerto'**
+  String get vigiaQuickHint;
+
+  /// No description provided for @vigiaImport.
+  ///
+  /// In es, this message translates to:
+  /// **'Importar'**
+  String get vigiaImport;
+
+  /// No description provided for @vigiaNoSpace.
+  ///
+  /// In es, this message translates to:
+  /// **'Guarda varias pestañas juntas para abrirlas en un solo paso.'**
+  String get vigiaNoSpace;
+
+  /// No description provided for @vigiaLocalHost.
+  ///
+  /// In es, this message translates to:
+  /// **'Shell de este equipo'**
+  String get vigiaLocalHost;
+
+  /// No description provided for @vigiaResumeFiles.
+  ///
+  /// In es, this message translates to:
+  /// **'Volver a archivos'**
+  String get vigiaResumeFiles;
+
+  /// No description provided for @vigiaHostsSearch.
+  ///
+  /// In es, this message translates to:
+  /// **'Nombre, usuario o destino'**
+  String get vigiaHostsSearch;
+
+  /// No description provided for @vigiaHostSort.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar hosts'**
+  String get vigiaHostSort;
+
+  /// No description provided for @vigiaLibraryOrder.
+  ///
+  /// In es, this message translates to:
+  /// **'Orden de la biblioteca'**
+  String get vigiaLibraryOrder;
+
+  /// No description provided for @vigiaAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'Servidor'**
+  String get vigiaAddress;
+
+  /// No description provided for @vigiaNotConnected.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin conexiones anteriores'**
+  String get vigiaNotConnected;
+
+  /// No description provided for @vigiaShowFilters.
+  ///
+  /// In es, this message translates to:
+  /// **'Filtrar hosts'**
+  String get vigiaShowFilters;
+
+  /// No description provided for @vigiaAllEnvs.
+  ///
+  /// In es, this message translates to:
+  /// **'Todos los entornos'**
+  String get vigiaAllEnvs;
+
+  /// No description provided for @vigiaNoMatches.
+  ///
+  /// In es, this message translates to:
+  /// **'Ajusta los filtros o prueba otra búsqueda.'**
+  String get vigiaNoMatches;
+
+  /// No description provided for @vigiaNameAsc.
+  ///
+  /// In es, this message translates to:
+  /// **'Nombre de A a Z'**
+  String get vigiaNameAsc;
+
+  /// No description provided for @vigiaNameDesc.
+  ///
+  /// In es, this message translates to:
+  /// **'Nombre de Z a A'**
+  String get vigiaNameDesc;
+
+  /// No description provided for @vigiaByEnvironment.
+  ///
+  /// In es, this message translates to:
+  /// **'Por entorno'**
+  String get vigiaByEnvironment;
+
+  /// No description provided for @vigiaNewConnection.
+  ///
+  /// In es, this message translates to:
+  /// **'Nueva conexión'**
+  String get vigiaNewConnection;
+
+  /// No description provided for @vigiaCopyFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido copiar el destino.'**
+  String get vigiaCopyFailed;
+
+  /// No description provided for @vigiaShowTools.
+  ///
+  /// In es, this message translates to:
+  /// **'Mostrar herramientas'**
+  String get vigiaShowTools;
+
+  /// No description provided for @vigiaHideTools.
+  ///
+  /// In es, this message translates to:
+  /// **'Ocultar herramientas'**
+  String get vigiaHideTools;
+
+  /// No description provided for @vigiaFocus.
+  ///
+  /// In es, this message translates to:
+  /// **'Modo concentración'**
+  String get vigiaFocus;
+
+  /// No description provided for @vigiaLeaveFocus.
+  ///
+  /// In es, this message translates to:
+  /// **'Salir de concentración'**
+  String get vigiaLeaveFocus;
+
+  /// No description provided for @vigiaToolsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Herramientas del terminal'**
+  String get vigiaToolsTitle;
+
+  /// No description provided for @vigiaManage.
+  ///
+  /// In es, this message translates to:
+  /// **'Gestionar snippets'**
+  String get vigiaManage;
+
+  /// No description provided for @vigiaHistoryEmpty.
+  ///
+  /// In es, this message translates to:
+  /// **'Los comandos de este destino aparecerán aquí.'**
+  String get vigiaHistoryEmpty;
+
+  /// No description provided for @vigiaInsert.
+  ///
+  /// In es, this message translates to:
+  /// **'Insertar en el terminal'**
+  String get vigiaInsert;
+
+  /// No description provided for @vigiaInsertOnly.
+  ///
+  /// In es, this message translates to:
+  /// **'Se inserta sin pulsar Intro.'**
+  String get vigiaInsertOnly;
+
+  /// No description provided for @vigiaReview.
+  ///
+  /// In es, this message translates to:
+  /// **'Revisar antes de insertar'**
+  String get vigiaReview;
+
+  /// No description provided for @vigiaReviewLines.
+  ///
+  /// In es, this message translates to:
+  /// **'Revisa los saltos de línea. El shell podría ejecutar parte del texto al pegarlo.'**
+  String get vigiaReviewLines;
+
+  /// No description provided for @vigiaNoHistory.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin comandos recientes'**
+  String get vigiaNoHistory;
+
+  /// No description provided for @vigiaToolsWait.
+  ///
+  /// In es, this message translates to:
+  /// **'Las herramientas estarán disponibles cuando la sesión esté lista.'**
+  String get vigiaToolsWait;
+
+  /// No description provided for @vigiaHistoryOff.
+  ///
+  /// In es, this message translates to:
+  /// **'El historial está desactivado en este equipo.'**
+  String get vigiaHistoryOff;
+
+  /// No description provided for @vigiaConnectionInfo.
+  ///
+  /// In es, this message translates to:
+  /// **'Datos de conexión'**
+  String get vigiaConnectionInfo;
+
+  /// No description provided for @vigiaSessionActions.
+  ///
+  /// In es, this message translates to:
+  /// **'Acciones de la sesión'**
+  String get vigiaSessionActions;
+
+  /// No description provided for @vigiaNoSnippetBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Guarda los comandos que usas a menudo para tenerlos a mano.'**
+  String get vigiaNoSnippetBody;
+
+  /// No description provided for @vigiaTerminalSize.
+  ///
+  /// In es, this message translates to:
+  /// **'Tamaño de letra'**
+  String get vigiaTerminalSize;
+
+  /// No description provided for @vigiaShortHistory.
+  ///
+  /// In es, this message translates to:
+  /// **'Historial'**
+  String get vigiaShortHistory;
+
+  /// No description provided for @vigiaWorkspacesActions.
+  ///
+  /// In es, this message translates to:
+  /// **'Acciones del espacio'**
+  String get vigiaWorkspacesActions;
+
+  /// No description provided for @vigiaSettingsTerminal.
+  ///
+  /// In es, this message translates to:
+  /// **'Ajustes del terminal'**
+  String get vigiaSettingsTerminal;
+
+  /// No description provided for @vigiaNewSpace.
+  ///
+  /// In es, this message translates to:
+  /// **'Nuevo espacio'**
+  String get vigiaNewSpace;
+
+  /// No description provided for @vigiaOpenSpace.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir espacio'**
+  String get vigiaOpenSpace;
+
+  /// No description provided for @vigiaChooseTargets.
+  ///
+  /// In es, this message translates to:
+  /// **'Elige los hosts que se abrirán en pestañas nuevas. Guardar el espacio no inicia ninguna conexión.'**
+  String get vigiaChooseTargets;
+
+  /// No description provided for @vigiaWorkspacesIntro.
+  ///
+  /// In es, this message translates to:
+  /// **'Organiza sesiones en pestañas y paneles. Comprueba los destinos y sus entornos antes de abrirlos juntos.'**
+  String get vigiaWorkspacesIntro;
+
+  /// No description provided for @vigiaReviewSpace.
+  ///
+  /// In es, this message translates to:
+  /// **'Se abrirán sesiones nuevas junto a las que ya tienes. Comprueba los destinos antes de continuar.'**
+  String get vigiaReviewSpace;
+
+  /// No description provided for @vigiaSpaceMissing.
+  ///
+  /// In es, this message translates to:
+  /// **'Los hosts eliminados no se conectarán. Sus paneles quedarán vacíos y sus pestañas de archivos se omitirán.'**
+  String get vigiaSpaceMissing;
+
+  /// No description provided for @vigiaSpaceChanged.
+  ///
+  /// In es, this message translates to:
+  /// **'El espacio ha cambiado. Vuelve a abrirlo para revisar los destinos.'**
+  String get vigiaSpaceChanged;
+
+  /// No description provided for @vigiaSpaceNumber.
+  ///
+  /// In es, this message translates to:
+  /// **'Pestaña {number}'**
+  String vigiaSpaceNumber(int number);
+
+  /// No description provided for @vigiaAdditionalTargets.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 destino más} other{{count} destinos más}}'**
+  String vigiaAdditionalTargets(int count);
+
+  /// No description provided for @vigiaSaveTabs.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardar pestañas'**
+  String get vigiaSaveTabs;
+
+  /// No description provided for @vigiaSpacesEmpty.
+  ///
+  /// In es, this message translates to:
+  /// **'Crea un espacio con los hosts de tu biblioteca o guarda las pestañas abiertas para recuperar su disposición.'**
+  String get vigiaSpacesEmpty;
+
+  /// No description provided for @vigiaNoTargets.
+  ///
+  /// In es, this message translates to:
+  /// **'Añade un host a tu biblioteca para poder elegirlo aquí.'**
+  String get vigiaNoTargets;
+
+  /// No description provided for @vigiaFavoriteNote.
+  ///
+  /// In es, this message translates to:
+  /// **'muestra este host en Inicio'**
+  String get vigiaFavoriteNote;
+
+  /// No description provided for @vigiaSnippetGuide.
+  ///
+  /// In es, this message translates to:
+  /// **'Usa {keys} para elegir un snippet. Al ejecutarlo, revisa el destino y si se añadirá Intro. El panel lateral del terminal solo inserta el texto.'**
+  String vigiaSnippetGuide(String keys);
+
+  /// No description provided for @vigiaSnippetChanged.
+  ///
+  /// In es, this message translates to:
+  /// **'La sesión elegida ya no está activa. Vuelve a seleccionar un destino.'**
+  String get vigiaSnippetChanged;
+
+  /// No description provided for @vigiaInsertText.
+  ///
+  /// In es, this message translates to:
+  /// **'Insertar'**
+  String get vigiaInsertText;
+
+  /// No description provided for @vigiaSendText.
+  ///
+  /// In es, this message translates to:
+  /// **'Enviar'**
+  String get vigiaSendText;
+
+  /// No description provided for @vigiaOnboardTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Tu terminal SSH'**
+  String get vigiaOnboardTitle;
+
+  /// No description provided for @vigiaOnboardIntro.
+  ///
+  /// In es, this message translates to:
+  /// **'El vault es tu almacén de claves y conexiones. Elige cómo protegerlo en este equipo.'**
+  String get vigiaOnboardIntro;
+
+  /// No description provided for @vigiaPlainConfirm.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Continuar sin cifrar el vault?'**
+  String get vigiaPlainConfirm;
+
+  /// No description provided for @vigiaPlainWarning.
+  ///
+  /// In es, this message translates to:
+  /// **'Cualquiera con acceso a los archivos de tu usuario podrá leer tus datos. Puedes volver y elegir una opción con cifrado.'**
+  String get vigiaPlainWarning;
+
+  /// No description provided for @vigiaStartRecovery.
+  ///
+  /// In es, this message translates to:
+  /// **'Recuperar con el kit'**
+  String get vigiaStartRecovery;
+
+  /// No description provided for @vigiaLockedBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Introduce la contraseña de tu vault para volver a Vaelik.'**
+  String get vigiaLockedBody;
+
+  /// No description provided for @vigiaRecoveryHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Usa el kit de recuperación que guardaste al proteger tu vault.'**
+  String get vigiaRecoveryHelp;
+
+  /// No description provided for @vigiaAccountPreview.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuenta y Sync · Demo'**
+  String get vigiaAccountPreview;
+
+  /// No description provided for @vigiaRecipients.
+  ///
+  /// In es, this message translates to:
+  /// **'Destinos de difusión'**
+  String get vigiaRecipients;
+
+  /// No description provided for @vigiaBroadcastCount.
+  ///
+  /// In es, this message translates to:
+  /// **'Difusión · {on}/{total}'**
+  String vigiaBroadcastCount(int on, int total);
+
+  /// No description provided for @vigiaLeaveBroadcast.
+  ///
+  /// In es, this message translates to:
+  /// **'Salir'**
+  String get vigiaLeaveBroadcast;
+
+  /// No description provided for @vigiaOrganization.
+  ///
+  /// In es, this message translates to:
+  /// **'Organización'**
+  String get vigiaOrganization;
+
+  /// No description provided for @vigiaAnotherLocal.
+  ///
+  /// In es, this message translates to:
+  /// **'Otra terminal local'**
+  String get vigiaAnotherLocal;
+
+  /// No description provided for @vigiaMoreSettings.
+  ///
+  /// In es, this message translates to:
+  /// **'Más opciones'**
+  String get vigiaMoreSettings;
+
+  /// No description provided for @vigiaMoveHere.
+  ///
+  /// In es, this message translates to:
+  /// **'Mover una pestaña aquí'**
+  String get vigiaMoveHere;
+
+  /// No description provided for @vigiaRepeatSession.
+  ///
+  /// In es, this message translates to:
+  /// **'Repetir el origen'**
+  String get vigiaRepeatSession;
+
+  /// No description provided for @vigiaSplitTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir en este panel'**
+  String get vigiaSplitTitle;
+
+  /// No description provided for @vigiaResumeSession.
+  ///
+  /// In es, this message translates to:
+  /// **'Volver a la sesión'**
+  String get vigiaResumeSession;
+
+  /// No description provided for @vigiaPalettePrompt.
+  ///
+  /// In es, this message translates to:
+  /// **'Busca un host, una pestaña o un comando…'**
+  String get vigiaPalettePrompt;
+
+  /// No description provided for @vigiaNewTo.
+  ///
+  /// In es, this message translates to:
+  /// **'Nueva conexión a {host}'**
+  String vigiaNewTo(String host);
+
+  /// No description provided for @vigiaPaletteRun.
+  ///
+  /// In es, this message translates to:
+  /// **'Ejecutar'**
+  String get vigiaPaletteRun;
+
+  /// No description provided for @vigiaPaletteNoMatch.
+  ///
+  /// In es, this message translates to:
+  /// **'Prueba con otro nombre o dirección.'**
+  String get vigiaPaletteNoMatch;
+
+  /// No description provided for @vigiaTabAt.
+  ///
+  /// In es, this message translates to:
+  /// **'Pestaña {n}'**
+  String vigiaTabAt(int n);
+
+  /// No description provided for @vigiaCancelled.
+  ///
+  /// In es, this message translates to:
+  /// **'Conexión cancelada'**
+  String get vigiaCancelled;
+
+  /// No description provided for @vigiaUntrusted.
+  ///
+  /// In es, this message translates to:
+  /// **'Has rechazado la clave de {host}. Vaelik ha cancelado la conexión sin guardar la clave.'**
+  String vigiaUntrusted(String host);
+
+  /// No description provided for @vigiaBackHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'Volver a Hosts'**
+  String get vigiaBackHosts;
+
+  /// No description provided for @vigiaCheckTarget.
+  ///
+  /// In es, this message translates to:
+  /// **'Revisar destino'**
+  String get vigiaCheckTarget;
+
+  /// No description provided for @vigiaCheckAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'Comprueba la dirección y el puerto antes de volver a conectar.'**
+  String get vigiaCheckAddress;
+
+  /// No description provided for @vigiaDenied.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha verificado la identidad'**
+  String get vigiaDenied;
+
+  /// No description provided for @vigiaCancelledNote.
+  ///
+  /// In es, this message translates to:
+  /// **'Se detuvo el intento. Puedes volver a conectar cuando quieras.'**
+  String get vigiaCancelledNote;
+
+  /// No description provided for @vigiaCloseGroup.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar la pestaña y sus {count} paneles'**
+  String vigiaCloseGroup(int count);
+
+  /// No description provided for @vigiaCloseTabNamed.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar pestaña «{tab}»'**
+  String vigiaCloseTabNamed(String tab);
+
+  /// No description provided for @vigiaWholeTabNamed.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar pestaña «{tab}» con {count} paneles'**
+  String vigiaWholeTabNamed(String tab, int count);
+
+  /// No description provided for @vigiaClosePrompt.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Cerrar {count, plural, =1{esta pestaña} other{las {count} pestañas}}?'**
+  String vigiaClosePrompt(int count);
+
+  /// No description provided for @vigiaCloseAffected.
+  ///
+  /// In es, this message translates to:
+  /// **'{panes, plural, =1{Se cerrará 1 panel} other{Se cerrarán {panes} paneles}} con {sessions, plural, =1{1 sesión activa} other{{sessions} sesiones activas}}.'**
+  String vigiaCloseAffected(int panes, int sessions);
+
+  /// No description provided for @vigiaReopenNotice.
+  ///
+  /// In es, this message translates to:
+  /// **'Al reabrir la disposición se crean conexiones nuevas. Los procesos en curso pueden detenerse.'**
+  String get vigiaReopenNotice;
+
+  /// No description provided for @vigiaReopenLayout.
+  ///
+  /// In es, this message translates to:
+  /// **'Reabrir con conexiones nuevas'**
+  String get vigiaReopenLayout;
+
+  /// No description provided for @vigiaCloseShortcut.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar el panel activo o la pestaña si no hay división'**
+  String get vigiaCloseShortcut;
+
+  /// No description provided for @vigiaClosePanePrompt.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Cerrar el panel «{name}»?'**
+  String vigiaClosePanePrompt(String name);
+
+  /// No description provided for @vigiaCloseTabPrompt.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Cerrar la pestaña «{name}»?'**
+  String vigiaCloseTabPrompt(String name);
+
+  /// No description provided for @vigiaMenuSession.
+  ///
+  /// In es, this message translates to:
+  /// **'Sesión'**
+  String get vigiaMenuSession;
+
+  /// No description provided for @vigiaMenuPane.
+  ///
+  /// In es, this message translates to:
+  /// **'Panel'**
+  String get vigiaMenuPane;
+
+  /// No description provided for @vigiaMoveTabLeft.
+  ///
+  /// In es, this message translates to:
+  /// **'Mover pestaña a la izquierda'**
+  String get vigiaMoveTabLeft;
+
+  /// No description provided for @vigiaMoveTabRight.
+  ///
+  /// In es, this message translates to:
+  /// **'Mover pestaña a la derecha'**
+  String get vigiaMoveTabRight;
+
+  /// No description provided for @vigiaGoLeft.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir al panel izquierdo'**
+  String get vigiaGoLeft;
+
+  /// No description provided for @vigiaGoRight.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir al panel derecho'**
+  String get vigiaGoRight;
+
+  /// No description provided for @vigiaGoUp.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir al panel superior'**
+  String get vigiaGoUp;
+
+  /// No description provided for @vigiaGoDown.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir al panel inferior'**
+  String get vigiaGoDown;
+
+  /// No description provided for @vigiaLocalPort.
+  ///
+  /// In es, this message translates to:
+  /// **'Puerto local'**
+  String get vigiaLocalPort;
+
+  /// No description provided for @vigiaServerPort.
+  ///
+  /// In es, this message translates to:
+  /// **'Puerto remoto'**
+  String get vigiaServerPort;
+
+  /// No description provided for @vigiaDestinationPort.
+  ///
+  /// In es, this message translates to:
+  /// **'Puerto de destino'**
+  String get vigiaDestinationPort;
+
+  /// No description provided for @vigiaTunnelIntroLocal.
+  ///
+  /// In es, this message translates to:
+  /// **'Abre un puerto en este equipo para acceder a un servicio a través de SSH.'**
+  String get vigiaTunnelIntroLocal;
+
+  /// No description provided for @vigiaTunnelIntroRemote.
+  ///
+  /// In es, this message translates to:
+  /// **'Expón en el servidor un servicio accesible desde este equipo.'**
+  String get vigiaTunnelIntroRemote;
+
+  /// No description provided for @vigiaTunnelIntroProxy.
+  ///
+  /// In es, this message translates to:
+  /// **'Crea un proxy SOCKS5 en este equipo. El host SSH se conecta a los destinos que elija cada aplicación.'**
+  String get vigiaTunnelIntroProxy;
+
+  /// No description provided for @vigiaTunnelHost.
+  ///
+  /// In es, this message translates to:
+  /// **'Host SSH'**
+  String get vigiaTunnelHost;
+
+  /// No description provided for @vigiaTunnelComplete.
+  ///
+  /// In es, this message translates to:
+  /// **'Elige un host e indica los dos puertos y el destino.'**
+  String get vigiaTunnelComplete;
+
+  /// No description provided for @vigiaTunnelPorts.
+  ///
+  /// In es, this message translates to:
+  /// **'Indica los dos puertos y el destino.'**
+  String get vigiaTunnelPorts;
+
+  /// No description provided for @vigiaTunnelProxy.
+  ///
+  /// In es, this message translates to:
+  /// **'Elige un host y completa el puerto local.'**
+  String get vigiaTunnelProxy;
+
+  /// No description provided for @vigiaTunnelListen.
+  ///
+  /// In es, this message translates to:
+  /// **'Indica el puerto local para el proxy.'**
+  String get vigiaTunnelListen;
+
+  /// No description provided for @vigiaOpenWithHost.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir al conectar con el host'**
+  String get vigiaOpenWithHost;
+
+  /// No description provided for @vigiaSnippetEditor.
+  ///
+  /// In es, this message translates to:
+  /// **'Elige cómo enviar el comando. Guardarlo no lo ejecuta.'**
+  String get vigiaSnippetEditor;
+
+  /// No description provided for @vigiaSnippetMode.
+  ///
+  /// In es, this message translates to:
+  /// **'Al enviar'**
+  String get vigiaSnippetMode;
+
+  /// No description provided for @vigiaSnippetReview.
+  ///
+  /// In es, this message translates to:
+  /// **'Insertar para revisar'**
+  String get vigiaSnippetReview;
+
+  /// No description provided for @vigiaSnippetExecute.
+  ///
+  /// In es, this message translates to:
+  /// **'Ejecutar al enviar'**
+  String get vigiaSnippetExecute;
+
+  /// No description provided for @vigiaSnippetReviewNote.
+  ///
+  /// In es, this message translates to:
+  /// **'Vaelik inserta el texto sin añadir Intro. Revisa los saltos de línea antes de pegarlo.'**
+  String get vigiaSnippetReviewNote;
+
+  /// No description provided for @vigiaSnippetExecuteNote.
+  ///
+  /// In es, this message translates to:
+  /// **'Vaelik añade Intro al final del comando. Comprueba los destinatarios antes de enviarlo.'**
+  String get vigiaSnippetExecuteNote;
+
+  /// No description provided for @vigiaSnippetNoTargets.
+  ///
+  /// In es, this message translates to:
+  /// **'El destino se elige al enviar. Ahora solo se guardará el snippet.'**
+  String get vigiaSnippetNoTargets;
+
+  /// No description provided for @vigiaSnippetPreview.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 destinatario en la sesión actual} other{{count} destinatarios en la sesión actual}}'**
+  String vigiaSnippetPreview(int count);
+
+  /// No description provided for @vigiaCommandExample.
+  ///
+  /// In es, this message translates to:
+  /// **'uptime'**
+  String get vigiaCommandExample;
+
+  /// No description provided for @vigiaLogSessions.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 sesión} other{{count} sesiones}}'**
+  String vigiaLogSessions(int count);
+
+  /// No description provided for @vigiaRecordings.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 grabación} other{{count} grabaciones}}'**
+  String vigiaRecordings(int count);
+
+  /// No description provided for @vigiaWithRecording.
+  ///
+  /// In es, this message translates to:
+  /// **'Con grabación'**
+  String get vigiaWithRecording;
+
+  /// No description provided for @vigiaLogsRecords.
+  ///
+  /// In es, this message translates to:
+  /// **'Cada sesión conserva el destino, la hora y la duración. Solo las grabaciones guardan lo que aparece en pantalla.'**
+  String get vigiaLogsRecords;
+
+  /// No description provided for @vigiaLogsSeparate.
+  ///
+  /// In es, this message translates to:
+  /// **'El historial de comandos se gestiona por separado. Las exportaciones de grabaciones pueden contener datos visibles en el terminal y quedan fuera del vault.'**
+  String get vigiaLogsSeparate;
+
+  /// No description provided for @vigiaLogsDelete.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borrarán las entradas cerradas y sus grabaciones, incluidas las guardadas. Se conservan las sesiones abiertas, el historial de comandos y los archivos exportados. No se puede deshacer.'**
+  String get vigiaLogsDelete;
+
+  /// No description provided for @vigiaLogsNoRecording.
+  ///
+  /// In es, this message translates to:
+  /// **'Solo se guardaron los datos de la sesión. No hay grabación para reproducir o exportar.'**
+  String get vigiaLogsNoRecording;
+
+  /// No description provided for @vigiaEmptyTunnels.
+  ///
+  /// In es, this message translates to:
+  /// **'Conecta un puerto de este equipo con un servicio a través de un host SSH.'**
+  String get vigiaEmptyTunnels;
+
+  /// No description provided for @vigiaNoTunnelHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'Añade un host SSH o importa tu configuración para crear el primer túnel.'**
+  String get vigiaNoTunnelHosts;
+
+  /// No description provided for @vigiaEmptyIdentity.
+  ///
+  /// In es, this message translates to:
+  /// **'Guarda el usuario y las claves que compartan varios hosts.'**
+  String get vigiaEmptyIdentity;
+
+  /// No description provided for @vigiaEmptyKeys.
+  ///
+  /// In es, this message translates to:
+  /// **'Crea un par de claves o importa una clave que ya uses para conectarte.'**
+  String get vigiaEmptyKeys;
+
+  /// No description provided for @vigiaNoSpaceHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'Añade un host o abre una sesión para guardar tu primer espacio.'**
+  String get vigiaNoSpaceHosts;
+
+  /// No description provided for @vigiaSaveLayout.
+  ///
+  /// In es, this message translates to:
+  /// **'Guarda ahora las pestañas y los paneles que tienes abiertos.'**
+  String get vigiaSaveLayout;
+
+  /// No description provided for @vigiaSnippetVariables.
+  ///
+  /// In es, this message translates to:
+  /// **'Usa {example} para pedir un valor al enviar el comando.'**
+  String vigiaSnippetVariables(String example);
+
+  /// No description provided for @vigiaBuiltins.
+  ///
+  /// In es, this message translates to:
+  /// **'Variables del destino'**
+  String get vigiaBuiltins;
+
+  /// No description provided for @vigiaSnippetSecrets.
+  ///
+  /// In es, this message translates to:
+  /// **'Evita guardar secretos en el comando. Vaelik guarda el texto tal como lo escribes.'**
+  String get vigiaSnippetSecrets;
+
+  /// No description provided for @vigiaBuild.
+  ///
+  /// In es, this message translates to:
+  /// **'{version} · Compilación {build}'**
+  String vigiaBuild(String version, int build);
+
+  /// No description provided for @vigiaNewsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Tu espacio de trabajo'**
+  String get vigiaNewsTitle;
+
+  /// No description provided for @vigiaNewsBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Retoma una sesión desde Inicio. En Hosts, selecciona una fila para ver el servidor y su entorno antes de conectar. En el terminal, abre Herramientas para insertar un snippet o consultar el historial.'**
+  String get vigiaNewsBody;
+
+  /// No description provided for @vigiaNewsReport.
+  ///
+  /// In es, this message translates to:
+  /// **'Para informar de un problema, abre Ajustes › Acerca de Vaelik. Podrás revisar y copiar un informe de diagnóstico.'**
+  String get vigiaNewsReport;
+
+  /// No description provided for @vigiaNewsOlder.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver cambios anteriores'**
+  String get vigiaNewsOlder;
+
+  /// No description provided for @vigiaLogsOff.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin grabación'**
+  String get vigiaLogsOff;
+
+  /// No description provided for @vigiaLogsPlay.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir grabación'**
+  String get vigiaLogsPlay;
+
+  /// No description provided for @vigiaLogsHere.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir en este punto'**
+  String get vigiaLogsHere;
+
+  /// No description provided for @vigiaLogsSearch.
+  ///
+  /// In es, this message translates to:
+  /// **'Busca comandos y texto en las grabaciones'**
+  String get vigiaLogsSearch;
+
+  /// No description provided for @vigiaLogsSearchNote.
+  ///
+  /// In es, this message translates to:
+  /// **'La búsqueda solo incluye el texto de las grabaciones. Las sesiones grabadas en tmux, GNU Screen o Mosh se pueden reproducir, pero no se pueden buscar por texto.'**
+  String get vigiaLogsSearchNote;
+
+  /// No description provided for @vigiaLogsSaved.
+  ///
+  /// In es, this message translates to:
+  /// **'Las sesiones marcadas como guardadas se conservan aunque se supere el límite de tiempo o espacio.'**
+  String get vigiaLogsSaved;
+
+  /// No description provided for @vigiaLogsExpiry.
+  ///
+  /// In es, this message translates to:
+  /// **'El límite de espacio puede adelantar la eliminación de las sesiones más antiguas. Las guardadas se conservan.'**
+  String get vigiaLogsExpiry;
+
+  /// No description provided for @vigiaImportIntro.
+  ///
+  /// In es, this message translates to:
+  /// **'Revisa los hosts antes de guardarlos. El archivo de origen queda intacto y las contraseñas se omiten.'**
+  String get vigiaImportIntro;
+
+  /// No description provided for @vigiaImportFile.
+  ///
+  /// In es, this message translates to:
+  /// **'Elegir archivo…'**
+  String get vigiaImportFile;
+
+  /// No description provided for @vigiaImportDrop.
+  ///
+  /// In es, this message translates to:
+  /// **'También puedes arrastrar aquí un archivo o una carpeta. Vaelik reconoce el formato.'**
+  String get vigiaImportDrop;
+
+  /// No description provided for @vigiaImportFormats.
+  ///
+  /// In es, this message translates to:
+  /// **'CSV, PuTTY, KiTTY, MobaXterm, SecureCRT y Tabby'**
+  String get vigiaImportFormats;
+
+  /// No description provided for @vigiaImportGuide.
+  ///
+  /// In es, this message translates to:
+  /// **'Cómo exportar los datos'**
+  String get vigiaImportGuide;
+
+  /// No description provided for @vigiaImportBackups.
+  ///
+  /// In es, this message translates to:
+  /// **'Para restaurar una copia .vaelik, abre Ajustes › Seguridad. La restauración requiere un vault vacío.'**
+  String get vigiaImportBackups;
+
+  /// No description provided for @vigiaImportOne.
+  ///
+  /// In es, this message translates to:
+  /// **'Selecciona un solo archivo o una sola carpeta para revisar su contenido.'**
+  String get vigiaImportOne;
+
+  /// No description provided for @vigiaImportUnavailable.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo abrir el selector del sistema. Vuelve a intentarlo o arrastra el archivo aquí.'**
+  String get vigiaImportUnavailable;
+
+  /// No description provided for @vigiaImportNone.
+  ///
+  /// In es, this message translates to:
+  /// **'No se han encontrado configuraciones compatibles en este equipo.'**
+  String get vigiaImportNone;
+
+  /// No description provided for @vigiaPreviewPick.
+  ///
+  /// In es, this message translates to:
+  /// **'{selected} de {total} para importar'**
+  String vigiaPreviewPick(int selected, int total);
+
+  /// No description provided for @vigiaContrastText.
+  ///
+  /// In es, this message translates to:
+  /// **'Texto normal del terminal sobre su fondo · {ratio}:1. Cumple el objetivo de 4,5:1.'**
+  String vigiaContrastText(String ratio);
+
+  /// No description provided for @vigiaContrastLow.
+  ///
+  /// In es, this message translates to:
+  /// **'Texto normal del terminal sobre su fondo · {ratio}:1. Está por debajo de 4,5:1.'**
+  String vigiaContrastLow(String ratio);
+
+  /// No description provided for @vigiaSnippetParameters.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 variable} other{{count} variables}}'**
+  String vigiaSnippetParameters(int count);
+
+  /// No description provided for @vigiaGuideStart.
+  ///
+  /// In es, this message translates to:
+  /// **'Primeros pasos'**
+  String get vigiaGuideStart;
+
+  /// No description provided for @vigiaGuideGo.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a Inicio'**
+  String get vigiaGuideGo;
+
+  /// No description provided for @vigiaGuideConnect.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe la dirección de un servidor o guarda un host.'**
+  String get vigiaGuideConnect;
+
+  /// No description provided for @vigiaGuideImport.
+  ///
+  /// In es, this message translates to:
+  /// **'Importar hosts'**
+  String get vigiaGuideImport;
+
+  /// No description provided for @vigiaGuideImportHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Revisa tu configuración SSH o un archivo de otra aplicación.'**
+  String get vigiaGuideImportHint;
+
+  /// No description provided for @vigiaGuideRestore.
+  ///
+  /// In es, this message translates to:
+  /// **'Restaurar una copia'**
+  String get vigiaGuideRestore;
+
+  /// No description provided for @vigiaGuideRestoreHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Recupera tus datos de Vaelik antes de añadir hosts.'**
+  String get vigiaGuideRestoreHint;
+
+  /// No description provided for @vigiaGuidePersonalize.
+  ///
+  /// In es, this message translates to:
+  /// **'Elegir aspecto'**
+  String get vigiaGuidePersonalize;
+
+  /// No description provided for @vigiaGuideTheme.
+  ///
+  /// In es, this message translates to:
+  /// **'Elige el aspecto de Vaelik'**
+  String get vigiaGuideTheme;
+
+  /// No description provided for @vigiaGuideShortcuts.
+  ///
+  /// In es, this message translates to:
+  /// **'Atajos de teclado'**
+  String get vigiaGuideShortcuts;
+
+  /// No description provided for @vigiaSetupVault.
+  ///
+  /// In es, this message translates to:
+  /// **'Crear contraseña y kit'**
+  String get vigiaSetupVault;
+
+  /// No description provided for @vigiaPrepareKit.
+  ///
+  /// In es, this message translates to:
+  /// **'Preparar kit'**
+  String get vigiaPrepareKit;
+
+  /// No description provided for @vigiaCheckKit.
+  ///
+  /// In es, this message translates to:
+  /// **'Comprueba tu kit'**
+  String get vigiaCheckKit;
+
+  /// No description provided for @vigiaCheckKitHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe los grupos 3 y 12 de la copia que guardaste. Esta comprobación confirma que puedes leerla.'**
+  String get vigiaCheckKitHint;
+
+  /// No description provided for @vigiaVaultScope.
+  ///
+  /// In es, this message translates to:
+  /// **'El vault protege tus hosts, claves, credenciales, historial, conexiones recientes y registros. Vaelik solo copia archivos SSH externos si se lo pides.'**
+  String get vigiaVaultScope;
+
+  /// No description provided for @vigiaVaultCompatibility.
+  ///
+  /// In es, this message translates to:
+  /// **'Al confirmar el kit se activará el cifrado. Las versiones antiguas no podrán abrir el vault y Vaelik no creará una copia sin cifrar.'**
+  String get vigiaVaultCompatibility;
+
+  /// No description provided for @vigiaSystemBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Vaelik ejecutará un comando en «{name}» para leer /etc/os-release e identificar el sistema. Lo hará ahora si hay una sesión y en las próximas conexiones. Puedes desactivarlo en los ajustes del host.'**
+  String vigiaSystemBody(String name);
+
+  /// No description provided for @vigiaSystemEnable.
+  ///
+  /// In es, this message translates to:
+  /// **'Activar lectura'**
+  String get vigiaSystemEnable;
+
+  /// No description provided for @vigiaHostChanged.
+  ///
+  /// In es, this message translates to:
+  /// **'El host ha cambiado. Vuelve a abrir la ficha para revisar el destino.'**
+  String get vigiaHostChanged;
 }
 
 class _AppLocalizationsDelegate

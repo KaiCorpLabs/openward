@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../core/errors.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import 'unlock.dart' show owOf;
 

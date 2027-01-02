@@ -3,9 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/l10n/app_localizations_en.dart';
 import 'package:vaelik/l10n/app_localizations_es.dart';
-import 'package:vaelik/terminal/keys.dart';
 import 'package:vaelik/window/shortcut_table.dart';
 
 KeyDownEvent _down(LogicalKeyboardKey key) => KeyDownEvent(

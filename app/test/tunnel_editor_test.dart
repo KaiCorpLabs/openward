@@ -31,12 +31,14 @@ class _Core extends FakeVaelik {
   Future<void> delete({required String id}) async {
     calls.add('delete $id');
     gone = true;
+    tellChange();
   }
 
   @override
   Future<void> undoDelete({required String id}) async {
     calls.add('undo delete $id');
     gone = false;
+    tellChange();
   }
 
   @override
@@ -65,16 +67,20 @@ class _Core extends FakeVaelik {
     };
   }
 
-  /// What the last save wrote.
+  /// What the last save wrote, and what it said it had read.
   TunnelSpec? written;
+  TunnelSpec? read;
 
   @override
   Future<BigInt> updateTunnel({
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
+    TunnelSpec? base,
   }) async {
     written = spec;
+    read = base;
+    tellChange();
     return rev + BigInt.one;
   }
 }
@@ -275,6 +281,21 @@ void main() {
     expect(find.text(es.openOnConnect('web')), findsOneWidget);
     await _save(tester);
     expect(core.written!.hostId, 'w');
+  });
+
+  testWidgets('saved over a change of meanwhile, it says what it read', (
+    tester,
+  ) async {
+    final core = await _edit(tester, null, TunnelScope.loopback);
+    final opened = core.saved.spec;
+    core
+      ..saved = _tunnel('0.0.0.0', TunnelScope.network)
+      ..tellChange();
+    await tester.pumpAndSettle();
+    await _rename(tester);
+    await _save(tester);
+    expect(core.written!.label, 'Postgres de pruebas');
+    expect(core.read, same(opened));
   });
 
   /// SG-101: whatever address it came with, a new name saves the same one.

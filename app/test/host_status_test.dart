@@ -8,6 +8,7 @@ import 'package:vaelik/home/start_page.dart';
 import 'package:vaelik/hosts/hosts_page.dart';
 import 'package:vaelik/hosts/rail.dart';
 import 'package:vaelik/hosts/sidebar.dart';
+import 'package:vaelik/hosts/status.dart';
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/vault.dart';

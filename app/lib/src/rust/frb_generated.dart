@@ -1154,6 +1154,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
     required BigInt rev,
     required GroupSpec spec,
+    GroupSpec? base,
   });
 
   Future<BigInt> crateApiAppVaelikUpdateHost({
@@ -1169,6 +1170,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
+    IdentitySpec? base,
   });
 
   Future<BigInt> crateApiAppVaelikUpdateSnippet({
@@ -1176,6 +1178,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
     required BigInt rev,
     required SnippetSpec spec,
+    SnippetSpec? base,
   });
 
   Future<BigInt> crateApiAppVaelikUpdateTunnel({
@@ -1183,6 +1186,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
+    TunnelSpec? base,
   });
 
   Future<BigInt> crateApiAppVaelikUpdateWorkspace({
@@ -1190,6 +1194,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
+    WorkspaceSpec? base,
   });
 
   Future<int> crateApiAppVaelikUseIdentity({
@@ -9624,6 +9629,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String id,
     required BigInt rev,
     required GroupSpec spec,
+    GroupSpec? base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -9636,6 +9642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_u_64(rev, serializer);
           sse_encode_box_autoadd_group_spec(spec, serializer);
+          sse_encode_opt_box_autoadd_group_spec(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -9648,7 +9655,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_error,
         ),
         constMeta: kCrateApiAppVaelikUpdateGroupConstMeta,
-        argValues: [that, id, rev, spec],
+        argValues: [that, id, rev, spec, base],
         apiImpl: this,
       ),
     );
@@ -9657,7 +9664,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppVaelikUpdateGroupConstMeta =>
       const TaskConstMeta(
         debugName: "Vaelik_update_group",
-        argNames: ["that", "id", "rev", "spec"],
+        argNames: ["that", "id", "rev", "spec", "base"],
       );
 
   @override
@@ -9710,6 +9717,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
+    IdentitySpec? base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -9722,6 +9730,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_u_64(rev, serializer);
           sse_encode_box_autoadd_identity_spec(spec, serializer);
+          sse_encode_opt_box_autoadd_identity_spec(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -9734,7 +9743,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_error,
         ),
         constMeta: kCrateApiAppVaelikUpdateIdentityConstMeta,
-        argValues: [that, id, rev, spec],
+        argValues: [that, id, rev, spec, base],
         apiImpl: this,
       ),
     );
@@ -9743,7 +9752,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppVaelikUpdateIdentityConstMeta =>
       const TaskConstMeta(
         debugName: "Vaelik_update_identity",
-        argNames: ["that", "id", "rev", "spec"],
+        argNames: ["that", "id", "rev", "spec", "base"],
       );
 
   @override
@@ -9752,6 +9761,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String id,
     required BigInt rev,
     required SnippetSpec spec,
+    SnippetSpec? base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -9764,6 +9774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_u_64(rev, serializer);
           sse_encode_box_autoadd_snippet_spec(spec, serializer);
+          sse_encode_opt_box_autoadd_snippet_spec(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -9776,7 +9787,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_error,
         ),
         constMeta: kCrateApiAppVaelikUpdateSnippetConstMeta,
-        argValues: [that, id, rev, spec],
+        argValues: [that, id, rev, spec, base],
         apiImpl: this,
       ),
     );
@@ -9785,7 +9796,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppVaelikUpdateSnippetConstMeta =>
       const TaskConstMeta(
         debugName: "Vaelik_update_snippet",
-        argNames: ["that", "id", "rev", "spec"],
+        argNames: ["that", "id", "rev", "spec", "base"],
       );
 
   @override
@@ -9794,6 +9805,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
+    TunnelSpec? base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -9806,6 +9818,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_u_64(rev, serializer);
           sse_encode_box_autoadd_tunnel_spec(spec, serializer);
+          sse_encode_opt_box_autoadd_tunnel_spec(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -9818,7 +9831,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_error,
         ),
         constMeta: kCrateApiAppVaelikUpdateTunnelConstMeta,
-        argValues: [that, id, rev, spec],
+        argValues: [that, id, rev, spec, base],
         apiImpl: this,
       ),
     );
@@ -9827,7 +9840,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppVaelikUpdateTunnelConstMeta =>
       const TaskConstMeta(
         debugName: "Vaelik_update_tunnel",
-        argNames: ["that", "id", "rev", "spec"],
+        argNames: ["that", "id", "rev", "spec", "base"],
       );
 
   @override
@@ -9836,6 +9849,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
+    WorkspaceSpec? base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -9848,6 +9862,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_u_64(rev, serializer);
           sse_encode_box_autoadd_workspace_spec(spec, serializer);
+          sse_encode_opt_box_autoadd_workspace_spec(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -9860,7 +9875,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_error,
         ),
         constMeta: kCrateApiAppVaelikUpdateWorkspaceConstMeta,
-        argValues: [that, id, rev, spec],
+        argValues: [that, id, rev, spec, base],
         apiImpl: this,
       ),
     );
@@ -9869,7 +9884,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppVaelikUpdateWorkspaceConstMeta =>
       const TaskConstMeta(
         debugName: "Vaelik_update_workspace",
-        argNames: ["that", "id", "rev", "spec"],
+        argNames: ["that", "id", "rev", "spec", "base"],
       );
 
   @override
@@ -13002,6 +13017,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GroupSpec? dco_decode_opt_box_autoadd_group_spec(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_group_spec(raw);
+  }
+
+  @protected
   HealthView? dco_decode_opt_box_autoadd_health_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_health_view(raw);
@@ -13029,6 +13050,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   IdentityChoice? dco_decode_opt_box_autoadd_identity_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_identity_choice(raw);
+  }
+
+  @protected
+  IdentitySpec? dco_decode_opt_box_autoadd_identity_spec(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_identity_spec(raw);
   }
 
   @protected
@@ -13176,6 +13203,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SnippetSpec? dco_decode_opt_box_autoadd_snippet_spec(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_snippet_spec(raw);
+  }
+
+  @protected
   SshKey? dco_decode_opt_box_autoadd_ssh_key(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_ssh_key(raw);
@@ -13232,6 +13265,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelSpec? dco_decode_opt_box_autoadd_tunnel_spec(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_tunnel_spec(raw);
+  }
+
+  @protected
   TypedLine? dco_decode_opt_box_autoadd_typed_line(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_typed_line(raw);
@@ -13259,6 +13298,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UnreadKeyView? dco_decode_opt_box_autoadd_unread_key_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_unread_key_view(raw);
+  }
+
+  @protected
+  WorkspaceSpec? dco_decode_opt_box_autoadd_workspace_spec(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_workspace_spec(raw);
   }
 
   @protected
@@ -17250,6 +17295,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GroupSpec? sse_decode_opt_box_autoadd_group_spec(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_group_spec(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   HealthView? sse_decode_opt_box_autoadd_health_view(
     SseDeserializer deserializer,
   ) {
@@ -17305,6 +17363,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_identity_choice(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  IdentitySpec? sse_decode_opt_box_autoadd_identity_spec(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_identity_spec(deserializer));
     } else {
       return null;
     }
@@ -17615,6 +17686,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SnippetSpec? sse_decode_opt_box_autoadd_snippet_spec(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_snippet_spec(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   SshKey? sse_decode_opt_box_autoadd_ssh_key(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -17730,6 +17814,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelSpec? sse_decode_opt_box_autoadd_tunnel_spec(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tunnel_spec(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   TypedLine? sse_decode_opt_box_autoadd_typed_line(
     SseDeserializer deserializer,
   ) {
@@ -17783,6 +17880,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_unread_key_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  WorkspaceSpec? sse_decode_opt_box_autoadd_workspace_spec(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_workspace_spec(deserializer));
     } else {
       return null;
     }
@@ -21810,6 +21920,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_group_spec(
+    GroupSpec? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_group_spec(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_health_view(
     HealthView? self,
     SseSerializer serializer,
@@ -21871,6 +21994,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_identity_choice(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_identity_spec(
+    IdentitySpec? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_identity_spec(self, serializer);
     }
   }
 
@@ -22187,6 +22323,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_snippet_spec(
+    SnippetSpec? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_snippet_spec(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_ssh_key(
     SshKey? self,
     SseSerializer serializer,
@@ -22304,6 +22453,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_tunnel_spec(
+    TunnelSpec? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tunnel_spec(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_typed_line(
     TypedLine? self,
     SseSerializer serializer,
@@ -22356,6 +22518,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_unread_key_view(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_workspace_spec(
+    WorkspaceSpec? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_workspace_spec(self, serializer);
     }
   }
 
@@ -25080,22 +25255,26 @@ class VaelikImpl extends RustOpaque implements Vaelik {
   Future<void> unsaveLog({required String id}) =>
       RustLib.instance.api.crateApiAppVaelikUnsaveLog(that: this, id: id);
 
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`.
   Future<BigInt> updateGroup({
     required String id,
     required BigInt rev,
     required GroupSpec spec,
+    GroupSpec? base,
   }) => RustLib.instance.api.crateApiAppVaelikUpdateGroup(
     that: this,
     id: id,
     rev: rev,
     spec: spec,
+    base: base,
   );
 
-  /// Returns the new revision. Fails if the host changed since `rev`.
-  /// Saves `spec` over host `id` as read at `rev`. If it changed
-  /// meanwhile (connecting learned its system, another window) and
-  /// `base` is the spec as it was read, what this one changed goes over
-  /// what is there now: only a field both changed is a conflict.
+  /// Saves `spec` over host `id` as read at `rev`, and returns its new
+  /// revision. If it changed meanwhile (connecting learned its system,
+  /// another window) and `base` is the spec as it was read, what this one
+  /// changed goes over what is there now: only a field both changed is a
+  /// conflict.
   Future<BigInt> updateHost({
     required String id,
     required BigInt rev,
@@ -25109,54 +25288,67 @@ class VaelikImpl extends RustOpaque implements Vaelik {
     base: base,
   );
 
-  /// Returns the new revision. Fails if it changed since `rev`.
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`.
   Future<BigInt> updateIdentity({
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
+    IdentitySpec? base,
   }) => RustLib.instance.api.crateApiAppVaelikUpdateIdentity(
     that: this,
     id: id,
     rev: rev,
     spec: spec,
+    base: base,
   );
 
-  /// Returns the new revision. Fails if it changed since `rev`.
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`.
   Future<BigInt> updateSnippet({
     required String id,
     required BigInt rev,
     required SnippetSpec spec,
+    SnippetSpec? base,
   }) => RustLib.instance.api.crateApiAppVaelikUpdateSnippet(
     that: this,
     id: id,
     rev: rev,
     spec: spec,
+    base: base,
   );
 
-  /// Returns the new revision. An open tunnel whose forward changed
-  /// closes, to open again as it is now; a new name or "open on connect"
-  /// leaves it open.
+  /// Returns the new revision. Over one that changed since `rev`, `base`
+  /// (the spec as it was read) does what it does in `update_host`. An open
+  /// tunnel whose forward changed closes, to open again as it is now; a
+  /// new name or "open on connect" leaves it open.
   Future<BigInt> updateTunnel({
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
+    TunnelSpec? base,
   }) => RustLib.instance.api.crateApiAppVaelikUpdateTunnel(
     that: this,
     id: id,
     rev: rev,
     spec: spec,
+    base: base,
   );
 
-  /// Returns the new revision. Fails if it changed since `rev`.
+  /// Returns the new revision. The tabs of `spec` take the place of those
+  /// of `base`, the spec as it was read: with it, one that was only renamed
+  /// since `rev` keeps its new name, and other tabs are a conflict.
   Future<BigInt> updateWorkspace({
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
+    WorkspaceSpec? base,
   }) => RustLib.instance.api.crateApiAppVaelikUpdateWorkspace(
     that: this,
     id: id,
     rev: rev,
     spec: spec,
+    base: base,
   );
 
   /// Makes exactly `choosers` (hosts and groups) choose `identity_id`;

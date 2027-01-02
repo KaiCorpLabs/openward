@@ -3,9 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/palette.dart';
+import 'package:vaelik/core/schemes.dart';
 import 'package:vaelik/core/settings.dart';
-import 'package:vaelik/terminal/palette.dart';
-import 'package:vaelik/terminal/schemes.dart';
 import 'package:vaelik/ui/environment.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart';
@@ -123,6 +123,21 @@ OwColors _derived(OwColors c) => OwColors.derive(
 
 void main() {
   for (final theme in OwThemes.all.values) {
+    test('${theme.id}: Vigía keeps contrast and terminal colors', () {
+      final desktop = vigiaTheme(theme, const Settings());
+      final c = desktop.colors;
+      expect(
+        _low({
+          ..._pairs(c),
+          'title on selected row': (c.text, c.accentSoft, 4.5),
+          'details on selected row': (c.textMuted, c.accentSoft, 4.5),
+        }),
+        isEmpty,
+      );
+      expect(desktop.terminal, same(theme.terminal));
+      expect(desktop.terminalDark, same(theme.terminalDark));
+    });
+
     test('${theme.id}: everything stands out from every background it sits '
         'on', () {
       expect(_low(_pairs(theme.colors)), isEmpty);

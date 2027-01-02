@@ -28,6 +28,10 @@ use vaelik_proto::{
 
 /// OpenSSH's limit on nested `Include`s.
 const MAX_DEPTH: usize = 16;
+/// How many files the `Include`s of one configuration may read, each time
+/// counted: a few that include the next one twice double at every level.
+/// Far above a folder with a file per server.
+pub const MAX_INCLUDED: usize = 10_000;
 
 /// Where `~` and relative `Include` paths point.
 #[derive(Clone, Debug)]
@@ -82,14 +86,9 @@ pub struct Location {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Warning {
     /// A keyword that is not imported; reported where it first appears.
-    Unsupported {
-        keyword: String,
-        at: Location,
-    },
+    Unsupported { keyword: String, at: Location },
     /// A `Match` other than `Match all`: its lines were skipped.
-    Match {
-        at: Location,
-    },
+    Match { at: Location },
     BadValue {
         keyword: String,
         value: String,
@@ -97,12 +96,11 @@ pub enum Warning {
     },
     /// `StrictHostKeyChecking no`: imported as `accept-new`, because a
     /// changed key is never accepted.
-    Stricter {
-        at: Location,
-    },
-    IncludeTooDeep {
-        at: Location,
-    },
+    Stricter { at: Location },
+    /// An `Include` past the limit of depth or of files ([`MAX_INCLUDED`]),
+    /// or of a file that is still being read: it would go round until that
+    /// limit. Once per line.
+    IncludeTooDeep { at: Location },
     Unreadable {
         file: PathBuf,
         /// No permission to read it.
@@ -113,15 +111,10 @@ pub enum Warning {
     /// A jump through a name that is not an imported host, or that
     /// overrides its user or port: it is kept as a bare address, and the
     /// identity files or route that name has in the file are not used.
-    JumpLossy {
-        alias: String,
-        jump: String,
-    },
+    JumpLossy { alias: String, jump: String },
     /// A jump of an alias through itself (`ProxyJump bastion` under
     /// `Host *` reaches `bastion` too): it comes without that jump.
-    JumpItself {
-        alias: String,
-    },
+    JumpItself { alias: String },
 }
 
 #[derive(Clone, Debug)]
@@ -228,6 +221,10 @@ pub struct SshConfig {
     seen: HashSet<String>,
     pub warnings: Vec<Warning>,
     unsupported: HashSet<String>,
+    /// The files being read, each included by the one before.
+    open: Vec<PathBuf>,
+    /// How many files the `Include`s have read.
+    included: usize,
     index: Index,
 }
 
@@ -257,7 +254,9 @@ impl SshConfig {
     /// Parses `text` as if it were `file`; `Include`s are read from disk.
     pub fn parse(text: &str, file: &Path, paths: &Paths) -> Self {
         let mut config = Self::default();
+        config.open.push(real(file));
         config.parse_text(text, file, &[], 0, paths);
+        config.open.pop();
         config.build_index();
         config
     }
@@ -406,7 +405,9 @@ impl SshConfig {
         match crate::files::read(path) {
             Ok(bytes) => {
                 let text = crate::text::decode_lines(&bytes);
-                self.parse_text(&text, path, prefix, depth, paths)
+                self.open.push(real(path));
+                self.parse_text(&text, path, prefix, depth, paths);
+                self.open.pop();
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => self.warnings.push(Warning::Unreadable {
@@ -473,14 +474,30 @@ impl SshConfig {
                     block = Some(self.conds.len() - 1);
                 }
                 "include" => {
-                    if depth >= MAX_DEPTH {
+                    if depth >= MAX_DEPTH || self.included >= MAX_INCLUDED {
                         self.warnings.push(Warning::IncludeTooDeep { at });
                         continue;
                     }
+                    let mut refused = false;
                     for arg in &args {
                         for path in expand_glob(&paths.expand(arg)) {
-                            self.read_file(&path, &conds, depth + 1, paths);
+                            // Two patterns that reach an open file would
+                            // double the reading at each level. Included
+                            // again once closed, it is read again, as `ssh`
+                            // does: it may be in another block.
+                            if self.open.contains(&real(&path)) {
+                                refused = true;
+                            } else if self.included >= MAX_INCLUDED {
+                                refused = true;
+                                break;
+                            } else {
+                                self.included += 1;
+                                self.read_file(&path, &conds, depth + 1, paths);
+                            }
                         }
+                    }
+                    if refused {
+                        self.warnings.push(Warning::IncludeTooDeep { at });
                     }
                 }
                 lower => match parse_value(lower, raw, &args) {
@@ -729,22 +746,49 @@ fn split_args(raw: &str) -> Vec<String> {
     args
 }
 
+/// One name for each file, whatever link, `..` or letter case led to it;
+/// the path itself when it cannot be had.
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
 /// The files a pattern names, sorted, as `glob(3)` returns them; a plain
 /// path that does not exist yields nothing.
 fn expand_glob(pattern: &Path) -> Vec<PathBuf> {
     let Some(text) = pattern.to_str() else {
         return Vec::new();
     };
+    // A wildcard does not match a leading dot. It is checked here, on what
+    // comes back: asked to do it while it reads a folder, `glob` panics on
+    // a name that is not UTF-8.
     let options = glob::MatchOptions {
+        require_literal_separator: true,
         require_literal_leading_dot: true,
         ..glob::MatchOptions::new()
     };
-    let mut files: Vec<PathBuf> = match glob::glob_with(text, options) {
-        Ok(paths) => paths.flatten().filter(|p| p.is_file()).collect(),
+    let Ok(whole) = glob::Pattern::new(&slashed(text)) else {
+        return Vec::new();
+    };
+    let named = |p: &PathBuf| whole.matches_with(&slashed(&p.to_string_lossy()), options);
+    let mut files: Vec<PathBuf> = match glob::glob(text) {
+        Ok(paths) => paths
+            .flatten()
+            .filter(|p| named(p) && p.is_file())
+            .collect(),
         Err(_) => Vec::new(),
     };
     files.sort();
     files
+}
+
+/// A path's parts with one `/` between them, so a pattern and what it found
+/// compare whatever separators each has.
+fn slashed(path: &str) -> String {
+    let parts = path.split(std::path::is_separator);
+    parts
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// `*` and `?`, over the whole text.

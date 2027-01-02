@@ -14,10 +14,11 @@ import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/logs/log_viewer.dart';
 import 'package:vaelik/logs/logs.dart';
 import 'package:vaelik/logs/logs_page.dart';
-import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/settings/open.dart';
 import 'package:vaelik/sftp/format.dart' show formatSize;
 import 'package:vaelik/src/rust/api/logs.dart';
 import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart' show VaultError, VaultErrorKind;
 import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/ui/environment.dart';
@@ -25,6 +26,47 @@ import 'package:vaelik/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
 import 'phone.dart';
+
+/// It keeps how fast it was told to play, and from its end it starts again,
+/// as the core's.
+class _Player extends FakePlayer {
+  final speeds = <double>[];
+
+  @override
+  void play({required double speed}) {
+    speeds.add(speed);
+    if (at >= duration()) at = 0;
+    super.play(speed: speed);
+  }
+}
+
+class _Core extends LockCore {
+  final player = _Player();
+  @override
+  Future<LogPlayer> openLog({
+    required String id,
+    required int scrollback,
+  }) async => player;
+
+  bool unsaveFails = false;
+
+  /// It is past the limits: taken back, it goes at once.
+  bool prunes = false;
+  @override
+  Future<void> unsaveLog({required String id}) async {
+    if (unsaveFails) {
+      throw const VaultError(
+        kind: VaultErrorKind.storage,
+        message: 'read-only',
+      );
+    }
+    logList = [
+      for (final e in logList)
+        if (e.id != id) e else if (!prunes) logEntry(id),
+    ];
+    logEvents.add(id);
+  }
+}
 
 void main() {
   setUpAll(() => RustLib.initMock(api: LockApi()));
@@ -567,6 +609,201 @@ void main() {
     expect(v.playing, isTrue);
     await press(LogicalKeyboardKey.space);
     expect(v.playing, isFalse);
+  });
+
+  testWidgets('its buttons play it, pause it and change how fast it goes', (
+    tester,
+  ) async {
+    final core = _Core()..logList = [logEntry('a')];
+    final player = core.player;
+    final container = await show(tester, core, PageKind.logs);
+    await watch(tester, container, core.logList.single);
+    Finder speed(String text) =>
+        find.descendant(of: key('log.speed'), matching: find.text(text));
+    final paused = find.byTooltip(l.logPlay);
+    final playing = find.byTooltip(l.logPausePlayback);
+    expect(paused, findsOneWidget);
+    expect(speed('1×'), findsOneWidget);
+
+    await tap(tester, 'log.play');
+    expect(player.going, isTrue);
+    expect(playing, findsOneWidget);
+    player.at = 12;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('0:12'), findsOneWidget, reason: 'the clock goes with it');
+    for (final text in ['2×', '8×', '1×', '2×']) {
+      await tap(tester, 'log.speed');
+      expect(speed(text), findsOneWidget);
+    }
+    expect(player.speeds, [1, 2, 8, 1, 2]);
+
+    // Paused, another speed is for when it plays again.
+    await tap(tester, 'log.play');
+    expect(player.going, isFalse);
+    expect(paused, findsOneWidget);
+    await tap(tester, 'log.speed');
+    expect(speed('8×'), findsOneWidget);
+    expect(player.going, isFalse);
+    await tap(tester, 'log.play');
+    expect(player.going, isTrue);
+    expect(player.speeds, [1, 2, 8, 1, 2, 8]);
+
+    // It got to its end.
+    player
+      ..at = 100
+      ..going = false;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(paused, findsOneWidget);
+  });
+
+  testWidgets('a saved log is taken back from its viewer', (tester) async {
+    final core = _Core()..logList = [logEntry('a', saved: true)];
+    final container = await show(tester, core, PageKind.logs);
+    await watch(tester, container, core.logList.single);
+    expect(key('log.saved'), findsOneWidget);
+    expect(key('log.note'), findsOneWidget);
+    await tap(tester, 'log.more');
+    await tap(tester, 'log.unsave');
+    expect(core.logList.single.saved, isFalse);
+    expect(key('log.saved'), findsNothing);
+    expect(key('log.note'), findsNothing);
+    expect(key('log.save'), findsOneWidget);
+    // There is nothing to take back any more.
+    await tap(tester, 'log.more');
+    expect(key('log.delete'), findsOneWidget);
+    expect(key('log.unsave'), findsNothing);
+  });
+
+  testWidgets('and from its row, or it says why not', (tester) async {
+    final core = _Core()
+      ..unsaveFails = true
+      ..logList = [logEntry('a', saved: true), logEntry('b', saved: true)];
+    await show(tester, core, PageKind.logs);
+    await tap(tester, 'logs.filter.saved');
+    await tap(tester, 'logs.more.a');
+    await tap(tester, 'logs.menu.unsave');
+    expect(find.text(l.saveFailed(l.errStorage)), findsOneWidget);
+    expect(key('logs.row.a'), findsOneWidget);
+
+    core.unsaveFails = false;
+    await tap(tester, 'logs.more.a');
+    await tap(tester, 'logs.menu.unsave');
+    await tester.pumpAndSettle();
+    expect(key('logs.row.a'), findsNothing, reason: 'it is not a saved one');
+    expect(key('logs.row.b'), findsOneWidget);
+  });
+
+  group('a saved log that the limits would delete', () {
+    _Core past() => _Core()
+      ..prunes = true
+      ..limits = LogsConfig(
+        recordLocal: false,
+        keepDays: 30,
+        maxBytes: BigInt.one,
+      )
+      ..logList = [logEntry('a', saved: true), logEntry('b', saved: true)];
+
+    testWidgets('asks before it is taken back from its viewer, which goes '
+        'with it', (tester) async {
+      final core = past();
+      final container = await show(tester, core, PageKind.logs);
+      await watch(tester, container, core.logList.first);
+      await tap(tester, 'log.more');
+      await tap(tester, 'log.unsave');
+      expect(find.text(l.logUnsaveDeletesBody), findsOneWidget);
+      await tester.tap(find.text(l.cancel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(core.logList, hasLength(2));
+      expect(key('log.saved'), findsOneWidget);
+
+      await tap(tester, 'log.more');
+      await tap(tester, 'log.unsave');
+      await tap(tester, 'log.unsave.confirm');
+      expect(core.logList.single.id, 'b');
+      expect(viewerOpen(container), isFalse);
+      expect(find.text(l.logUnsaveDeleted), findsNothing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('asks from its row too', (tester) async {
+      final core = past();
+      await show(tester, core, PageKind.logs);
+      await tap(tester, 'logs.more.a');
+      await tap(tester, 'logs.menu.unsave');
+      expect(core.logList, hasLength(2));
+      await tap(tester, 'log.unsave.confirm');
+      await tester.pumpAndSettle();
+      expect(key('logs.row.a'), findsNothing);
+      expect(key('logs.row.b'), findsOneWidget);
+    });
+
+    testWidgets('is said to be gone if nobody could tell before', (
+      tester,
+    ) async {
+      final core = _Core()
+        ..prunes = true
+        ..logList = [logEntry('a', saved: true)];
+      final container = await show(tester, core, PageKind.logs);
+      await watch(tester, container, core.logList.single);
+      await tap(tester, 'log.more');
+      await tap(tester, 'log.unsave');
+      expect(viewerOpen(container), isFalse);
+      expect(find.text(l.logUnsaveDeleted), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  });
+
+  test('what the limits delete once it is not saved, as the core does', () {
+    final now = DateTime(2026, 6, 30);
+    LogEntry log(
+      String id,
+      int daysAgo, {
+      bool saved = false,
+      LogEnd end = LogEnd.closed,
+    }) {
+      final at = now.subtract(Duration(days: daysAgo)).millisecondsSinceEpoch;
+      return LogEntry(
+        id: id,
+        place: LogPlace.local,
+        label: '',
+        address: '',
+        startedMs: at,
+        endedMs: end == LogEnd.open ? null : at,
+        end: end,
+        tmux: false,
+        recorded: true,
+        bytes: BigInt.from(100),
+        commands: 0,
+        saved: saved,
+        note: '',
+      );
+    }
+
+    bool goes(LogEntry e, List<LogEntry> others, {int days = 0, int max = 0}) =>
+        expiresUnsaved(
+          e,
+          [e, ...others],
+          LogsConfig(
+            recordLocal: false,
+            keepDays: days,
+            maxBytes: BigInt.from(max),
+          ),
+          now: now,
+        );
+
+    final kept = log('k', 40, saved: true);
+    expect(goes(kept, const []), isFalse, reason: 'there are no limits');
+    expect(goes(kept, const [], days: 30), isTrue);
+    expect(goes(kept, const [], days: 50), isFalse);
+    // It is the oldest of those that do not fit.
+    expect(goes(kept, [log('n', 1)], max: 100), isTrue);
+    expect(goes(kept, [log('n', 1)], max: 200), isFalse);
+    // An older one goes before it, unless it is saved.
+    expect(goes(kept, [log('o', 50)], max: 100), isFalse);
+    expect(goes(kept, [log('o', 50, saved: true)], max: 100), isTrue);
+    final live = log('l', 40, saved: true, end: LogEnd.open);
+    expect(goes(live, const [], days: 30, max: 1), isFalse);
   });
 
   testWidgets('a recording in full screen opens before its goodbye', (

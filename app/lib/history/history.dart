@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/connection.dart';
 import '../core/local_documents.dart';
 import '../core/settings.dart';
+import '../src/rust/api/vault.dart' show VaultError, VaultErrorKind;
 import 'origin.dart';
 
 export 'origin.dart';
@@ -204,11 +205,32 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
     flush();
   }
 
-  /// Forgets every command, on disk too, at once.
-  void clear() {
+  /// Forgets every command, on disk too. It fails if they may still be
+  /// there, and then they are back in the list: they would be at the next
+  /// start. Nobody has to wait for it; a failure left alone is told as any
+  /// other that nobody caught.
+  @awaitNotRequired
+  Future<void> clear() async {
+    // Nothing is erased now, and what is on disk would come back.
+    if (_held || !_store.visible) throw notErasedNow(held: _held);
+    final before = state;
     state = const [];
-    _save();
-    flush();
+    _pending?.cancel();
+    _pending = null;
+    try {
+      _write();
+      await _store.written(LocalDocument.history);
+    } catch (_) {
+      // Not over a lock, which took them off the screen.
+      if (ref.mounted && _store.visible) {
+        final ran = {for (final e in state) (e.where, e.command)};
+        state = [
+          ...state,
+          ...before.where((e) => !ran.contains((e.where, e.command))),
+        ].take(limit).toList();
+      }
+      rethrow;
+    }
   }
 
   /// Commands come in with every Enter: they are written a moment after
@@ -226,19 +248,29 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
     _pending!.cancel();
     _pending = null;
     try {
-      if (state.isEmpty) {
-        _store.erase(LocalDocument.history);
-        return;
-      }
-      _store.write(LocalDocument.history, {
-        'version': 1,
-        'commands': [for (final e in state) e.toJson()],
-      });
+      _write();
     } catch (_) {
       // Kept for this run even if it cannot be saved.
     }
   }
+
+  void _write() {
+    if (state.isEmpty) {
+      _store.erase(LocalDocument.history);
+      return;
+    }
+    _store.write(LocalDocument.history, {
+      'version': 1,
+      'commands': [for (final e in state) e.toJson()],
+    });
+  }
 }
+
+/// Why what this device remembers cannot be erased now: the vault is locked
+/// or, if [held], what did not open in it is being read again.
+VaultError notErasedNow({required bool held}) => held
+    ? const VaultError(kind: VaultErrorKind.busy, message: 'being read again')
+    : const VaultError(kind: VaultErrorKind.locked, message: 'locked');
 
 final historyProvider = NotifierProvider<HistoryNotifier, List<HistoryEntry>>(
   HistoryNotifier.new,

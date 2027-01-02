@@ -10,7 +10,11 @@ import '../core/save_file.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_dialog.dart';
 import '../ui/widgets.dart';
 import 'failure.dart';
 import 'new_password.dart';
@@ -164,66 +168,79 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final c = owOf(context).colors;
+    final desktop = Vigia.of(context);
+    final body = SingleChildScrollView(
+      padding: desktop
+          ? const EdgeInsets.symmetric(vertical: OwSpace.s10)
+          : EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l.vaultChangeExplain),
+          const SizedBox(height: 8),
+          Text(l.vaultKeysStay, style: TextStyle(color: c.textMuted)),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.vaultUseKit),
+            value: useKit,
+            onChanged: busy
+                ? null
+                : (value) => setState(() {
+                    useKit = value;
+                    authorization.clear();
+                  }),
+          ),
+          const SizedBox(height: 8),
+          VaultSecretField(
+            fieldKey: const ValueKey('vault.authorization'),
+            controller: authorization,
+            enabled: !busy,
+            label: useKit ? l.vaultKit : l.vaultCurrentPassword,
+            maxLength: useKit ? 256 : 4096,
+            counterText: '',
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: OwSpace.s6),
+          NewPasswordFields(
+            label: l.vaultNewPassword,
+            password: password,
+            confirmation: confirmation,
+            enabled: !busy,
+            onEnough: (v) => setState(() => enough = v),
+            onSubmitted: change,
+          ),
+          if (error case final text?) VaultFailure(text, cause: cause),
+        ],
+      ),
+    );
+    final actions = <Widget>[
+      TextButton(
+        onPressed: busy ? null : () => Navigator.of(context).pop(),
+        child: Text(l.vaultCancel),
+      ),
+      OwBusyButton(
+        busy: busy,
+        onPressed: ready ? change : null,
+        label: l.vaultChangePassword,
+        busyLabel: l.vaultChangingPassword,
+      ),
+    ];
+    if (desktop) {
+      return VigiaDialog(
+        icon: Glyph.lockKeyhole,
+        title: l.vaultChangePassword,
+        width: 544,
+        body: body,
+        actions: actions,
+        showClose: false,
+      );
+    }
     return AlertDialog(
       title: Text(l.vaultChangePassword),
-      content: SizedBox(
-        width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(l.vaultChangeExplain),
-              const SizedBox(height: 8),
-              Text(l.vaultKeysStay, style: TextStyle(color: c.textMuted)),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(l.vaultUseKit),
-                value: useKit,
-                onChanged: busy
-                    ? null
-                    : (value) => setState(() {
-                        useKit = value;
-                        authorization.clear();
-                      }),
-              ),
-              const SizedBox(height: 8),
-              VaultSecretField(
-                fieldKey: const ValueKey('vault.authorization'),
-                controller: authorization,
-                enabled: !busy,
-                label: useKit ? l.vaultKit : l.vaultCurrentPassword,
-                maxLength: useKit ? 256 : 4096,
-                counterText: '',
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: OwSpace.s6),
-              NewPasswordFields(
-                label: l.vaultNewPassword,
-                password: password,
-                confirmation: confirmation,
-                enabled: !busy,
-                onEnough: (v) => setState(() => enough = v),
-                onSubmitted: change,
-              ),
-              if (error case final text?) VaultFailure(text, cause: cause),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l.vaultCancel),
-        ),
-        OwBusyButton(
-          busy: busy,
-          onPressed: ready ? change : null,
-          label: l.vaultChangePassword,
-          busyLabel: l.vaultChangingPassword,
-        ),
-      ],
+      content: SizedBox(width: 480, child: body),
+      actions: actions,
     );
   }
 }

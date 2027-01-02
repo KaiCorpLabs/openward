@@ -1,15 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/providers.dart';
+import '../keys/keys.dart' show keysRepositoryProvider;
 import '../src/rust/api/identities.dart';
 
 typedef KeyInfoReader = Future<KeyView> Function(String, List<String>);
 
 final keyInfoReaderProvider = Provider<KeyInfoReader>((ref) {
-  final app = ref.watch(vaelikProvider);
-  return (path, certificates) =>
-      app.keyInfo(path: path, certificateFiles: certificates);
+  return ref.watch(keysRepositoryProvider).info;
 });
 
 /// A value key with a frozen certificate list; editing the form cannot

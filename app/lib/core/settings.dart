@@ -5,18 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
-import '../terminal/highlight.dart';
-import '../terminal/keys.dart' as keys;
-import '../terminal/schemes.dart';
-import 'errors.dart' show appMessenger, showLateError;
+import 'highlight_rules.dart';
 import 'json_file.dart';
+import 'keys.dart' as keys;
+import 'schemes.dart';
 
 /// Light, dark, or as the system is.
 enum ThemeChoice { system, dark, light }
-
-/// The interface language: the system's (English when it is neither), or
-/// one chosen.
-enum Language { system, es, en }
 
 /// Animations: as the system says, always fewer, or always.
 enum MotionChoice { system, reduce, full }
@@ -166,6 +161,8 @@ class Settings {
     this.sidebar = SidebarMode.open,
     this.sidebarOnSession = SidebarOnSession.keep,
     this.sidebarWidth = defaultSidebarWidth,
+    bool automaticSidebarWidth = true,
+    this.landscapes = const {},
     this.libraryFolded = false,
     this.terminalPadding = 12,
     this.recentConnections = true,
@@ -180,7 +177,8 @@ class Settings {
     this.autocomplete = true,
     this.announceOutput = true,
     this.openWith = '',
-  });
+  }) : automaticSidebarWidth =
+           automaticSidebarWidth && sidebarWidth == defaultSidebarWidth;
 
   /// Terminal font size, in logical pixels.
   final double fontSize;
@@ -244,6 +242,14 @@ class Settings {
   /// The open sidebar's width, between [minSidebarWidth] and
   /// [maxSidebarWidth].
   final double sidebarWidth;
+
+  /// An explicit width can happen to equal the old default. Persist that
+  /// distinction, so dragging across 272 px does not snap to automatic.
+  final bool automaticSidebarWidth;
+
+  /// Optional illustration choices, by a digest of an opaque UUID. Never
+  /// include a name, address, environment or the original vault identifier.
+  final Map<String, String> landscapes;
 
   /// The sidebar's library shows only its title: more room above it for
   /// what is open and the favorites.
@@ -341,6 +347,8 @@ class Settings {
     SidebarMode? sidebar,
     SidebarOnSession? sidebarOnSession,
     double? sidebarWidth,
+    bool? automaticSidebarWidth,
+    Map<String, String>? landscapes,
     bool? libraryFolded,
     double? terminalPadding,
     bool? recentConnections,
@@ -381,6 +389,10 @@ class Settings {
     sidebar: sidebar ?? this.sidebar,
     sidebarOnSession: sidebarOnSession ?? this.sidebarOnSession,
     sidebarWidth: sidebarWidth ?? this.sidebarWidth,
+    automaticSidebarWidth:
+        automaticSidebarWidth ??
+        (sidebarWidth == null && this.automaticSidebarWidth),
+    landscapes: landscapes ?? this.landscapes,
     libraryFolded: libraryFolded ?? this.libraryFolded,
     terminalPadding: terminalPadding ?? this.terminalPadding,
     recentConnections: recentConnections ?? this.recentConnections,
@@ -443,6 +455,9 @@ class Settings {
     'sidebar': sidebar.name,
     'sidebar_on_session': sidebarOnSession.name,
     'sidebar_width': sidebarWidth,
+    if (!automaticSidebarWidth && sidebarWidth == defaultSidebarWidth)
+      'sidebar_width_fixed': true,
+    if (landscapes.isNotEmpty) 'landscapes': landscapes,
     'library_folded': libraryFolded,
     'terminal_padding': terminalPadding,
     'recent_connections': recentConnections,
@@ -478,6 +493,7 @@ class Settings {
     final overrides = json['overrides'];
     final schemes = json['terminal_schemes'];
     final rules = json['highlight_rules'];
+    final art = json['landscapes'];
     return Settings(
       fontSize: number('font_size', 8, 40, d.fontSize),
       theme: pick(ThemeChoice.values, 'theme', d.theme),
@@ -521,12 +537,22 @@ class Settings {
         'sidebar_on_session',
         d.sidebarOnSession,
       ),
+      automaticSidebarWidth: !flag('sidebar_width_fixed', false),
       sidebarWidth: number(
         'sidebar_width',
         minSidebarWidth,
         maxSidebarWidth,
         d.sidebarWidth,
       ),
+      landscapes: {
+        if (art is Map)
+          for (final MapEntry(:key, :value) in art.entries)
+            if (key is String &&
+                RegExp(r'^[a-f0-9]{64}$').hasMatch(key) &&
+                value is String &&
+                RegExp(r'^[a-z]{1,20}$').hasMatch(value))
+              key: value,
+      },
       libraryFolded: flag('library_folded', d.libraryFolded),
       terminalPadding: number('terminal_padding', 0, 24, d.terminalPadding),
       recentConnections: flag('recent_connections', d.recentConnections),
@@ -576,6 +602,14 @@ Settings readSettings(File file) {
   return const Settings();
 }
 
+/// Tells the user that the settings are not being saved; false if there is
+/// nowhere to say it yet. Nothing here can show a notice, so the app gives
+/// the one that does (`Startup`, or a test).
+final tellNotSavedProvider = Provider<bool Function(Object error)>(
+  (ref) =>
+      (_) => false,
+);
+
 class SettingsNotifier extends Notifier<Settings> {
   @override
   Settings build() => _keys(readSettings(ref.read(settingsFileProvider)));
@@ -604,10 +638,7 @@ class SettingsNotifier extends Notifier<Settings> {
       _told = false;
     } catch (e) {
       // Kept for this run, and written with the next change.
-      final l = appMessenger.currentContext?.l10n;
-      if (_told || l == null) return;
-      _told = true;
-      showLateError(l.settingsNotSaved, e);
+      if (!_told) _told = ref.read(tellNotSavedProvider)(e);
     }
   }
 }

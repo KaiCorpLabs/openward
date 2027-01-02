@@ -2,6 +2,8 @@
 // by hop, a lost connection coming back, a failure with what to do about
 // it, the details of a live connection, and a host key that changed.
 
+import '../core/library.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -10,20 +12,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/errors.dart';
-import '../core/providers.dart';
+import '../core/vault_changes.dart';
+import '../core/visible_text.dart';
+import '../hosts/editors.dart' show showHostEditor;
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../terminal/controller.dart';
-import '../terminal/visible_text.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_art.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/widgets.dart';
 import '../ui/wolf.dart';
 import 'connection_motion.dart';
 import 'messages.dart';
+import 'session_navigation.dart';
 import 'tabs.dart';
+
+part 'vigia_connection.dart';
 
 /// The labels of a connection's details, and what lines up under them.
 const double _labelColumn = 140;
@@ -296,6 +306,7 @@ class ConnectingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    if (Vigia.of(context)) return _desktopProgress(context);
     final via = viaText(l, controller);
     return OverlayPanel(
       width: 500,
@@ -576,7 +587,11 @@ class FailureCard extends ConsumerWidget {
                     ),
                     FilledButton(
                       onPressed: () => _closeTab(ref),
-                      child: Text(l.closeTheTab),
+                      child: Text(
+                        Vigia.of(context)
+                            ? _closeScope(context, ref)
+                            : l.closeTheTab,
+                      ),
                     ),
                   ],
                 ),
@@ -586,6 +601,7 @@ class FailureCard extends ConsumerWidget {
         ),
       );
     }
+    if (Vigia.of(context)) return _desktopProblem(context, ref);
     return OverlayPanel(
       width: 480,
       child: Column(
@@ -700,7 +716,7 @@ Future<void> showHostKeyChanged(
   final f = c.closed?.failure;
   if (f == null || f.kind != FailureKind.hostKeyChanged) return;
   final l = context.l10n;
-  final app = ref.read(vaelikProvider);
+  final changes = ref.read(vaultChangesProvider.notifier);
   final bool? trusted;
   reviewingHostKey.value = true;
   try {
@@ -713,11 +729,13 @@ Future<void> showHostKeyChanged(
   }
   if (trusted != true) return;
   try {
-    await app.trustHostKey(
-      host: f.host,
-      port: f.port,
-      key: f.key,
-      previousKeys: f.previous.map((p) => p.key).toList(),
+    await changes.write(
+      (app) => app.trustHostKey(
+        host: f.host,
+        port: f.port,
+        key: f.key,
+        previousKeys: f.previous.map((p) => p.key).toList(),
+      ),
     );
   } catch (e) {
     if (context.mounted) {

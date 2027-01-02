@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/palette.dart';
 import 'package:vaelik/terminal/frame.dart';
-import 'package:vaelik/terminal/palette.dart';
 import 'package:vaelik/terminal/pixel_snap.dart';
 import 'package:vaelik/terminal/renderer.dart';
 

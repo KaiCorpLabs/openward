@@ -7,8 +7,8 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool single)
+    : single_(single), project_(project) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -43,12 +43,20 @@ bool FlutterWindow::OnCreate() {
       });
       flutter_controller_->ForceRedraw();
       result->Success();
+    } else if (call.method_name() == "leaving") {
+      // It may be a few seconds yet: from here on a second instance waits for
+      // this one to end, and is the one that opens.
+      RemoveProp(GetHandle(), kSingleInstanceMark);
+      result->Success();
     } else { result->NotImplemented(); }
   });
   WTSRegisterSessionNotification(GetHandle(), NOTIFY_FOR_THIS_SESSION);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
+    // Not before: until there is something to bring to the front, a second
+    // instance waits.
+    if (single_) SetProp(GetHandle(), kSingleInstanceMark, GetHandle());
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -80,6 +88,8 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // As with "leaving", for a window that goes without Dart having a say.
+  if (message == WM_DESTROY) RemoveProp(hwnd, kSingleInstanceMark);
   if (flutter_controller_ &&
       ((message == WM_POWERBROADCAST && wparam == PBT_APMSUSPEND) ||
        (message == WM_WTSSESSION_CHANGE && (wparam == WTS_SESSION_LOCK || wparam == WTS_SESSION_LOGOFF)))) {

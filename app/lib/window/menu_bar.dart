@@ -9,15 +9,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_state.dart';
 import '../history/history.dart';
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../palette/command_palette.dart';
-import '../security/state.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' as guard;
 import '../tabs/tab_strip.dart' show renameTab;
 import '../tabs/tabs.dart';
+import '../ui/vigia.dart';
 import '../welcome/whats_new.dart';
 import 'shortcut_table.dart';
 import 'shortcuts.dart';
@@ -77,6 +78,7 @@ class OwMenuBar extends ConsumerWidget {
     final tabs = ref.read(tabsProvider.notifier);
     final l = context.l10n;
 
+    final vigia = Vigia.of(context);
     final visible =
         enabled && (phase == VaultPhase.legacy || phase == VaultPhase.unlocked);
     final canLock =
@@ -96,10 +98,7 @@ class OwMenuBar extends ConsumerWidget {
       unawaited(ref.read(vaelikProvider).lockVault());
     }
 
-    Future<void> newHost() async {
-      final library = ref.read(libraryProvider.notifier);
-      if (await showHostEditor(context, ref)) library.refresh();
-    }
+    Future<void> newHost() => showHostEditor(context, ref);
 
     final commandPalette =
         onCommandPalette ?? () => showCommandPalette(context, ref);
@@ -108,6 +107,58 @@ class OwMenuBar extends ConsumerWidget {
     final whatsNew = onWhatsNew ?? () => showWhatsNew(context, ref);
     final toggleSidebar = ref.read(sidebarProvider.notifier).toggle;
 
+    final splitGroup = PlatformMenuItemGroup(
+      members: [
+        PlatformMenuItem(
+          label: l.splitRight,
+          shortcut: AppShortcut.splitRight.menu,
+          onSelected: visible && sessionTab != null
+              ? () => tabs.split(Axis.horizontal)
+              : null,
+        ),
+        PlatformMenuItem(
+          label: l.splitDown,
+          shortcut: AppShortcut.splitDown.menu,
+          onSelected: visible && sessionTab != null
+              ? () => tabs.split(Axis.vertical)
+              : null,
+        ),
+      ],
+    );
+    final paneGroup = PlatformMenuItemGroup(
+      members: [
+        PlatformMenuItem(
+          label: isMaximized ? l.restorePanes : l.maximizePane,
+          shortcut: AppShortcut.maximizePane.menu,
+          onSelected: visible && isSplit ? tabs.toggleMaximize : null,
+        ),
+        PlatformMenuItem(
+          label: l.equalizePanes,
+          shortcut: AppShortcut.equalizePanes.menu,
+          onSelected: visible && isSplit ? tabs.equalize : null,
+        ),
+        // Shown alone, its size would not change.
+        PlatformMenuItem(
+          label: l.growPane,
+          shortcut: AppShortcut.growPane.menu,
+          onSelected: visible && isSplit && !isMaximized
+              ? () => tabs.growPane(paneStep)
+              : null,
+        ),
+        PlatformMenuItem(
+          label: l.shrinkPane,
+          shortcut: AppShortcut.shrinkPane.menu,
+          onSelected: visible && isSplit && !isMaximized
+              ? () => tabs.growPane(-paneStep)
+              : null,
+        ),
+        PlatformMenuItem(
+          label: isBroadcast ? l.broadcastOff : l.broadcastOn,
+          shortcut: AppShortcut.broadcast.menu,
+          onSelected: visible && isSplit ? tabs.toggleBroadcast : null,
+        ),
+      ],
+    );
     return PlatformMenuBar(
       menus: [
         PlatformMenu(
@@ -141,7 +192,7 @@ class OwMenuBar extends ConsumerWidget {
           ],
         ),
         PlatformMenu(
-          label: l.menuFile,
+          label: vigia ? l.vigiaMenuSession : l.menuFile,
           menus: [
             PlatformMenuItemGroup(
               members: [
@@ -157,39 +208,32 @@ class OwMenuBar extends ConsumerWidget {
                   onSelected: visible ? createHost : null,
                 ),
                 PlatformMenuItem(
-                  label: l.reopenTab,
+                  label: vigia ? l.vigiaReopenLayout : l.reopenTab,
                   shortcut: AppShortcut.reopenTab.menu,
                   onSelected: visible && tabs.canReopen ? tabs.reopen : null,
                 ),
               ],
             ),
-            PlatformMenuItemGroup(
-              members: [
-                PlatformMenuItem(
-                  label: l.splitRight,
-                  shortcut: AppShortcut.splitRight.menu,
-                  onSelected: visible && sessionTab != null
-                      ? () => tabs.split(Axis.horizontal)
-                      : null,
-                ),
-                PlatformMenuItem(
-                  label: l.splitDown,
-                  shortcut: AppShortcut.splitDown.menu,
-                  onSelected: visible && sessionTab != null
-                      ? () => tabs.split(Axis.vertical)
-                      : null,
-                ),
-              ],
-            ),
-            PlatformMenuItemGroup(
-              members: [
-                PlatformMenuItem(
-                  label: isSplit ? l.closePane : l.closeTab,
-                  shortcut: AppShortcut.closeTab.menu,
-                  onSelected: visible && current != null ? closeCurrent : null,
-                ),
-              ],
-            ),
+            if (vigia)
+              PlatformMenuItem(
+                label: l.vigiaMoreSessions,
+                onSelected: visible
+                    ? () => tabs.openPage(PageKind.sessions)
+                    : null,
+              ),
+            if (!vigia) splitGroup,
+            if (!vigia)
+              PlatformMenuItemGroup(
+                members: [
+                  PlatformMenuItem(
+                    label: isSplit ? l.closePane : l.closeTab,
+                    shortcut: AppShortcut.closeTab.menu,
+                    onSelected: visible && current != null
+                        ? closeCurrent
+                        : null,
+                  ),
+                ],
+              ),
           ],
         ),
         PlatformMenu(
@@ -227,45 +271,50 @@ class OwMenuBar extends ConsumerWidget {
                 ),
               ],
             ),
-            PlatformMenuItemGroup(
-              members: [
-                PlatformMenuItem(
-                  label: isMaximized ? l.restorePanes : l.maximizePane,
-                  shortcut: AppShortcut.maximizePane.menu,
-                  onSelected: visible && isSplit ? tabs.toggleMaximize : null,
-                ),
-                PlatformMenuItem(
-                  label: l.equalizePanes,
-                  shortcut: AppShortcut.equalizePanes.menu,
-                  onSelected: visible && isSplit ? tabs.equalize : null,
-                ),
-                // Shown alone, its size would not change.
-                PlatformMenuItem(
-                  label: l.growPane,
-                  shortcut: AppShortcut.growPane.menu,
-                  onSelected: visible && isSplit && !isMaximized
-                      ? () => tabs.growPane(paneStep)
-                      : null,
-                ),
-                PlatformMenuItem(
-                  label: l.shrinkPane,
-                  shortcut: AppShortcut.shrinkPane.menu,
-                  onSelected: visible && isSplit && !isMaximized
-                      ? () => tabs.growPane(-paneStep)
-                      : null,
-                ),
-                PlatformMenuItem(
-                  label: isBroadcast ? l.broadcastOff : l.broadcastOn,
-                  shortcut: AppShortcut.broadcast.menu,
-                  onSelected: visible && isSplit ? tabs.toggleBroadcast : null,
-                ),
-              ],
-            ),
+            if (!vigia) paneGroup,
             ..._group([
               _provided(PlatformProvidedMenuItemType.toggleFullScreen),
             ]),
           ],
         ),
+        if (vigia)
+          PlatformMenu(
+            label: l.vigiaMenuPane,
+            menus: [
+              splitGroup,
+              paneGroup,
+              PlatformMenuItemGroup(
+                members: [
+                  for (final (label, shortcut, direction) in [
+                    (l.vigiaGoLeft, AppShortcut.focusLeft, AxisDirection.left),
+                    (
+                      l.vigiaGoRight,
+                      AppShortcut.focusRight,
+                      AxisDirection.right,
+                    ),
+                    (l.vigiaGoUp, AppShortcut.focusUp, AxisDirection.up),
+                    (l.vigiaGoDown, AppShortcut.focusDown, AxisDirection.down),
+                  ])
+                    PlatformMenuItem(
+                      label: label,
+                      shortcut: isSplit ? shortcut.menu : null,
+                      onSelected: visible && isSplit
+                          ? () => tabs.focusPane(direction)
+                          : null,
+                    ),
+                ],
+              ),
+              PlatformMenuItemGroup(
+                members: [
+                  PlatformMenuItem(
+                    label: l.closePane,
+                    shortcut: isSplit ? AppShortcut.closeTab.menu : null,
+                    onSelected: visible && isSplit ? closeCurrent : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
         PlatformMenu(
           label: l.menuTab,
           menus: [
@@ -292,6 +341,18 @@ class OwMenuBar extends ConsumerWidget {
                       ? () => tabs.separate(tabsState.active)
                       : null,
                 ),
+                if (vigia)
+                  PlatformMenuItem(
+                    label: isSplit
+                        ? l.vigiaCloseGroup(sessionTab.panes.leaves.length)
+                        : l.closeTab,
+                    shortcut: isSplit ? null : AppShortcut.closeTab.menu,
+                    onSelected: !visible || current == null
+                        ? null
+                        : isSplit
+                        ? () => unawaited(guard.closeTabs(context, [current]))
+                        : closeCurrent,
+                  ),
                 PlatformMenuItem(
                   label: l.closeOtherTabs,
                   onSelected: visible && many
@@ -314,6 +375,25 @@ class OwMenuBar extends ConsumerWidget {
                   shortcut: AppShortcut.previousTab.menu,
                   onSelected: visible && many ? () => tabs.cycle(-1) : null,
                 ),
+                if (vigia) ...[
+                  PlatformMenuItem(
+                    label: l.vigiaMoveTabLeft,
+                    onSelected: visible && tabsState.active > 0
+                        ? () =>
+                              tabs.move(tabsState.active, tabsState.active - 1)
+                        : null,
+                  ),
+                  PlatformMenuItem(
+                    label: l.vigiaMoveTabRight,
+                    onSelected:
+                        visible &&
+                            current != null &&
+                            tabsState.active < tabsState.tabs.length - 1
+                        ? () =>
+                              tabs.move(tabsState.active, tabsState.active + 1)
+                        : null,
+                  ),
+                ],
               ],
             ),
           ],

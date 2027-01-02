@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 
 use flutter_rust_bridge::frb;
 use vaelik_app::keys::{KeyInfo, KeyState, StoredKeys, key_info};
+use vaelik_app::library::{self, IdentityEdit};
 use vaelik_app::vault::proto::{Agent, Data, Identity, ItemId, UseIdentity};
 use vaelik_app::vault::{Origin, Vault};
 
@@ -115,50 +116,38 @@ pub struct IdentityUseRow {
     pub own_user: Option<String>,
 }
 
-fn spec_of(i: &Identity) -> IdentitySpec {
-    let s = &i.settings;
-    let (agent, agent_socket) = match &s.agent {
-        None | Some(Agent::System) => (AgentKind::System, String::new()),
-        Some(Agent::Off) => (AgentKind::Off, String::new()),
-        Some(Agent::Socket(p)) => (AgentKind::Socket, p.clone()),
-    };
-    IdentitySpec {
-        label: i.label.clone(),
-        user: s.user.clone(),
-        identity_files: s.identity_files.clone().unwrap_or_default(),
-        certificate_files: s.certificate_files.clone().unwrap_or_default(),
-        identities_only: s.identities_only.unwrap_or(false),
-        agent,
-        agent_socket,
+impl IdentitySpec {
+    fn of(edit: IdentityEdit) -> Self {
+        let (agent, agent_socket) = match edit.agent {
+            Agent::Off => (AgentKind::Off, String::new()),
+            Agent::System => (AgentKind::System, String::new()),
+            Agent::Socket(path) => (AgentKind::Socket, path),
+        };
+        Self {
+            label: edit.label,
+            user: edit.user,
+            identity_files: edit.identity_files,
+            certificate_files: edit.certificate_files,
+            identities_only: edit.identities_only,
+            agent,
+            agent_socket,
+        }
     }
-}
 
-/// Writes `spec` over `i`, keeping what Vaelik does not know.
-fn apply(spec: &IdentitySpec, i: &mut Identity) {
-    let list = |files: &[String]| {
-        let files: Vec<String> = files
-            .iter()
-            .map(|f| f.trim().to_owned())
-            .filter(|f| !f.is_empty())
-            .collect();
-        Some(files).filter(|f| !f.is_empty())
-    };
-    i.label = spec.label.trim().to_owned();
-    let s = &mut i.settings;
-    s.user = spec
-        .user
-        .as_deref()
-        .map(str::trim)
-        .filter(|u| !u.is_empty())
-        .map(str::to_owned);
-    s.identity_files = list(&spec.identity_files);
-    s.certificate_files = list(&spec.certificate_files);
-    s.identities_only = Some(spec.identities_only);
-    s.agent = Some(match spec.agent {
-        AgentKind::Off => Agent::Off,
-        AgentKind::System => Agent::System,
-        AgentKind::Socket => Agent::Socket(spec.agent_socket.trim().to_owned()),
-    });
+    fn into_edit(self) -> IdentityEdit {
+        IdentityEdit {
+            label: self.label,
+            user: self.user,
+            identity_files: self.identity_files,
+            certificate_files: self.certificate_files,
+            identities_only: self.identities_only,
+            agent: match self.agent {
+                AgentKind::Off => Agent::Off,
+                AgentKind::System => Agent::System,
+                AgentKind::Socket => Agent::Socket(self.agent_socket),
+            },
+        }
+    }
 }
 
 fn key_view(path: &str, k: KeyInfo) -> KeyView {
@@ -213,7 +202,7 @@ fn hosts_per_group(vault: &Vault) -> HashMap<ItemId, u32> {
 
 impl Vaelik {
     fn identity_view(&self, vault: &Vault, iid: ItemId, i: &Identity) -> IdentityView {
-        let spec = spec_of(i);
+        let spec = IdentitySpec::of(IdentityEdit::of(i));
         let mut groups = Vec::new();
         let mut hosts = Vec::new();
         let choosers = vault.identity_choosers(iid);
@@ -286,26 +275,27 @@ impl Vaelik {
     pub fn create_identity(&self, spec: IdentitySpec) -> Result<String, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let mut i = Identity::default();
-            apply(&spec, &mut i);
-            Ok(self.app.vault().create(Data::Identity(i))?.to_string())
+            let iid = library::create_identity(&mut self.app.vault(), spec.into_edit())?;
+            Ok(iid.to_string())
         })?
     }
 
-    /// Returns the new revision. Fails if it changed since `rev`.
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`.
     pub fn update_identity(
         &self,
         id: String,
         rev: u64,
         spec: IdentitySpec,
+        base: Option<IdentitySpec>,
     ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let iid = super::vault::id(&id)?;
-            let mut vault = self.app.vault();
-            let mut i = vault.identity(iid)?.clone();
-            apply(&spec, &mut i);
-            Ok(vault.update(iid, rev, Data::Identity(i))?)
+            let edit = spec.into_edit();
+            let base = base.map(IdentitySpec::into_edit);
+            let rev = library::update_identity(&mut self.app.vault(), iid, rev, edit, base)?;
+            Ok(rev)
         })?
     }
 
@@ -437,17 +427,16 @@ mod tests {
             agent: AgentKind::Socket,
             agent_socket: "~/.1password/agent.sock".into(),
         };
-        let mut i = Identity::default();
-        apply(&spec, &mut i);
-        assert_eq!(spec_of(&i), spec);
-        // Blank entries are dropped; no keys is no setting.
-        let mut blank = spec.clone();
-        blank.user = Some(" ".into());
-        blank.identity_files = vec![" ".into()];
-        apply(&blank, &mut i);
-        assert_eq!(
-            (i.settings.user.as_ref(), i.settings.identity_files.as_ref()),
-            (None, None)
-        );
+        let edit = spec.clone().into_edit();
+        assert_eq!(edit.agent, Agent::Socket(spec.agent_socket.clone()));
+        assert_eq!(IdentitySpec::of(edit), spec);
+        for agent in [AgentKind::Off, AgentKind::System] {
+            let spec = IdentitySpec {
+                agent,
+                agent_socket: String::new(),
+                ..spec.clone()
+            };
+            assert_eq!(IdentitySpec::of(spec.clone().into_edit()), spec);
+        }
     }
 }

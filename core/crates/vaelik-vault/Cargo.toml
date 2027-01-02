@@ -1,6 +1,6 @@
 [package]
 name = "vaelik-vault"
-description = "Local item store on SQLite: hosts, groups, known hosts and settings inheritance (phase 1, not encrypted yet)"
+description = "Local item store on SQLite, in the clear or encrypted: hosts, groups, known hosts, secrets and settings inheritance, with its migration, recovery and backups"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -25,6 +25,7 @@ ciborium = "0.2"
 
 [dev-dependencies]
 ciborium = "0.2"
+proptest = { version = "1", default-features = false, features = ["std"] }
 tempfile = "3"
 # What a write allocates (tests/extra_work.rs).
 vaelik-measure = { path = "../vaelik-measure" }

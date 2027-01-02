@@ -13,12 +13,15 @@
 //! kind and port is not brought twice.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
-use vaelik_import::ssh_config::{self, SshConfig, Warning};
+use vaelik_import::ssh_config::{self, Paths, SshConfig, Warning};
 use vaelik_vault::Vault;
 use vaelik_vault::proto::{
     Agent, Data, ForwardKind, Group, Host, ItemId, Jump, PortForward, Route, Source,
 };
+
+use crate::App;
 
 /// The group imported hosts go to, at the top level.
 pub const GROUP: &str = "~/.ssh/config";
@@ -257,10 +260,40 @@ fn select(hosts: Vec<(ItemId, Host)>, only: &[String]) -> Vec<(ItemId, Host)> {
         .collect()
 }
 
+impl App {
+    /// What importing `file` (or `~/.ssh/config`) would bring.
+    pub fn preview_ssh_config(&self, file: Option<&Path>) -> Vec<Preview> {
+        let (paths, file) = self.ssh_config_file(file);
+        // Read before taking the vault: the file and its Includes.
+        let config = SshConfig::load(&file, &paths);
+        preview(&self.vault(), &config)
+    }
+
+    /// Imports `file`, or `~/.ssh/config`; with `only`, just those aliases
+    /// and the hosts they jump through.
+    pub fn import_ssh_config(
+        &self,
+        file: Option<&Path>,
+        only: Option<&[String]>,
+    ) -> vaelik_vault::Result<Report> {
+        let (paths, file) = self.ssh_config_file(file);
+        let config = SshConfig::load(&file, &paths);
+        ssh_config(&mut self.vault(), &config, only)
+    }
+
+    fn ssh_config_file(&self, file: Option<&Path>) -> (Paths, PathBuf) {
+        let paths = Paths {
+            home: self.local.home.clone(),
+            ssh_dir: self.local.ssh_dir.clone(),
+        };
+        let file = file.map_or_else(|| paths.user_config(), Path::to_owned);
+        (paths, file)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vaelik_import::ssh_config::Paths;
 
     #[test]
     fn a_second_import_brings_only_new_aliases() {

@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/errors.dart';
-import '../core/providers.dart';
+import '../core/library.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
+import '../ui/notices.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
@@ -37,8 +40,8 @@ Future<bool> showHostEditor(
   HostSpec? draft,
   String? field,
 }) async {
-  final app = ref.read(vaelikProvider);
-  if (id != null && !_opens(context, () => app.host(id: id))) return false;
+  final hosts = ref.read(hostsRepositoryProvider);
+  if (id != null && !_opens(context, () => hosts.host(id))) return false;
   return showSidePanel(
     context,
     (_) => _HostEditor(id: id, groupId: groupId, draft: draft, field: field),
@@ -69,15 +72,9 @@ Future<bool> showGroupEditor(
   String? parentId,
   String? field,
 }) async {
-  final app = ref.read(vaelikProvider);
+  final hosts = ref.read(hostsRepositoryProvider);
   if (id != null &&
-      !_opens(context, () {
-        app.inherited(
-          groupId: app.group(id: id).spec.parentId,
-          identity: null,
-          identityId: '',
-        );
-      })) {
+      !_opens(context, () => hosts.inherited(hosts.group(id).spec.parentId))) {
     return false;
   }
   return showSidePanel(
@@ -95,6 +92,10 @@ Future<bool> showSidePanel(
 }) async {
   final ow = context.ow;
   final still = MediaQuery.of(context).disableAnimations;
+  final desktop = Vigia.of(context);
+  final requested = desktop
+      ? math.max(width, heightForText(context, 620).clamp(620, 760).toDouble())
+      : width;
   final saved = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: true,
@@ -105,10 +106,13 @@ Future<bool> showSidePanel(
       alignment: Alignment.centerRight,
       child: SizedBox(
         // In a small window it leaves a strip of the window to click out.
-        width: math.min(width, MediaQuery.sizeOf(context).width - 48),
+        width: math.min(
+          requested,
+          MediaQuery.sizeOf(context).width - OwSpace.s24,
+        ),
         height: double.infinity,
         child: Material(
-          color: ow.colors.raised,
+          color: desktop ? ow.colors.surface : ow.colors.raised,
           shape: Border(left: BorderSide(color: ow.colors.outline)),
           elevation: 12,
           child: builder(context),
@@ -116,10 +120,7 @@ Future<bool> showSidePanel(
       ),
     ),
     transitionBuilder: (context, animation, _, child) {
-      final curve = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      );
+      final curve = animation.drive(CurveTween(curve: Curves.easeOutCubic));
       return FadeTransition(
         opacity: curve,
         child: SlideTransition(
@@ -133,6 +134,32 @@ Future<bool> showSidePanel(
     },
   );
   return saved ?? false;
+}
+
+/// Field errors follow the form's notifier so an edit or reset clears the
+/// announcement and the decoration together. On desktop these fields are
+/// already brought into view and speak their own inline message.
+String? _saveMessage(
+  BuildContext context,
+  FieldProblem? problem,
+  String? failure,
+) {
+  if (problem == null) return failure;
+  if (Vigia.of(context) &&
+      const {
+        'label',
+        'name',
+        'address',
+        'port',
+        'identity',
+        'env',
+        'socket',
+        'proxy',
+        'command',
+      }.contains(problem.field)) {
+    return null;
+  }
+  return problem.text;
 }
 
 class _HostEditor extends ConsumerStatefulWidget {
@@ -150,7 +177,7 @@ class _HostEditor extends ConsumerStatefulWidget {
 class _HostEditorState extends ConsumerState<_HostEditor> {
   late final HostDetail? _detail = widget.id == null
       ? null
-      : ref.read(vaelikProvider).host(id: widget.id!);
+      : ref.read(hostsRepositoryProvider).host(widget.id!);
   late final HostSpec _spec =
       _detail?.spec ??
       widget.draft ??
@@ -280,7 +307,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
     _cause = null;
     _settings.point(problem);
     if (problem != null) {
-      setState(() => _error = problem.text);
+      setState(() => _error = null);
       switch (problem.field) {
         case 'label':
           _labelFocus.requestFocus();
@@ -299,20 +326,16 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
       favorite: _favorite,
       systemCode: _systemCode,
     );
-    final app = ref.read(vaelikProvider);
-    final library = ref.read(libraryProvider.notifier);
+    final hosts = ref.read(hostsRepositoryProvider);
     try {
       final d = _detail;
       final String id;
       if (d == null) {
-        id = await app.createHost(spec: spec);
+        id = await hosts.createHost(spec);
       } else {
-        // What changed meanwhile (connecting learned its system) and
-        // what was changed here go together.
-        await app.updateHost(id: d.id, rev: d.rev, spec: spec, base: _spec);
+        await hosts.updateHost(d, spec);
         id = d.id;
       }
-      library.refresh();
       if (!mounted) return;
       if (connect) {
         final host = ref.read(libraryProvider).host(id);
@@ -347,12 +370,8 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
   /// protocol, or its group's. Behind the lock, where a new size or theme
   /// still draws it, as it was.
   ProtocolKind get _protocol {
-    final app = ref.read(vaelikProvider);
-    if (vaultOpen(app)) {
-      _fromGroup = app
-          .inherited(groupId: _group, identity: null, identityId: '')
-          .effective;
-    }
+    final hosts = ref.read(hostsRepositoryProvider);
+    if (hosts.readable) _fromGroup = hosts.inherited(_group).effective;
     return _settings.protocolWith(_fromGroup);
   }
 
@@ -362,108 +381,131 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
     final library = ref.watch(libraryProvider);
     final groupName = _group == null ? null : library.group(_group!)?.name;
     final mono = monoStyle(context, size: 13, color: context.ow.colors.text);
-    return EditorFrame(
-      title: _detail == null ? l.newHostTitle : l.editHostTitle,
-      subtitle: [
-        if (_spec.label.isNotEmpty) _spec.label,
-        if (groupName != null) l.inGroup(groupName),
-      ].join(' · ').ifEmpty,
-      error: _error,
-      errorCause: _cause,
-      onSave: _save,
-      onSaveAndConnect: () => _save(connect: true),
-      connectIsMain: _detail == null,
-      snapshot: _snapshot,
-      children: [
-        // One grid: the label on the left, as in the settings below.
-        EditorSection(l.sectionGeneral),
-        EditorFieldRow(
-          l.name,
-          TextField(
-            key: const ValueKey('host.label'),
-            controller: _label,
-            focusNode: _labelFocus,
-            autofocus: true,
-            onChanged: (_) => _edited('label'),
-            decoration: InputDecoration(errorText: _settings.errorOn('label')),
-          ),
+    final desktop = Vigia.of(context);
+    final organization = <Widget>[
+      EditorFieldRow(
+        l.group,
+        PickerField(
+          key: const ValueKey('host.group'),
+          label: l.group,
+          value: groupPath(library, _group) ?? l.noGroup,
+          onTap: _pickGroup,
         ),
-        // A serial host's address is its port, picked from this
-        // computer's.
-        ListenableBuilder(
-          listenable: _settings,
-          builder: (context, _) => _protocol == ProtocolKind.serial
-              ? EditorFieldRow(
-                  l.protocolSerial,
-                  SerialPortField(
-                    controller: _address,
-                    focusNode: _addressFocus,
-                    errorText: _settings.errorOn('address'),
-                    onChanged: () => _edited('address'),
-                  ),
-                )
-              : EditorFieldRow(
-                  l.address,
-                  TextField(
-                    key: const ValueKey('host.address'),
-                    controller: _address,
-                    focusNode: _addressFocus,
-                    onChanged: (_) => _edited('address'),
-                    style: mono,
-                    decoration: InputDecoration(
-                      hintText: l.addressHint,
-                      errorText: _settings.errorOn('address'),
-                      errorMaxLines: 3,
-                    ),
-                  ),
-                ),
-        ),
-        EditorFieldRow(
-          l.group,
-          PickerField(
-            key: const ValueKey('host.group'),
-            label: l.group,
-            value: groupPath(library, _group) ?? l.noGroup,
-            onTap: _pickGroup,
-          ),
-        ),
-        EditorFieldRow(l.tags, TagsField(tags: _tags, typed: _tag)),
-        FavoriteRow(
-          favorite: _favorite,
-          onChanged: (v) => setState(() => _favorite = v),
-        ),
-        const SizedBox(height: 6),
-        SettingsFields(
-          form: _settings,
-          // Jumps go by SSH.
-          hosts: library.hosts.where((h) => h.id != widget.id && overSsh(h)),
-          groupId: _group,
-          itemId: widget.id,
-          connectionTitle: l.sectionConnection,
-          show: widget.field,
-          // Told by the form: the mark chosen there shows here at once.
-          system: ListenableBuilder(
-            listenable: _settings,
-            builder: (context, _) => SystemBlock(
-              told: _detail?.system,
-              chosen: _systemCode,
-              env:
-                  _settings.envMark ??
-                  (_settings.setHere.contains('environment')
-                      ? null
-                      : _group == null
-                      ? null
-                      : library.group(_group!)?.environment),
-              onChanged: (code) => setState(() => _systemCode = code),
+      ),
+      EditorFieldRow(l.tags, TagsField(tags: _tags, typed: _tag)),
+      FavoriteRow(
+        favorite: _favorite,
+        onChanged: (v) => setState(() => _favorite = v),
+      ),
+      const SizedBox(height: 6),
+    ];
+    final notes = <Widget>[
+      const SizedBox(height: 8),
+      EditorFieldRow(
+        l.notes,
+        TextField(controller: _notes, minLines: 2, maxLines: 5),
+      ),
+    ];
+    return ValueListenableBuilder<FieldProblem?>(
+      valueListenable: _settings.problem,
+      builder: (context, problem, _) => EditorFrame(
+        icon: Glyph.server,
+        title: _detail == null ? l.newHostTitle : l.editHostTitle,
+        subtitle: [
+          if (_spec.label.isNotEmpty) _spec.label,
+          if (groupName != null) l.inGroup(groupName),
+        ].join(' · ').ifEmpty,
+        error: _saveMessage(context, problem, _error),
+        errorCause: _cause,
+        onSave: _save,
+        onSaveAndConnect: () => _save(connect: true),
+        connectIsMain: _detail == null,
+        snapshot: _snapshot,
+        children: [
+          // One grid: the label on the left, as in the settings below.
+          EditorSection(desktop ? l.destination : l.sectionGeneral),
+          EditorFieldRow(
+            l.name,
+            TextField(
+              key: const ValueKey('host.label'),
+              controller: _label,
+              focusNode: _labelFocus,
+              autofocus: true,
+              onChanged: (_) => _edited('label'),
+              decoration: InputDecoration(
+                errorText: _settings.errorOn('label'),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        EditorFieldRow(
-          l.notes,
-          TextField(controller: _notes, minLines: 2, maxLines: 5),
-        ),
-      ],
+          // A serial host's address is its port, picked from this
+          // computer's.
+          ListenableBuilder(
+            listenable: _settings,
+            builder: (context, _) => _protocol == ProtocolKind.serial
+                ? EditorFieldRow(
+                    l.protocolSerial,
+                    SerialPortField(
+                      controller: _address,
+                      focusNode: _addressFocus,
+                      errorText: _settings.errorOn('address'),
+                      onChanged: () => _edited('address'),
+                    ),
+                  )
+                : EditorFieldRow(
+                    l.address,
+                    TextField(
+                      key: const ValueKey('host.address'),
+                      controller: _address,
+                      focusNode: _addressFocus,
+                      onChanged: (_) => _edited('address'),
+                      style: mono,
+                      decoration: InputDecoration(
+                        hintText: l.addressHint,
+                        errorText: _settings.errorOn('address'),
+                        errorMaxLines: 3,
+                      ),
+                    ),
+                  ),
+          ),
+          if (!desktop) ...organization,
+          SettingsFields(
+            form: _settings,
+            organization: desktop
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      EditorSection(l.vigiaOrganization),
+                      ...organization,
+                      ...notes,
+                    ],
+                  )
+                : null,
+            // Jumps go by SSH.
+            hosts: library.hosts.where((h) => h.id != widget.id && overSsh(h)),
+            groupId: _group,
+            itemId: widget.id,
+            connectionTitle: l.sectionConnection,
+            show: widget.field,
+            // Told by the form: the mark chosen there shows here at once.
+            system: ListenableBuilder(
+              listenable: _settings,
+              builder: (context, _) => SystemBlock(
+                told: _detail?.system,
+                chosen: _systemCode,
+                env:
+                    _settings.envMark ??
+                    (_settings.setHere.contains('environment')
+                        ? null
+                        : _group == null
+                        ? null
+                        : library.group(_group!)?.environment),
+                onChanged: (code) => setState(() => _systemCode = code),
+              ),
+            ),
+          ),
+          if (!desktop) ...notes,
+        ],
+      ),
     );
   }
 }
@@ -482,7 +524,7 @@ class _GroupEditor extends ConsumerStatefulWidget {
 class _GroupEditorState extends ConsumerState<_GroupEditor> {
   late final GroupDetail? _detail = widget.id == null
       ? null
-      : ref.read(vaelikProvider).group(id: widget.id!);
+      : ref.read(hostsRepositoryProvider).group(widget.id!);
   late final GroupSpec _spec =
       _detail?.spec ?? GroupSpec(name: '', parentId: widget.parentId);
   late final _name = TextEditingController(text: _spec.name);
@@ -511,13 +553,11 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
 
   Future<void> _save() async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
+    final hosts = ref.read(hostsRepositoryProvider);
     final name = _name.text.trim();
     // Locked, saving is what says so.
-    final from = vaultOpen(app)
-        ? app
-              .inherited(groupId: _parent, identity: null, identityId: '')
-              .effective
+    final from = hosts.readable
+        ? hosts.inherited(_parent).effective
         : const SettingsSpec();
     final protocol = _settings.protocolWith(from);
     if (protocol != ProtocolKind.serial) _settings.takeJump();
@@ -527,21 +567,15 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
     _settings.point(problem);
     if (problem?.field == 'name') _nameFocus.requestFocus();
     _cause = null;
-    if (problem != null) return setState(() => _error = problem.text);
+    if (problem != null) return setState(() => _error = null);
     final spec = GroupSpec(
       name: name,
       parentId: _parent,
       settings: _settings.toSpec(),
     );
-    final library = ref.read(libraryProvider.notifier);
     try {
       final d = _detail;
-      if (d == null) {
-        await app.createGroup(spec: spec);
-      } else {
-        await app.updateGroup(id: d.id, rev: d.rev, spec: spec);
-      }
-      library.refresh();
+      await (d == null ? hosts.createGroup(spec) : hosts.updateGroup(d, spec));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       final text = isVaultError(e, VaultErrorKind.cycle)
@@ -572,46 +606,52 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final library = ref.watch(libraryProvider);
-    return EditorFrame(
-      title: _detail == null ? l.newGroupTitle : l.editGroupTitle,
-      subtitle: _spec.name.isEmpty ? null : _spec.name,
-      error: _error,
-      errorCause: _cause,
-      onSave: _save,
-      snapshot: _snapshot,
-      children: [
-        EditorSection(l.sectionGeneral),
-        EditorFieldRow(
-          l.name,
-          TextField(
-            key: const ValueKey('group.name'),
-            controller: _name,
-            focusNode: _nameFocus,
-            autofocus: true,
-            onChanged: (_) => _edited('name'),
-            decoration: InputDecoration(errorText: _settings.errorOn('name')),
+    return ValueListenableBuilder<FieldProblem?>(
+      valueListenable: _settings.problem,
+      builder: (context, problem, _) => EditorFrame(
+        icon: Glyph.folder,
+        title: _detail == null ? l.newGroupTitle : l.editGroupTitle,
+        subtitle: _spec.name.isEmpty ? null : _spec.name,
+        error: _saveMessage(context, problem, _error),
+        errorCause: _cause,
+        onSave: _save,
+        snapshot: _snapshot,
+        children: [
+          EditorSection(l.sectionGeneral),
+          EditorFieldRow(
+            l.name,
+            TextField(
+              key: const ValueKey('group.name'),
+              controller: _name,
+              focusNode: _nameFocus,
+              autofocus: true,
+              onChanged: (_) => _edited('name'),
+              decoration: InputDecoration(errorText: _settings.errorOn('name')),
+            ),
           ),
-        ),
-        EditorFieldRow(
-          l.inside,
-          PickerField(
-            key: const ValueKey('group.parent'),
-            label: l.inside,
-            value: groupPath(library, _parent) ?? l.noParent,
-            onTap: _pickParent,
+          EditorFieldRow(
+            l.inside,
+            PickerField(
+              key: const ValueKey('group.parent'),
+              label: l.inside,
+              value: groupPath(library, _parent) ?? l.noParent,
+              onTap: _pickParent,
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        SettingsFields(
-          form: _settings,
-          hosts: library.hosts.where(overSsh),
-          groupId: _parent,
-          itemId: widget.id,
-          connectionTitle: l.groupSettingsSection,
-          show: widget.field,
-          inheritors: widget.id == null ? null : library.countUnder(widget.id!),
-        ),
-      ],
+          const SizedBox(height: 6),
+          SettingsFields(
+            form: _settings,
+            hosts: library.hosts.where(overSsh),
+            groupId: _parent,
+            itemId: widget.id,
+            connectionTitle: l.groupSettingsSection,
+            show: widget.field,
+            inheritors: widget.id == null
+                ? null
+                : library.countUnder(widget.id!),
+          ),
+        ],
+      ),
     );
   }
 }

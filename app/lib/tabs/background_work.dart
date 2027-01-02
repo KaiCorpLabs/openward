@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
-import '../security/state.dart';
 import '../sftp/transfers.dart';
 import '../src/rust/api/tunnels.dart' show TunnelStateKind;
 import '../terminal/controller.dart';
@@ -70,10 +70,10 @@ class BackgroundWorkNotifier extends Notifier<BackgroundWork> {
       _count();
     });
     ref.listen(securityProvider, (before, now) {
-      // The queue stopped asking: locked, the core shows it nothing.
+      // The queue stopped asking: locked, the core shows it nothing. The
+      // tunnels are read again with the vault.
       if (vaultVisible(now) && before != null && !vaultVisible(before)) {
         queue.poke();
-        board.refresh();
       }
       _count();
     });

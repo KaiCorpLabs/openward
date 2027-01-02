@@ -1,6 +1,6 @@
 # Contribuir a Vaelik
 
-Gracias por tu interés. Vaelik está en fase 1, con una beta de escritorio, y **no acepta contribuciones de código de fuera**: el repositorio tiene todos los derechos reservados ([LICENSING.md](LICENSING.md)). Los issues y los [avisos de seguridad](SECURITY.md) sí son bienvenidos.
+Gracias por tu interés. Vaelik está en beta de escritorio y **no acepta contribuciones de código de fuera**: el repositorio tiene todos los derechos reservados ([LICENSING.md](LICENSING.md)). Los issues y los [avisos de seguridad](SECURITY.md) sí son bienvenidos.
 
 Lo que sigue es cómo trabaja el equipo.
 
@@ -22,7 +22,27 @@ make deny     # licencias y avisos de seguridad de las dependencias
 
 Antes de integrar en `main` o publicar una versión, comprueba que la CI de GitHub Actions ha pasado para el commit de la PR. En el repositorio público se ejecuta en runners de GitHub para Linux, macOS y Windows. Para reproducir un fallo en tu equipo puedes ejecutar la prueba afectada, `make ci-quick` o, en macOS, `make ci`.
 
-El núcleo prohíbe `unsafe` (`unsafe_code = "forbid"`). Las únicas excepciones son crates de FFI aislados y revisados (bindings de Flutter, firmantes de plataforma, motores en C), un préstamo del descriptor del terminal local en `vaelik-pty` y el asignador de memoria con el que miden las pruebas, `vaelik-measure`.
+El núcleo prohíbe `unsafe` (`unsafe_code = "forbid"`). Las únicas excepciones son los crates de FFI, aislados y revisados (`vaelik-ffi`, para Flutter, y `vaelik-ghostty`, el motor de terminal), un préstamo del descriptor del terminal local en `vaelik-pty` y el asignador de memoria con el que miden las pruebas, `vaelik-measure`.
+
+## Dependencias
+
+Dependabot propone cada semana las subidas de las dependencias directas. Las demás se mueven una vez al mes, en una PR propia y desde una rama limpia:
+
+```bash
+make deps
+```
+
+Actualiza `core/Cargo.lock` y `app/pubspec.lock` dentro de lo que permiten los manifiestos, mira los avisos de seguridad, rehace la lista de licencias y apunta la fecha en `core/deny.toml`. Al final enseña los saltos que quedan. No hace commits. Si se para a medias, arregla lo que diga, haz commit y vuelve a ejecutarlo. A los 45 días sin hacerlo, la CI semanal falla.
+
+Estos saltos no entran en la rutina. Cada uno va en su PR, cuando se cumple lo que espera:
+
+| Dependencia | Hoy | Salto | Qué espera |
+|---|---|---|---|
+| `windows` | 0.62 | 0.101 | A que `pageant`, que llega con `russh`, deje de pedir la 0.62: con dos versiones, `cargo deny` falla. Después, probar Windows Hello a mano |
+| `russh-sftp` | 3 | 4 | A adaptar `vaelik-sftp`, que usa su sesión en bruto, y a probar las transferencias. No obliga a subir `russh` |
+| `desktop_drop` | 0.8 | 0.9 | A una prueba de arrastre en los tres escritorios |
+| `keyring` | 3 | 4 | A una importación real en Windows, el único sistema donde se usa |
+| `fancy-regex` | 0.20 | 0.22 | A que `zxcvbn` deje de pedir la 0.20 |
 
 ## Textos de la app
 

@@ -1,8 +1,10 @@
 # Temas nuevos: Monitor, Berenjena y Búnker
 
+> **Histórico:** hecho en la 0.3.1-beta.5, el 2026-10-19. El estado vigente está en [estado.md](estado.md).
+
 - **Estado:** Monitor, Berenjena, Búnker, Marino, Catppuccin, Dracula y Tokyo Night, implementadas el 2026-10-19 (11 temas en 7 familias, para la 0.3.1-beta.5); el resto sigue de propuesta. Maquetas en el lienzo de diseño, filas «Temas» (y=34200: las tres familias; y=35680: la galería de Apariencia y más propuestas; y=37160: la segunda ronda).
 - **Fecha:** 2026-10-19.
-- **Base:** el sistema de temas de la B2 (`app/lib/ui/themes.dart`, `tokens.dart`, `terminal/schemes.dart`): familias con variante clara, oscura o las dos, y capas que se mezclan (colores, forma, fuentes y colores del terminal).
+- **Base:** el sistema de temas de la B2 (`app/lib/ui/themes.dart`, `tokens.dart`, `core/schemes.dart`): familias con variante clara, oscura o las dos, y capas que se mezclan (colores, forma, fuentes y colores del terminal).
 - **Alcance:** solo capas de tema. La ventana, los menús, los atajos y la disposición no cambian, y los siete temas de ahora (cinco familias) se quedan como están.
 
 ## Objetivo
@@ -143,7 +145,7 @@ Todos pasan las comprobaciones de `app/test/theme_test.dart` (texto a 4,5:1 sobr
 
 Hechos el 2026-10-19 para las siete familias (también las de la segunda ronda):
 - `ui/themes.dart`: once `OwTheme` (`monitor`, `berenjena-oscuro`, `berenjena-claro`, `bunker`, `marino`, `catppuccin-latte`, `catppuccin-mocha`, `alucard`, `dracula`, `tokyo-night-day`, `tokyo-night`) en `OwThemes.all`, y siete `ThemeFamily` después de las cinco de antes.
-- `terminal/schemes.dart`: sus paletas en `ThemePalettes`; Catppuccin, Dracula y Tokyo Night son las mismas que ya había en la lista de esquemas, que ahora las comparte, y la lista gana Alucard y Tokyo Night Day.
+- `core/schemes.dart`: sus paletas en `ThemePalettes`; Catppuccin, Dracula y Tokyo Night son las mismas que ya había en la lista de esquemas, que ahora las comparte, y la lista gana Alucard y Tokyo Night Day.
 - `assets/fonts/`: Share Tech Mono, VT323 e IBM Plex Mono Bold, con su licencia al lado y en `NOTICE`; Share Tech Mono y VT323 entran también en las listas de fuentes de Apariencia, para mezclarlas con cualquier tema.
 - Novedades: `newsVersion` pasa a 0.3.1-beta.5 con la entrada «Siete familias de temas más».
 - Pruebas: `theme_test.dart` y `environment_test.dart` recorren `OwThemes.all`, así que comprueban los temas nuevos sin tocarlas; la galería (`gallery_test.dart`) saca capturas de las siete familias.

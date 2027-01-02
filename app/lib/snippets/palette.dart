@@ -1,16 +1,25 @@
+import '../core/library.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
+import '../tabs/session_navigation.dart';
 import '../tabs/tabs.dart';
-import '../terminal/keys.dart';
+import '../core/keys.dart';
+import '../core/visible_text.dart';
 import '../ui/list_focus.dart' show revealRow;
 import '../ui/tokens.dart';
 import '../ui/page.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_palette_frame.dart';
 import '../ui/widgets.dart';
 import 'snippets.dart';
+
+part 'vigia_snippet_palette.dart';
 
 /// ⌘⇧S in a terminal: find a snippet and send it there. Nothing in front
 /// of a tab that is not a terminal.
@@ -19,11 +28,22 @@ Future<void> showSnippetPalette(BuildContext context) async {
   // What it says is where it goes, whatever pane is active at the end.
   final targets = snippetTargetsNow(context, ref, snippetTargets(ref));
   if (targets.isEmpty) return;
-  ref.read(snippetsProvider.notifier).refresh();
+  final desktop = Vigia.of(context);
+  final destinations = <String>[];
+  if (desktop) {
+    final library = ref.read(libraryProvider);
+    for (final target in targets) {
+      final c = target.terminal;
+      final host = c.hostId == null ? null : library.host(c.hostId!);
+      final address = liveDestination(context.l10n, c, host);
+      destinations.add(visibleName('${target.name} · $address'));
+    }
+  }
   final picked = await showDialog<(SnippetView, bool)>(
     context: context,
-    barrierColor: Colors.transparent,
-    builder: (_) => _Palette(where: targets.first.name),
+    barrierColor: desktop ? context.ow.colors.scrim : Colors.transparent,
+    builder: (_) =>
+        _Palette(where: targets.first.name, destinations: destinations),
   );
   if (picked == null || !context.mounted) {
     focusAfterSnippet(ref, targets);
@@ -39,7 +59,9 @@ Future<void> showSnippetPalette(BuildContext context) async {
 }
 
 class _Palette extends ConsumerStatefulWidget {
-  const _Palette({required this.where});
+  const _Palette({required this.where, required this.destinations});
+
+  final List<String> destinations;
 
   final String where;
 
@@ -50,6 +72,7 @@ class _Palette extends ConsumerStatefulWidget {
 class _PaletteState extends ConsumerState<_Palette> {
   final _query = TextEditingController();
   int _selected = 0;
+  final _scroll = ScrollController();
 
   /// One for each row in order, to bring the chosen one into view.
   final _rows = <GlobalKey>[];
@@ -57,6 +80,7 @@ class _PaletteState extends ConsumerState<_Palette> {
   @override
   void dispose() {
     _query.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -76,6 +100,10 @@ class _PaletteState extends ConsumerState<_Palette> {
     setState(() => _selected = at);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (widget.destinations.isNotEmpty) {
+        _revealSelected();
+        return;
+      }
       final row = _rows.elementAtOrNull(_selected)?.currentContext;
       if (row != null) revealRow(row);
     });
@@ -118,6 +146,7 @@ class _PaletteState extends ConsumerState<_Palette> {
     final c = ow.colors;
     final l = context.l10n;
     final shown = _shown();
+    if (Vigia.of(context)) return _desktop(shown);
     while (_rows.length < shown.length) {
       _rows.add(GlobalKey());
     }

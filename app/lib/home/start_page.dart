@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -7,14 +8,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/errors.dart';
+import '../core/format.dart';
+import '../core/keys.dart';
+import '../core/library.dart';
+import '../core/connection.dart' show Phase;
 import '../core/match.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
 import '../hosts/editors.dart';
-import '../hosts/host_actions.dart' show hostAddress;
+import '../hosts/host_actions.dart' show hostAddress, HostActions, overSsh;
+import '../ui/vigia_host.dart';
 import '../hosts/serial_dialog.dart';
-import '../hosts/sidebar.dart' show HostStatusDot;
+import '../hosts/status.dart' show HostStatusDot;
 import '../import/import_dialog.dart';
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
@@ -23,21 +27,31 @@ import '../palette/command_palette.dart';
 import '../src/rust/api/tunnels.dart' show TunnelStateKind;
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
+import '../tabs/session_navigation.dart';
 import '../terminal/controller.dart' show TerminalController;
-import '../terminal/keys.dart';
+import '../tunnels/format.dart';
+import '../core/visible_text.dart';
 import '../tunnels/tunnels.dart';
-import '../tunnels/tunnels_page.dart' show forwardText;
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/list_focus.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_art.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_destination.dart';
 import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart';
+import '../workspaces/workspaces.dart';
+import '../workspaces/vigia_workspace.dart';
 import 'recent.dart';
+
+part 'vigia_start.dart';
 
 /// What the window shows with no tab open: a quick connection that
 /// completes with hosts and addresses used before, the recent connections
@@ -46,7 +60,7 @@ class StartPage extends ConsumerStatefulWidget {
   const StartPage({super.key});
 
   @override
-  ConsumerState<StartPage> createState() => _StartPageState();
+  ConsumerState<StartPage> createState() => StartPageState();
 }
 
 /// What the quick connection offers for what was typed.
@@ -78,7 +92,7 @@ final class _Save extends _Suggestion {
   final QuickTarget target;
 }
 
-class _StartPageState extends ConsumerState<StartPage> {
+class StartPageState extends ConsumerState<StartPage> {
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'quick connection');
   String? _error;
@@ -93,10 +107,51 @@ class _StartPageState extends ConsumerState<StartPage> {
 
   /// A suggestion ran since this was last put back.
   bool _ran = false;
+  final _autocomplete = GlobalKey();
+  final _saveHighlighted = ValueNotifier(false);
+
+  /// Reach the field even when focus is still in the window's toolbar.
+  void focusQuickConnection() {
+    _focus.requestFocus();
+    if (_focus.context case final field?) {
+      unawaited(
+        Scrollable.ensureVisible(
+          field,
+          alignment: .4,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : OwMotion.normal,
+        ),
+      );
+    }
+  }
+
+  void _updateAction(bool save) {
+    if (mounted) _saveHighlighted.value = save;
+  }
+
+  void _resetQuick(String _) {
+    _updateAction(false);
+    if (_focus.context case final field?) {
+      Actions.maybeInvoke(field, const AutocompleteFirstOptionIntent());
+    }
+    if (_error != null) setState(() => _error = null);
+  }
+
+  /// The button asks RawAutocomplete for the same highlighted object as
+  /// Enter. The tap region lets it do so before the overlay loses focus.
+  void _submitQuick() {
+    _ran = false;
+    RawAutocomplete.onFieldSubmitted<_Suggestion>(_autocomplete);
+    if (_ran) return;
+    final options = _suggest(_address.text);
+    options.isEmpty ? _connectTyped() : _run(options.first);
+  }
 
   @override
   void dispose() {
     _clicks.dispose();
+    _saveHighlighted.dispose();
     _address.dispose();
     _focus.dispose();
     super.dispose();
@@ -120,9 +175,7 @@ class _StartPageState extends ConsumerState<StartPage> {
   }
 
   Future<void> _save(QuickTarget t) async {
-    final library = ref.read(libraryProvider.notifier);
-    final saved = await showHostEditor(context, ref, draft: draftFromTarget(t));
-    if (saved) library.refresh();
+    await showHostEditor(context, ref, draft: draftFromTarget(t));
     if (!mounted) return;
     // The list stays as it was, and it does nothing with the suggestion it
     // ran last: the same text again makes another list.
@@ -195,6 +248,17 @@ class _StartPageState extends ConsumerState<StartPage> {
     final c = context.ow.colors;
     final recent = ref.watch(recentProvider).connections;
     final library = ref.watch(libraryProvider);
+    if (Vigia.of(context)) {
+      return _VigiaStart(
+        quick: _quick(context),
+        library: library,
+        recent: recent,
+        favorites: _favorites(),
+        clicks: _clicks,
+        selected: _selected,
+        onSelect: _select,
+      );
+    }
     final firstDay = recent.isEmpty;
     // Favorites once there are hosts to choose; on the first day, only when
     // some are already starred (the sidebar already explains how to star).
@@ -328,10 +392,12 @@ class _StartPageState extends ConsumerState<StartPage> {
               ),
               const SizedBox(width: 8),
             ],
-            button('start.newHost', Icons.add, l.newHost, () async {
-              final library = ref.read(libraryProvider.notifier);
-              if (await showHostEditor(context, ref)) library.refresh();
-            }),
+            button(
+              'start.newHost',
+              Icons.add,
+              l.newHost,
+              () => showHostEditor(context, ref),
+            ),
           ],
         );
       },
@@ -400,6 +466,7 @@ class _StartPageState extends ConsumerState<StartPage> {
   }
 
   Widget _quick(BuildContext context) {
+    if (Vigia.of(context)) return _desktopQuick();
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
@@ -415,6 +482,7 @@ class _StartPageState extends ConsumerState<StartPage> {
           // The suggestions as wide as the field.
           child: LayoutBuilder(
             builder: (context, field) => RawAutocomplete<_Suggestion>(
+              key: _autocomplete,
               textEditingController: _address,
               focusNode: _focus,
               displayStringForOption: (_) => _address.text,
@@ -489,16 +557,15 @@ class _StartPageState extends ConsumerState<StartPage> {
           ),
         ),
         const SizedBox(width: 8),
-        FilledButton(
-          key: const ValueKey('quick.connect'),
-          // As tall as the field; wider when its label needs it (the theme's
-          // font, a bigger text size or another language), never wrapped.
-          style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
-          onPressed: () {
-            final options = _suggest(_address.text);
-            options.isEmpty ? _connectTyped() : _run(options.first);
-          },
-          child: Text(l.connect),
+        TextFieldTapRegion(
+          child: FilledButton(
+            key: const ValueKey('quick.connect'),
+            // As tall as the field; wider when its label needs it (the theme's
+            // font, a bigger text size or another language), never wrapped.
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+            onPressed: _submitQuick,
+            child: Text(l.connect),
+          ),
         ),
       ],
     );
@@ -673,19 +740,17 @@ class _StartPageState extends ConsumerState<StartPage> {
           AppShortcut.openLocal.label(l),
           ref.read(tabsProvider.notifier).openLocal,
         ),
-      action(Icons.add, l.newHost, AppShortcut.newHost.label(l), () async {
-        final library = ref.read(libraryProvider.notifier);
-        if (await showHostEditor(context, ref)) library.refresh();
-      }),
+      action(
+        Icons.add,
+        l.newHost,
+        AppShortcut.newHost.label(l),
+        () => showHostEditor(context, ref),
+      ),
       action(
         Icons.download_outlined,
         Device.installedPrograms ? l.importAnything : l.importFromFile,
         null,
-        () async {
-          final library = ref.read(libraryProvider.notifier);
-          await showImport(context, ref);
-          library.refresh();
-        },
+        () => showImport(context, ref),
       ),
       action(
         Icons.keyboard_command_key,
@@ -871,13 +936,6 @@ Widget _launcher(
   );
 }
 
-/// How long, in a few words: «menos de 1 min», «38 min», «2 h 14 min».
-String durationText(AppLocalizations l, Duration d) {
-  if (d.inMinutes < 1) return l.durationUnderMinute;
-  if (d.inHours < 1) return l.durationMinutes(d.inMinutes);
-  return l.durationHours(d.inHours, d.inMinutes % 60);
-}
-
 /// Which columns the recent connections have room for, and how wide the
 /// fixed ones are: wider with a bigger text size.
 class _Columns {
@@ -951,14 +1009,19 @@ class _Favorites extends ConsumerWidget {
       final from = ids.indexOf(id);
       if (from < 0 || to < 0 || to >= ids.length || from == to) return;
       ids.insert(to, ids.removeAt(from));
-      final library = ref.read(libraryProvider.notifier);
-      await runAction(
-        context,
-        () => ref.read(vaelikProvider).orderFavorites(ids: ids),
-      );
-      library.refresh();
+      final hosts = ref.read(hostsRepositoryProvider);
+      await runAction(context, () => hosts.orderFavorites(ids));
     }
 
+    if (Vigia.of(context)) {
+      return _VigiaFavorites(
+        hosts: favorites,
+        selected: selected,
+        clicks: clicks,
+        onSelect: onSelect,
+        move: move,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1284,12 +1347,14 @@ class _Suggestions extends StatefulWidget {
     required this.options,
     required this.onSelect,
     required this.hostAddress,
+    this.onSaveHighlighted,
   });
 
   final double width;
   final List<_Suggestion> options;
   final ValueChanged<_Suggestion> onSelect;
   final String Function(HostView) hostAddress;
+  final ValueChanged<bool>? onSaveHighlighted;
 
   @override
   State<_Suggestions> createState() => _SuggestionsState();
@@ -1312,9 +1377,20 @@ class _SuggestionsState extends State<_Suggestions> {
     if (!listEquals(old.options, widget.options)) _reveal();
   }
 
+  @override
+  void dispose() {
+    // Escape dismisses the overlay without changing the text or focus.
+    final changed = widget.onSaveHighlighted;
+    if (changed != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => changed(false));
+    }
+    super.dispose();
+  }
+
   /// Keeps the highlighted row in view, once it is laid out.
   void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted || _highlighted >= widget.options.length) return;
+    widget.onSaveHighlighted?.call(widget.options[_highlighted] is _Save);
     final row = GlobalObjectKey(widget.options[_highlighted]).currentContext;
     if (row != null) revealRow(row);
   });
@@ -1325,12 +1401,19 @@ class _SuggestionsState extends State<_Suggestions> {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
+    final ifDesktop = Vigia.of(context);
     Widget row(int i, _Suggestion s) {
       Widget icon(IconData i) =>
           SizedBox(width: 32, child: Icon(i, size: 16, color: c.textMuted));
       final (lead, title, subtitle, keys) = switch (s) {
         _Host(:final host) => (
-          SystemBadge(code: host.system?.code, env: host.environment, size: 24),
+          ifDesktop
+              ? HostPortrait(host, size: 32)
+              : SystemBadge(
+                  code: host.system?.code,
+                  env: host.environment,
+                  size: 24,
+                ),
           host.label,
           hostAddress(host),
           null,
@@ -1391,25 +1474,41 @@ class _SuggestionsState extends State<_Suggestions> {
                       Row(
                         children: [
                           Flexible(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: ifDesktop && (s is _Typed || s is _Used)
+                                ? VigiaDestination(
+                                    title,
+                                    style: const TextStyle(),
+                                  )
+                                : Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                           ),
                           if (s case _Host(:final host)
                               when host.environment != null) ...[
                             const SizedBox(width: 8),
-                            EnvChip(host.environment!),
+                            if (ifDesktop)
+                              Flexible(
+                                child: EnvironmentName(host.environment!),
+                              )
+                            else
+                              EnvChip(host.environment!),
                           ],
                         ],
                       ),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: monoStyle(context, size: 12),
-                      ),
+                      if (ifDesktop && (s is _Host || s is _Save))
+                        VigiaDestination(
+                          subtitle,
+                          style: monoStyle(context, size: OwText.small),
+                        )
+                      else
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: monoStyle(context, size: 12),
+                        ),
                     ],
                   ),
                 ),
@@ -1422,10 +1521,12 @@ class _SuggestionsState extends State<_Suggestions> {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: OwSpace.s3),
+      padding: ifDesktop
+          ? const EdgeInsets.symmetric(vertical: OwSpace.s3)
+          : const EdgeInsets.only(top: OwSpace.s3),
       child: Material(
         color: c.raised,
-        elevation: 12,
+        elevation: ifDesktop ? 3 : 12,
         shape: RoundedRectangleBorder(
           side: BorderSide(color: c.outline),
           borderRadius: BorderRadius.circular(ow.shape.radiusLarge),

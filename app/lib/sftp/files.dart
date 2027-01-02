@@ -8,8 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/platform.dart';
+import '../core/visible_text.dart' show visibleName;
 import '../src/rust/api/sftp.dart';
-import '../terminal/visible_text.dart' show visibleName;
 import 'file_task.dart';
 
 export 'file_task.dart';

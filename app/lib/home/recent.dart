@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/connection.dart';
 import '../core/local_documents.dart';
 import '../core/settings.dart';
-import '../history/history.dart' show historyPlace;
+import '../history/history.dart' show historyPlace, notErasedNow;
 
 @immutable
 class RecentConnection {
@@ -230,27 +230,52 @@ class RecentNotifier extends Notifier<Recent> {
     _save();
   }
 
-  /// Forgets the connections (the actions' counts stay).
-  void clear() {
+  /// Forgets the connections (the actions' counts stay), on disk too. It
+  /// fails if they may still be there, and then they are back in the list, as
+  /// with the command history.
+  @awaitNotRequired
+  Future<void> clear() async {
+    if (_held || !_store.visible) throw notErasedNow(held: _held);
+    final before = state.connections;
     state = Recent(actions: state.actions);
-    _save();
+    try {
+      _write();
+      await _store.written(LocalDocument.recent);
+    } catch (_) {
+      // Not over a lock, which took them off the screen.
+      if (ref.mounted && _store.visible) {
+        final been = {for (final e in state.connections) e.where};
+        state = Recent(
+          connections: [
+            ...state.connections,
+            ...before.where((e) => !been.contains(e.where)),
+          ].take(limit).toList(),
+          actions: state.actions,
+        );
+      }
+      rethrow;
+    }
   }
 
   void _save() {
     if (_held || !_store.visible) return;
     try {
-      if (state.connections.isEmpty && state.actions.isEmpty) {
-        _store.erase(LocalDocument.recent);
-        return;
-      }
-      _store.write(LocalDocument.recent, {
-        'version': 1,
-        'connections': [for (final e in state.connections) e.toJson()],
-        if (state.actions.isNotEmpty) 'actions': state.actions,
-      });
+      _write();
     } catch (_) {
       // Kept for this run even if it cannot be saved.
     }
+  }
+
+  void _write() {
+    if (state.connections.isEmpty && state.actions.isEmpty) {
+      _store.erase(LocalDocument.recent);
+      return;
+    }
+    _store.write(LocalDocument.recent, {
+      'version': 1,
+      'connections': [for (final e in state.connections) e.toJson()],
+      if (state.actions.isNotEmpty) 'actions': state.actions,
+    });
   }
 }
 

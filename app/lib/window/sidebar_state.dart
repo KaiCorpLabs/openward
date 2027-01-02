@@ -2,11 +2,13 @@
 // while a terminal or file tab is in front if the user asked for that,
 // and shown over the window ("peeking") when it is hidden.
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
 import '../tabs/tabs.dart';
+import '../ui/vigia.dart';
 
 /// What the sidebar is doing besides its setting.
 class SidebarState {
@@ -115,14 +117,27 @@ class SidebarNotifier extends Notifier<SidebarState> {
 
   /// `by` px wider, or narrower if negative, and saved: what the edge does
   /// for who does not drag it.
-  void resizeBy(double by) {
-    drag((state.dragWidth ?? ref.read(settingsProvider).sidebarWidth) + by);
+  void resizeBy(
+    double by, {
+    double? from,
+    double limit = Settings.maxSidebarWidth,
+  }) {
+    drag(
+      ((from ?? state.dragWidth ?? ref.read(settingsProvider).sidebarWidth) +
+              by)
+          .clamp(Settings.minSidebarWidth, limit),
+    );
     endDrag();
   }
 
   void resetWidth() => ref
       .read(settingsProvider.notifier)
-      .update((s) => s.copyWith(sidebarWidth: Settings.defaultSidebarWidth));
+      .update(
+        (s) => s.copyWith(
+          sidebarWidth: Settings.defaultSidebarWidth,
+          automaticSidebarWidth: true,
+        ),
+      );
 }
 
 final sidebarProvider = NotifierProvider<SidebarNotifier, SidebarState>(
@@ -168,14 +183,48 @@ final sidebarWidthProvider = Provider<double>(
       ref.watch(settingsProvider.select((s) => s.sidebarWidth)),
 );
 
+/// The open pane, the edge and Settings all show the same measurement.
+/// A manual width overrides the default proportion. Keep enough room for
+/// the content on small windows without changing the saved preference.
+({double width, double limit}) openSidebarSize(
+  BuildContext context,
+  WidgetRef ref,
+) {
+  final width = ref.watch(sidebarWidthProvider);
+  if (!Vigia.of(context)) {
+    return (width: width, limit: Settings.maxSidebarWidth);
+  }
+  final available = MediaQuery.sizeOf(context).width;
+  final limit = (available - 450).floorToDouble().clamp(
+    Settings.minSidebarWidth,
+    Settings.maxSidebarWidth,
+  );
+  final auto = ref.watch(
+    settingsProvider.select((s) => s.automaticSidebarWidth),
+  );
+  final dragging = ref.watch(
+    sidebarProvider.select((s) => s.dragWidth != null),
+  );
+  final chosen = auto && !dragging
+      ? (available * .175).roundToDouble().clamp(
+          Settings.minSidebarWidth,
+          Settings.defaultSidebarWidth,
+        )
+      : width;
+  return (width: chosen.clamp(Settings.minSidebarWidth, limit), limit: limit);
+}
+
 /// What each step without dragging adds to the sidebar's width, in px.
 const double sidebarStep = 20;
 
 /// The width after `steps` of them from `width`, as a screen reader says it.
-String sidebarAfter(AppLocalizations l, double width, int steps) => l.pixels(
-  (width + steps * sidebarStep)
-      .clamp(Settings.minSidebarWidth, Settings.maxSidebarWidth)
-      .round(),
+String sidebarAfter(
+  AppLocalizations l,
+  double width,
+  int steps, {
+  double limit = Settings.maxSidebarWidth,
+}) => l.pixels(
+  (width + steps * sidebarStep).clamp(Settings.minSidebarWidth, limit).round(),
 );
 
 /// The width of the rail of icons.

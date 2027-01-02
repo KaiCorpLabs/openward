@@ -4,32 +4,55 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'core/errors.dart';
 import 'core/settings.dart';
 import 'security/boundary.dart';
 import 'security/lock_routes.dart';
 import 'l10n/l10n.dart';
+import 'ui/notices.dart';
 import 'ui/themes.dart';
 import 'ui/tokens.dart';
+import 'ui/vigia.dart';
 
 /// The light and dark themes as the settings make them. Made again only
 /// when what they come from changes: a new theme rebuilds everything under
 /// it, terminals included, and most settings (the sidebar, ⌘B) have nothing
 /// to do with it.
-final materialThemesProvider = Provider<MaterialThemes>((ref) {
+final materialThemesProvider = Provider<MaterialThemes>(
+  (ref) => _themes(ref, false),
+);
+final _vigiaThemesProvider = Provider<MaterialThemes>(
+  (ref) => _themes(ref, true),
+);
+
+MaterialThemes _themes(Ref ref, bool vigia) {
   ref.watch(
     settingsProvider.select(
       (s) => (s.lightTheme, s.darkTheme, s.overrides, s.schemes),
     ),
   );
-  final s = ref.read(settingsProvider);
+  return themesFor(ref.read(settingsProvider), vigia: vigia);
+}
+
+/// Also available when the core could not start and there is no provider.
+MaterialThemes themesFor(Settings s, {required bool vigia}) {
+  ThemeData forMode(Brightness mode) {
+    final ow = resolveTheme(s, mode);
+    return materialTheme(vigia ? vigiaTheme(ow, s) : ow, vigia: vigia);
+  }
+
   return (
-    light: materialTheme(resolveTheme(s, Brightness.light)),
-    dark: materialTheme(resolveTheme(s, Brightness.dark)),
-    contrastLight: materialTheme(contrastTheme(s, Brightness.light)),
-    contrastDark: materialTheme(contrastTheme(s, Brightness.dark)),
+    light: forMode(Brightness.light),
+    dark: forMode(Brightness.dark),
+    contrastLight: materialTheme(
+      contrastTheme(s, Brightness.light),
+      vigia: vigia,
+    ),
+    contrastDark: materialTheme(
+      contrastTheme(s, Brightness.dark),
+      vigia: vigia,
+    ),
   );
-});
+}
 
 typedef MaterialThemes = ({
   ThemeData light,
@@ -62,7 +85,9 @@ class VaelikApp extends ConsumerWidget {
         ),
       ),
     );
-    final themes = ref.watch(materialThemesProvider);
+    final themes = ref.watch(
+      Vigia.of(context) ? _vigiaThemesProvider : materialThemesProvider,
+    );
     return MaterialApp(
       title: 'Vaelik',
       scaffoldMessengerKey: appMessenger,
@@ -77,53 +102,66 @@ class VaelikApp extends ConsumerWidget {
       highContrastDarkTheme: settings.systemContrast
           ? themes.contrastDark
           : null,
-      // Text size and fewer animations on top of what the system says.
-      builder: (context, child) {
-        final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(
-            // The system's and the app's together, up to twice: past that
-            // the window holds too little to be of use.
-            textScaler: TextScaler.linear(
-              math.min(mq.textScaler.scale(1) * settings.textScale, 2),
-            ),
-            disableAnimations: switch (settings.motion) {
-              MotionChoice.system => mq.disableAnimations,
-              MotionChoice.reduce => true,
-              MotionChoice.full => false,
-            },
-          ),
-          child: VaultBoundary(child: child!),
-        );
-      },
-      themeMode: switch (settings.theme) {
-        ThemeChoice.system => ThemeMode.system,
-        ThemeChoice.dark => ThemeMode.dark,
-        ThemeChoice.light => ThemeMode.light,
-      },
+      builder: (context, child) => MediaQuery(
+        data: interfaceMedia(
+          MediaQuery.of(context),
+          textScale: settings.textScale,
+          motion: settings.motion,
+        ),
+        child: VaultBoundary(child: child!),
+      ),
+      themeMode: themeModeFor(settings.theme),
       themeAnimationDuration: Duration.zero,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: interfaceLocalizations,
       supportedLocales: AppLocalizations.supportedLocales,
-      locale: switch (settings.language) {
-        Language.system => null,
-        Language.es => const Locale('es'),
-        Language.en => const Locale('en'),
-      },
-      // A system language other than these two gets English.
-      localeListResolutionCallback: (locales, supported) {
-        for (final l in locales ?? const <Locale>[]) {
-          for (final s in supported) {
-            if (s.languageCode == l.languageCode) return s;
-          }
-        }
-        return const Locale('en');
-      },
+      locale: localeFor(settings.language),
+      localeListResolutionCallback: supportedLocale,
       home: const VaultHome(),
     );
   }
+}
+
+/// Match the opening and error screens to the same user preferences.
+MediaQueryData interfaceMedia(
+  MediaQueryData media, {
+  required double textScale,
+  required MotionChoice motion,
+}) => media.copyWith(
+  // Combine the user's and the system scale, up to twice the base size.
+  textScaler: TextScaler.linear(
+    math.min(media.textScaler.scale(1) * textScale, 2),
+  ),
+  disableAnimations: switch (motion) {
+    MotionChoice.system => media.disableAnimations,
+    MotionChoice.reduce => true,
+    MotionChoice.full => false,
+  },
+);
+
+ThemeMode themeModeFor(ThemeChoice choice) => switch (choice) {
+  ThemeChoice.system => ThemeMode.system,
+  ThemeChoice.dark => ThemeMode.dark,
+  ThemeChoice.light => ThemeMode.light,
+};
+
+const interfaceLocalizations = [
+  AppLocalizations.delegate,
+  GlobalMaterialLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
+
+Locale? localeFor(Language language) => switch (language) {
+  Language.system => null,
+  Language.es => const Locale('es'),
+  Language.en => const Locale('en'),
+};
+
+Locale supportedLocale(List<Locale>? locales, Iterable<Locale> supported) {
+  for (final l in locales ?? const <Locale>[]) {
+    for (final s in supported) {
+      if (s.languageCode == l.languageCode) return s;
+    }
+  }
+  return const Locale('en');
 }

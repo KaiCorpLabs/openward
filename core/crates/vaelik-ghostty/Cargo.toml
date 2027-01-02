@@ -16,9 +16,9 @@ vaelik-term = { path = "../vaelik-term", default-features = false }
 # Leaves the figures of the measurements in the run's log.
 vaelik-measure = { path = "../vaelik-measure" }
 
-# The one crate allowed to use `unsafe` (FFI to libghostty-vt, ARCHITECTURE
-# §3.2): the bindings in src/sys.rs and the calls in src/engine*. Everything
-# it exposes is safe.
+# One of the few crates that use `unsafe` (FFI to libghostty-vt; the list is
+# in ARCHITECTURE §3.2): the bindings in src/sys.rs and the calls in
+# src/engine*. Everything it exposes is safe.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 

@@ -6,6 +6,7 @@
 
 mod agent;
 pub mod client;
+mod error;
 pub mod forward;
 pub mod keyfile;
 pub mod known_hosts;
@@ -13,6 +14,8 @@ mod net;
 pub mod proxy;
 #[cfg(feature = "test-auth")]
 pub mod totp;
+
+pub use error::Error;
 
 /// The `russh` version these pieces are built on, for callers that need its
 /// channel types.

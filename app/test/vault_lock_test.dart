@@ -8,8 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart';
-import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/library.dart';
 import 'package:vaelik/home.dart';
 import 'package:vaelik/hosts/editors.dart';
 import 'package:vaelik/import/programs.dart';
@@ -22,7 +21,7 @@ import 'package:vaelik/logs/logs_page.dart';
 import 'package:vaelik/security/backups.dart';
 import 'package:vaelik/security/recovery.dart';
 import 'package:vaelik/security/settings.dart';
-import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/settings/open.dart';
 import 'package:vaelik/src/rust/api/backups.dart';
 import 'package:vaelik/src/rust/api/keychain.dart';
 import 'package:vaelik/src/rust/api/security.dart';
@@ -32,6 +31,7 @@ import 'package:vaelik/tabs/prompt_card.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/ui/notices.dart';
 import 'package:vaelik/welcome/first_run.dart';
 
 import 'fakes.dart';
@@ -213,7 +213,7 @@ void main() {
       expect(names(), ['deploy']);
       await lock(tester, core);
       // As a key that was being made when it locked does once it ends.
-      container.read(keysProvider.notifier).refresh();
+      container.read(keysProvider.notifier).readFiles();
       await tester.pumpAndSettle();
       expect(names(), ['deploy']);
       core.keyList = [sshKey('deploy'), sshKey('staging')];
@@ -791,13 +791,13 @@ void main() {
     testWidgets('UI-150: their settings go on drawing', (tester) async {
       window(tester);
       final core = LockCore()..logList = [logEntry('a')];
-      final container = await pumpApp(tester, core);
+      await pumpApp(tester, core);
       openSettings(here(tester).$2, SettingsSection.logs);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('settings.logUsage')), findsOneWidget);
       core.phase(VaultPhase.locked);
       await tester.pump();
-      container.read(libraryProvider.notifier).refresh();
+      core.tellChange();
       tester.view.physicalSize = const Size(1200, 800);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

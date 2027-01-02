@@ -26,15 +26,16 @@ use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, OwnedMutexGuard, watch};
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
-use vaelik_ssh::forward::{NotReached, RemoteForward, accept_telling};
+use vaelik_ssh::forward::{RemoteForward, SocksError, accept_telling};
 use vaelik_ssh::russh;
 use vaelik_vault::Vault;
 use vaelik_vault::proto::{ForwardKind, ItemId, PortForward};
 
+use crate::App;
 use crate::connect::{self, Ctx, For, lock};
 use crate::events::{Event, EventSink, Failure};
 use crate::live::Live;
-use crate::plan::Plan;
+use crate::plan::{Plan, PlanError};
 use crate::reconnect::{Ended, Reconnect, unplannable};
 use crate::terminal::Waker;
 
@@ -197,10 +198,12 @@ fn cannot_listen(e: &std::io::Error, address: &str, port: u16) -> TunnelError {
 
 /// Why the server does not listen on `port`, asked to: only its no is about
 /// the port. Without an answer, waiting for the port to be free is no use.
-fn not_listening(e: &anyhow::Error, port: u16) -> TunnelError {
-    match e.downcast_ref::<russh::Error>() {
-        Some(russh::Error::RequestDenied) => TunnelError::PortInUse { port, remote: true },
-        _ => TunnelError::Other(format!("{e:#}")),
+fn not_listening(e: &vaelik_ssh::Error, port: u16) -> TunnelError {
+    match e {
+        vaelik_ssh::Error::Ssh(russh::Error::RequestDenied) => {
+            TunnelError::PortInUse { port, remote: true }
+        }
+        _ => TunnelError::Other(e.full()),
     }
 }
 
@@ -1216,11 +1219,10 @@ async fn local_connection(
 /// another was going: it does not clear what was refused.
 async fn socks_connection(socket: TcpStream, live: Arc<Live>, counted: Counted) {
     let served = vaelik_ssh::forward::socks5(socket, live.target()).await;
-    if let Err(e) = served
-        && let Some(NotReached { host, port, error }) = e.downcast_ref::<NotReached>()
-        && let Some(why) = RefusedWhy::of(error)
+    if let Err(SocksError::NotReached { host, port, error }) = served
+        && let Some(why) = RefusedWhy::of(&error)
     {
-        counted.refuse(why, destination(host, *port));
+        counted.refuse(why, destination(&host, port));
     }
 }
 
@@ -1272,6 +1274,106 @@ fn ports_near(port: u16) -> impl Iterator<Item = u16> {
 /// cannot be that one.
 pub fn free_port_near(address: Option<&str>, port: u16) -> Option<u16> {
     ports_near(port).find(|p| listen_problem(address, *p).is_none())
+}
+
+impl App {
+    /// Called (from any thread) when a tunnel opens, closes, fails, or a
+    /// local tunnel's connections change: when to ask [`App::tunnels`].
+    pub fn watch_tunnels(&self, wake: Waker) {
+        self.tunnels.set_waker(wake);
+    }
+
+    /// Every saved tunnel with its host's label and its state now, by
+    /// label.
+    pub fn tunnels(&self) -> Vec<TunnelInfo> {
+        let states = self.tunnels.states();
+        let vault = self.vault();
+        vault
+            .port_forwards()
+            .into_iter()
+            .map(|(id, f)| TunnelInfo {
+                id,
+                rev: vault.get(id).map_or(0, |i| i.rev),
+                host_label: vault
+                    .host(f.host)
+                    .map(|h| h.label.clone())
+                    .unwrap_or_default(),
+                spec: f.clone(),
+                scope: listen_scope(f),
+                state: states.get(&id).cloned().unwrap_or(TunnelState::Closed),
+            })
+            .collect()
+    }
+
+    /// How many tunnels are open or coming back by themselves. Not which:
+    /// this does not ask the vault.
+    pub fn open_tunnels(&self) -> usize {
+        self.tunnels
+            .states()
+            .values()
+            .filter(|s| {
+                matches!(
+                    s,
+                    TunnelState::Open { .. } | TunnelState::Reconnecting { waiting: false }
+                )
+            })
+            .count()
+    }
+
+    /// Opens a saved tunnel over its host's connection, connecting if none
+    /// is up (questions and the outcome of that arrive on `sink`, which
+    /// gets `Connected` once it listens). Returns at once. It is open until
+    /// it is closed: after a cut it comes back by itself, asking nothing.
+    pub fn open_tunnel(&self, id: ItemId, sink: Arc<dyn EventSink>) -> Result<(), PlanError> {
+        let gate = self.security.gate();
+        let permission = gate.read()?;
+
+        let spec = self.vault().port_forward(id)?.clone();
+        let plan = Plan::for_host(&self.vault(), spec.host, &self.local)?.ssh()?;
+        // Tells the sink how it ended, however it does.
+        let outcome = Outcome::new(&sink);
+        let Some(opening) = self.tunnels.begin(id, Some(spec.host)) else {
+            // Open or opening already: nothing to do here.
+            return Ok(());
+        };
+        let ticket = opening.ticket();
+        let made = (plan, permission.epoch());
+        let ctx = self.ctx(&sink);
+        let task = self
+            .runtime
+            .spawn(open(ctx, (id, spec), opening, made, outcome));
+        self.tunnels.set_task(id, ticket, task.abort_handle());
+        Ok(())
+    }
+
+    /// Closes a tunnel; its connection goes too unless something else uses
+    /// it.
+    pub fn close_tunnel(&self, id: ItemId) {
+        self.tunnels.close(id);
+    }
+
+    /// A free port here near `port`, to offer to a tunnel that cannot
+    /// listen on that one at `address`.
+    pub fn free_port_near(&self, address: Option<&str>, port: u16) -> Option<u16> {
+        free_port_near(address, port)
+    }
+
+    /// What would keep a tunnel from listening there right now, if anything.
+    pub fn listen_problem(&self, address: Option<&str>, port: u16) -> Option<TunnelError> {
+        listen_problem(address, port)
+    }
+}
+
+/// A saved tunnel as the UI lists it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TunnelInfo {
+    pub id: ItemId,
+    pub rev: u64,
+    pub spec: PortForward,
+    /// Who its address lets in.
+    pub scope: ListenScope,
+    pub host_label: String,
+    pub state: TunnelState,
 }
 
 #[cfg(test)]
@@ -1756,16 +1858,13 @@ mod tests {
     #[test]
     fn a_server_that_does_not_listen_and_one_that_does_not_say() {
         let port = 8080;
-        let denied = anyhow::Error::from(russh::Error::RequestDenied);
+        let denied = vaelik_ssh::Error::from(russh::Error::RequestDenied);
         assert_eq!(
             not_listening(&denied, port),
             TunnelError::PortInUse { port, remote: true }
         );
-        let silent = vaelik_ssh::client::NoAnswer(Duration::from_secs(7));
-        for e in [
-            anyhow::Error::from(silent),
-            anyhow::Error::from(russh::Error::Inconsistent),
-        ] {
+        let silent = vaelik_ssh::Error::NoAnswer(Duration::from_secs(7));
+        for e in [silent, vaelik_ssh::Error::from(russh::Error::Inconsistent)] {
             let error = not_listening(&e, port);
             assert!(matches!(error, TunnelError::Other(_)), "{error:?}");
         }

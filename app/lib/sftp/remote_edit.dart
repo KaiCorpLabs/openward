@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher_string.dart';
 
+import '../core/errors.dart' show EditFailure, EditFailureKind;
 import '../core/providers.dart' show vaultOpen;
 import '../src/rust/api/app.dart';
 import '../src/rust/api/sftp.dart';
@@ -39,34 +40,6 @@ Future<_Look?> _lookLater(String path) async =>
 
 _Look? _asLook(FileStat stat) =>
     stat.type == FileSystemEntityType.file ? (stat.modified, stat.size) : null;
-
-enum EditFailureKind {
-  /// Its copy was cancelled in the queue, or taken out of it.
-  cancelled,
-
-  /// The program asked for did not start.
-  noProgram,
-
-  /// No app of this computer opened it.
-  noApp,
-}
-
-/// Why a remote file did not open here, or did not go up, when no file had
-/// the fault ([FileError]).
-class EditFailure implements Exception {
-  const EditFailure(this.kind, {this.program = '', this.detail = ''});
-
-  final EditFailureKind kind;
-
-  /// The one asked for.
-  final String program;
-
-  /// The system's own words, for «Detalles».
-  final String detail;
-
-  @override
-  String toString() => detail;
-}
 
 /// One remote file with its copy here.
 class RemoteEdit {

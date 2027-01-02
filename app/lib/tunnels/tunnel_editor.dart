@@ -4,19 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/address.dart' show parsePort;
+import '../core/address.dart' show hostAndPort, parsePort;
 import '../core/errors.dart';
-import '../core/providers.dart';
+import '../core/library.dart';
 import '../hosts/editor/pickers.dart';
 import '../hosts/editors.dart';
+import '../ui/vigia_host.dart';
 import '../hosts/host_actions.dart' show overSsh;
 import '../l10n/l10n.dart';
 import '../src/rust/api/tunnels.dart';
+import '../ui/notices.dart';
+import '../core/visible_text.dart';
+import '../ui/vigia.dart';
+import '../ui/vigia_controls.dart';
 import '../ui/tokens.dart';
 import '../ui/undo.dart';
 import '../ui/widgets.dart';
+import 'format.dart';
 import 'tunnels.dart';
-import 'tunnels_page.dart' show needsAdmin;
+
+part 'vigia_tunnel_editor.dart';
 
 /// Creates (no `tunnel`) or edits a tunnel in the side panel; `hostId`
 /// picks the host of a new one. True if something was saved.
@@ -104,7 +111,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       TunnelErrorView? problem;
       try {
         problem = await ref
-            .read(vaelikProvider)
+            .read(tunnelsRepositoryProvider)
             .listenProblem(listenAddress: _listenAddress, port: port);
       } catch (_) {
         // Not known: opening it says so.
@@ -186,18 +193,17 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       setState(() => _error = problem);
       return;
     }
-    final app = ref.read(vaelikProvider);
+    final tunnels = ref.read(tunnelsRepositoryProvider);
     final board = ref.read(tunnelBoardProvider);
     final old = widget.tunnel;
     try {
       final String id;
       if (old == null) {
-        id = await app.createTunnel(spec: _spec());
+        id = await tunnels.create(_spec());
       } else {
-        await app.updateTunnel(id: old.id, rev: old.rev, spec: _spec());
+        await tunnels.update(old, _spec());
         id = old.id;
       }
-      board.refresh();
       if (!mounted) return;
       Navigator.pop(context, true);
       final saved = board.byId(id);
@@ -219,11 +225,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     final t = widget.tunnel;
     if (t == null) return;
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
-    final board = ref.read(tunnelBoardProvider);
+    final tunnels = ref.read(tunnelsRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await app.delete(id: t.id);
+      await tunnels.delete(t.id);
     } catch (e) {
       final text = l.deleteFailed(errorReason(l, e));
       if (!mounted) return showLateError(text, e);
@@ -232,18 +237,11 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         _cause = e;
       });
     }
-    board.refresh();
     if (mounted) Navigator.pop(context, true);
     showUndoNotice(
       messenger,
       l.tunnelDeleted(t.spec.label),
-      () async {
-        try {
-          await app.undoDelete(id: t.id);
-        } finally {
-          board.refresh();
-        }
-      },
+      () => tunnels.undoDelete(t.id),
       // The core forgets what was deleted.
       untilLock: true,
     );
@@ -283,9 +281,28 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       ],
     );
     final remote = _kind == TunnelKind.remote;
+    final desktop = Vigia.of(context);
+    final picked = _host == null ? null : library.host(_host!);
+    final known = picked != null;
+    final dynamicPort = _kind == TunnelKind.dynamic_;
+    void changeKind(TunnelKind kind) => setState(() {
+      _kind = kind;
+      _checkPort();
+    });
+    void changeScope(TunnelScope scope) => setState(() {
+      _scope = scope;
+      _checkPort();
+    });
     return EditorFrame(
+      icon: Glyph.waypoints,
       title: widget.tunnel == null ? l.newTunnel : l.editTunnel,
-      subtitle: l.tunnelEditorHint,
+      subtitle: !desktop
+          ? l.tunnelEditorHint
+          : remote
+          ? l.vigiaTunnelIntroRemote
+          : dynamicPort
+          ? l.vigiaTunnelIntroProxy
+          : l.vigiaTunnelIntroLocal,
       error: _error,
       errorCause: _cause,
       onSave: _save,
@@ -322,97 +339,137 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
             ),
           ],
         ),
+        if (desktop && picked != null) ...[
+          const SizedBox(height: OwSpace.s4),
+          Wrap(
+            spacing: OwSpace.s5,
+            runSpacing: OwSpace.s3,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (picked.environment case final env?) EnvironmentName(env),
+              Text(
+                visibleName(destinationOf(picked)),
+                style: monoStyle(context, color: c.textMuted),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         labelled(
           l.tunnelType,
-          SegmentedButton<TunnelKind>(
-            key: const ValueKey('tunnel.kind'),
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: TunnelKind.local, label: Text(l.kindLocal)),
-              ButtonSegment(
-                value: TunnelKind.remote,
-                label: Text(l.kindRemote),
-              ),
-              ButtonSegment(
-                value: TunnelKind.dynamic_,
-                label: Text(l.kindDynamic),
-              ),
-            ],
-            selected: {_kind},
-            onSelectionChanged: (s) => setState(() {
-              _kind = s.first;
-              _checkPort();
-            }),
-          ),
-        ),
-        const SizedBox(height: 14),
-        TunnelDiagram(
-          kind: _kind,
-          host: hostLabel,
-          // At one address, `localhost` does not answer.
-          address: _scope == TunnelScope.address
-              ? listenText(widget.tunnel!)
-              : 'localhost',
-          listen: _listen.text.trim(),
-          dest: '${_dest.text.trim()}:${_destPort.text.trim()}',
-        ),
-        const SizedBox(height: 14),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 120,
-              child: labelled(
-                remote ? l.portOnHost(hostLabel) : l.portHere,
-                TextField(
-                  key: const ValueKey('tunnel.listen'),
-                  controller: _listen,
-                  style: mono,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (_) => setState(
-                    () => _checkPort(after: const Duration(milliseconds: 250)),
-                  ),
+          desktop
+              ? VigiaChoices<TunnelKind>(
+                  key: const ValueKey('tunnel.kind'),
+                  name: 'vigia.kind',
+                  choices: [
+                    (TunnelKind.local, l.kindLocal),
+                    (TunnelKind.remote, l.kindRemote),
+                    (TunnelKind.dynamic_, l.kindDynamic),
+                  ],
+                  value: _kind,
+                  onChanged: changeKind,
+                )
+              : SegmentedButton<TunnelKind>(
+                  key: const ValueKey('tunnel.kind'),
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: TunnelKind.local,
+                      label: Text(l.kindLocal),
+                    ),
+                    ButtonSegment(
+                      value: TunnelKind.remote,
+                      label: Text(l.kindRemote),
+                    ),
+                    ButtonSegment(
+                      value: TunnelKind.dynamic_,
+                      label: Text(l.kindDynamic),
+                    ),
+                  ],
+                  selected: {_kind},
+                  onSelectionChanged: (s) => changeKind(s.first),
                 ),
-              ),
-            ),
-            if (_kind != TunnelKind.dynamic_) ...[
-              const SizedBox(width: 12),
-              Expanded(
+        ),
+        const SizedBox(height: 14),
+        if (desktop) ...[
+          _routeExample(context, known ? hostLabel : null),
+          const SizedBox(height: OwSpace.s7),
+          _desktopPorts(
+            context,
+            known ? hostLabel : null,
+            labelled,
+            () => setState(() => _checkPort(after: OwMotion.normal)),
+            () => setState(() {}),
+          ),
+        ] else ...[
+          TunnelDiagram(
+            kind: _kind,
+            host: hostLabel,
+            // At one address, `localhost` does not answer.
+            address: _scope == TunnelScope.address
+                ? listenText(widget.tunnel!)
+                : 'localhost',
+            listen: _listen.text.trim(),
+            dest: '${_dest.text.trim()}:${_destPort.text.trim()}',
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 120,
                 child: labelled(
-                  l.destination,
+                  remote ? l.portOnHost(hostLabel) : l.portHere,
                   TextField(
-                    key: const ValueKey('tunnel.dest'),
-                    controller: _dest,
+                    key: const ValueKey('tunnel.listen'),
+                    controller: _listen,
                     style: mono,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      helperText: remote
-                          ? l.seenFromHere
-                          : l.seenFrom(hostLabel),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setState(
+                      () =>
+                          _checkPort(after: const Duration(milliseconds: 250)),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 110,
-                child: labelled(
-                  l.itsPort,
-                  TextField(
-                    key: const ValueKey('tunnel.destPort'),
-                    controller: _destPort,
-                    style: mono,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => setState(() {}),
+              if (_kind != TunnelKind.dynamic_) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: labelled(
+                    l.destination,
+                    TextField(
+                      key: const ValueKey('tunnel.dest'),
+                      controller: _dest,
+                      style: mono,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        helperText: remote
+                            ? l.seenFromHere
+                            : l.seenFrom(hostLabel),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 110,
+                  child: labelled(
+                    l.itsPort,
+                    TextField(
+                      key: const ValueKey('tunnel.destPort'),
+                      controller: _destPort,
+                      style: mono,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
+        ],
         // Across the whole form: under the field there is room for a word.
         if (_portText(l) case final problem?)
           Padding(
@@ -425,36 +482,56 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         const SizedBox(height: 16),
         labelled(
           l.whoCanUse,
-          SegmentedButton<TunnelScope>(
-            key: const ValueKey('tunnel.scope'),
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(
-                value: TunnelScope.loopback,
-                label: Text(remote ? l.onlyTheServer : l.onlyThisComputer),
-              ),
-              ButtonSegment(
-                value: TunnelScope.network,
-                label: Text(remote ? l.theServerNetwork : l.theLocalNetwork),
-              ),
-              // One address, which only an import or a sync brings: to
-              // keep, not to type.
-              if (_oldScope == TunnelScope.address)
-                ButtonSegment(
-                  value: TunnelScope.address,
-                  label: Text(
-                    listenText(widget.tunnel!),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+          desktop
+              ? VigiaChoices<TunnelScope>(
+                  key: const ValueKey('tunnel.scope'),
+                  name: 'vigia.scope',
+                  choices: [
+                    (
+                      TunnelScope.loopback,
+                      remote ? l.onlyTheServer : l.onlyThisComputer,
+                    ),
+                    (
+                      TunnelScope.network,
+                      remote ? l.theServerNetwork : l.theLocalNetwork,
+                    ),
+                    if (_oldScope == TunnelScope.address)
+                      (TunnelScope.address, listenText(widget.tunnel!)),
+                  ],
+                  value: _scope,
+                  onChanged: changeScope,
+                )
+              : SegmentedButton<TunnelScope>(
+                  key: const ValueKey('tunnel.scope'),
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: TunnelScope.loopback,
+                      label: Text(
+                        remote ? l.onlyTheServer : l.onlyThisComputer,
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: TunnelScope.network,
+                      label: Text(
+                        remote ? l.theServerNetwork : l.theLocalNetwork,
+                      ),
+                    ),
+                    // One address, which only an import or a sync brings: to
+                    // keep, not to type.
+                    if (_oldScope == TunnelScope.address)
+                      ButtonSegment(
+                        value: TunnelScope.address,
+                        label: Text(
+                          listenText(widget.tunnel!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  selected: {_scope},
+                  onSelectionChanged: (s) => changeScope(s.first),
                 ),
-            ],
-            selected: {_scope},
-            onSelectionChanged: (s) => setState(() {
-              _scope = s.first;
-              _checkPort();
-            }),
-          ),
         ),
         if (_scope != TunnelScope.loopback)
           Padding(
@@ -476,7 +553,11 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
             key: const ValueKey('tunnel.autostart'),
             value: _autostart,
             onChanged: (v) => setState(() => _autostart = v),
-            title: Text(l.openOnConnect(hostLabel)),
+            title: Text(
+              desktop && !known
+                  ? l.vigiaOpenWithHost
+                  : l.openOnConnect(hostLabel),
+            ),
             subtitle: Text(l.openOnConnectNote),
           ),
         ),

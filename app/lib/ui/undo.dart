@@ -7,7 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../core/errors.dart';
 import '../l10n/l10n.dart';
-import 'announcer.dart';
+import 'announce.dart';
+import 'notices.dart';
 
 /// How long there is to take it back.
 const undoTime = Duration(seconds: 10);
@@ -27,8 +28,7 @@ const undoTimeAccessible = Duration(minutes: 1);
 /// The page that did it may be gone by then: take the messenger before the
 /// first `await`, and let `undo` use no `context` nor `ref` of the page.
 /// When `undo` throws, the reason is shown in another notice, worded by
-/// `failed` (a failed save by default); what it has to refresh even then
-/// goes in a `finally` of its own.
+/// `failed` (a failed save by default).
 void showUndoNotice(
   ScaffoldMessengerState messenger,
   String text,

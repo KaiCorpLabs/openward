@@ -4,7 +4,8 @@
 use data_encoding::BASE64;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use vaelik_ssh::proxy::{self, Proxy, ProxyAuthRequired, ProxyKind};
+use vaelik_ssh::Error;
+use vaelik_ssh::proxy::{self, Proxy, ProxyKind};
 
 /// A server that sends back what it gets; its port.
 async fn echo() -> u16 {
@@ -145,8 +146,8 @@ async fn round_trip(mut s: TcpStream) {
     assert_eq!(&got, b"hola");
 }
 
-fn auth_required(e: &anyhow::Error) -> bool {
-    e.downcast_ref::<ProxyAuthRequired>().is_some()
+fn auth_required(e: &Error) -> bool {
+    matches!(e, Error::ProxyAuthRequired)
 }
 
 #[tokio::test]
@@ -174,7 +175,7 @@ async fn http_connect_with_and_without_a_password() {
 
     // A target the proxy cannot reach says so.
     let err = proxy::connect(&p, "127.0.0.1", 1).await.unwrap_err();
-    assert!(err.to_string().contains("502"), "{err:#}");
+    assert!(err.to_string().contains("502"), "{}", err.full());
 }
 
 /// CX-124: an address that would add to the request does not get as far as the
@@ -194,7 +195,8 @@ async fn an_address_with_spaces_or_line_breaks_is_not_sent() {
             "db\u{a0}x",
         ] {
             let err = proxy::connect(&p, host, 22).await.unwrap_err();
-            assert!(err.to_string().contains("address"), "{host:?}: {err:#}");
+            let said = err.full();
+            assert!(err.to_string().contains("address"), "{host:?}: {said}");
         }
     }
     let came = tokio::time::timeout(std::time::Duration::ZERO, listener.accept()).await;
@@ -227,7 +229,8 @@ async fn socks5_by_name_and_with_a_password() {
     round_trip(proxy::connect(&right, "echo.test", target).await.unwrap()).await;
 
     let err = proxy::connect(&p, "127.0.0.1", 1).await.unwrap_err();
-    assert!(err.to_string().contains("connection refused"), "{err:#}");
+    let said = err.full();
+    assert!(err.to_string().contains("connection refused"), "{said}");
 }
 
 /// A proxy that answers `script` to whatever it hears, then hangs up.
@@ -261,7 +264,8 @@ async fn malformed_socks5_replies_fail() {
     for (script, said) in cases {
         let p = proxy(ProxyKind::Socks5, scripted_proxy(script).await, None, None);
         let err = proxy::connect(&p, "echo.test", 22).await.unwrap_err();
-        assert!(format!("{err:#}").contains(said), "{script:?}: {err:#}");
+        let full = err.full();
+        assert!(full.contains(said), "{script:?}: {full}");
     }
     // A way to authenticate we did not offer, or user/password without one.
     for script in [&[5u8, 0x80][..], &[5, 2]] {

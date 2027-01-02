@@ -12,40 +12,55 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/connection.dart' show Phase;
+import '../core/format.dart';
+import '../core/keys.dart';
+import '../core/library.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../history/history.dart';
 import '../history/replay.dart';
 import '../home/recent.dart';
 import '../hosts/editors.dart';
 import '../hosts/host_actions.dart' show hostAddress, overSsh;
 import '../hosts/serial_dialog.dart';
+import '../ui/vigia_host.dart';
+import '../tabs/session_navigation.dart';
+import '../ui/vigia_controls.dart';
+import '../ui/vigia_destination.dart';
+import '../ui/vigia_palette_frame.dart';
 import '../import/import_dialog.dart';
 import '../keys/key_dialogs.dart';
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
-import '../security/state.dart';
 import '../snippets/palette.dart';
 import '../snippets/snippets.dart';
 import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
 import '../tabs/close_guard.dart' as guard;
 import '../tabs/drag.dart' show paneTitle;
-import '../tabs/tab_strip.dart' show pageIcon, renameTab, tabTitle;
+import '../tabs/tab_strip.dart' show renameTab;
 import '../tabs/tabs.dart';
-import '../terminal/keys.dart';
+import '../tabs/titles.dart';
+import '../core/visible_text.dart';
 import '../ui/list_focus.dart';
 import '../ui/tokens.dart';
+import '../ui/vigia.dart';
 import '../ui/widgets.dart';
 import '../welcome/whats_new.dart';
 import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart';
 import '../window/sidebar_state.dart';
 import '../workspaces/workspaces.dart';
+import '../workspaces/vigia_workspace.dart';
 import '../workspaces/workspaces_page.dart';
 
+part 'vigia_palette.dart';
+
 /// In the order they are listed, among those that match as well.
+enum _SessionKind { terminal, files }
+
 enum _Kind { tab, recent, host, snippet, history, workspace, action }
 
 /// One thing the palette can do.
@@ -66,6 +81,10 @@ class _Entry {
     this.rank = 0,
     this.favorite = false,
     this.typed = false,
+    this.typeOnly = false,
+    this.literal,
+    this.again,
+    this.sessionKind,
   });
 
   /// Only once something is typed: one per host or tab, too many to list
@@ -73,6 +92,17 @@ class _Entry {
   final bool typed;
 
   final _Kind kind;
+
+  /// A saved snippet can default to inserting the text without Enter.
+  final bool typeOnly;
+
+  /// An explicit address retains its protocol, login and port.
+  final String? literal;
+
+  /// Returning to a pane and creating another connection are separate acts.
+  final _SessionKind? sessionKind;
+  bool get session => sessionKind != null;
+  final _Entry? again;
 
   /// A favorite host: shown before typing, and first among hosts.
   final bool favorite;
@@ -109,8 +139,6 @@ class _Entry {
 /// Opens the palette over the window whose `context` and `ref` are given:
 /// what it picks runs there, once the palette is gone.
 Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
-  ref.read(snippetsProvider.notifier).refresh();
-  ref.read(workspacesProvider.notifier).refresh();
   final picked = await showDialog<(_Entry, bool)>(
     context: context,
     barrierColor: context.ow.colors.scrim,
@@ -153,7 +181,8 @@ class _PaletteState extends ConsumerState<_Palette> {
     final all = _entries ??= _all();
     if (_shownNow == null || _shownFor != _query.text) {
       _shownFor = _query.text;
-      _shownNow = _shown(all);
+      final shown = _shown(all);
+      _shownNow = Vigia.of(context) ? _distinctDestinations(shown) : shown;
     }
     return _shownNow!;
   }
@@ -173,6 +202,7 @@ class _PaletteState extends ConsumerState<_Palette> {
     final home = widget.home;
     final tabs = ref.read(tabsProvider.notifier);
     final state = ref.read(tabsProvider);
+    final desktop = Vigia.of(context);
     final session = state.currentSession;
     final terminal = session != null && !session.isDisposed;
     // The tab in front, and its active pane if it has others.
@@ -195,6 +225,27 @@ class _PaletteState extends ConsumerState<_Palette> {
       if (panes!.leaves.contains(pane)) f(tab! as SessionTab, pane!);
     });
     final container = ProviderScope.containerOf(window);
+    final deliveries = desktop && terminal
+        ? snippetTargetsNow(window, container, snippetTargets(container))
+        : const <SnippetTarget>[];
+    // If the selected pane, its shell or the broadcast set changed while
+    // filtering, a different session must never inherit the command.
+    bool stillSelected() {
+      if (!desktop) return true;
+      final current = snippetTargets(container);
+      if (current.isNotEmpty &&
+          current.length == deliveries.length &&
+          deliveries.indexed.every(
+            (item) =>
+                identical(item.$2.terminal, current[item.$1]) &&
+                item.$2.shell == current[item.$1].shellGeneration,
+          )) {
+        return true;
+      }
+      tellNotSent((l) => l.vigiaSnippetChanged);
+      return false;
+    }
+
     final phase = ref.read(securityProvider).phase;
     final canLockVault =
         phase == VaultPhase.unlocked || phase == VaultPhase.changing;
@@ -219,7 +270,12 @@ class _PaletteState extends ConsumerState<_Palette> {
     final recent = ref.read(recentProvider);
     final hosts = {for (final h in library.hosts) h.id: h};
     // The open tabs, to jump to by name.
+    final desktopTabs = desktop ? _desktopSessions(state, hosts) : null;
     for (final (i, t) in state.tabs.indexed) {
+      if (desktopTabs?[t] case final choices?) {
+        out.addAll(choices);
+        continue;
+      }
       final c = switch (t) {
         SessionTab(:final panes) =>
           panes.active.controller ?? panes.controllers.firstOrNull,
@@ -268,8 +324,10 @@ class _PaletteState extends ConsumerState<_Palette> {
       out.add(
         _Entry(
           kind: _Kind.recent,
+          literal: target?.label,
           title: host?.label ?? target!.label,
           subtitle: host != null ? hostAddress(host) : null,
+          on: host,
           icon: Icons.schedule,
           pill: agoText(
             l,
@@ -309,7 +367,9 @@ class _PaletteState extends ConsumerState<_Palette> {
             pill: named(h),
             history: h,
             run: (alt) async {
-              await replayHistory(window, container, h, typeOnly: alt);
+              if (stillSelected()) {
+                await replayHistory(window, container, h, typeOnly: alt);
+              }
             },
           ),
         );
@@ -323,7 +383,9 @@ class _PaletteState extends ConsumerState<_Palette> {
           title: w.spec.name,
           subtitle: workspaceSummary(l, w.spec.tabs.length, w.sessions),
           icon: Icons.dashboard_outlined,
-          run: (_) async => openWorkspace(home, w),
+          run: (_) async {
+            await reviewWorkspace(window, home, w);
+          },
         ),
       );
     }
@@ -344,11 +406,13 @@ class _PaletteState extends ConsumerState<_Palette> {
           Icons.cable,
           () => showSerialOpen(window, home),
         ),
-      action('newHost', l.newHost, Icons.add, () async {
-        if (await showHostEditor(window, home)) {
-          home.read(libraryProvider.notifier).refresh();
-        }
-      }, shortcut: AppShortcut.newHost),
+      action(
+        'newHost',
+        l.newHost,
+        Icons.add,
+        () => showHostEditor(window, home),
+        shortcut: AppShortcut.newHost,
+      ),
       action(
         'sidebar',
         l.toggleSidebar,
@@ -536,7 +600,7 @@ class _PaletteState extends ConsumerState<_Palette> {
       if (split != null)
         action(
           'closeWholeTab',
-          l.closeTab,
+          desktop ? l.vigiaCloseGroup(split.panes.leaves.length) : l.closeTab,
           Icons.close,
           () => onTab((i) => unawaited(guard.closeTab(window, i))),
         ),
@@ -578,6 +642,8 @@ class _PaletteState extends ConsumerState<_Palette> {
         (PageKind.identities, l.identities, Icons.badge_outlined),
         (PageKind.snippets, l.snippets, Icons.terminal),
         (PageKind.tunnels, l.tunnels, Icons.swap_horiz),
+        if (Vigia.of(context))
+          (PageKind.sessions, l.vigiaSessions, Icons.web_asset_outlined),
         (PageKind.knownHosts, l.knownHosts, Icons.verified_user_outlined),
       ])
         action(
@@ -683,8 +749,18 @@ class _PaletteState extends ConsumerState<_Palette> {
             title: s.spec.label,
             subtitle: s.spec.script.split('\n').first,
             icon: Icons.code,
-            run: (alt) =>
-                runSnippet(window, container, s, typeOnly: alt ? true : null),
+            typeOnly: s.spec.typeOnly,
+            run: (alt) async {
+              if (stillSelected()) {
+                await runSnippet(
+                  window,
+                  container,
+                  s,
+                  targets: desktop ? deliveries : null,
+                  typeOnly: alt ? true : null,
+                );
+              }
+            },
           ),
         );
       }
@@ -822,6 +898,7 @@ class _PaletteState extends ConsumerState<_Palette> {
         _Entry(
           kind: _Kind.action,
           title: context.l10n.connectToAddress(to.label),
+          literal: to.label,
           icon: Icons.terminal,
           run: (_) async => tabs.openAddress(to),
         ),
@@ -852,8 +929,10 @@ class _PaletteState extends ConsumerState<_Palette> {
     if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
       if (shown.isNotEmpty) {
         final alt = HardwareKeyboard.instance.isAltPressed;
+        final chosen = shown[_selected.clamp(0, shown.length - 1)];
+        final another = HardwareKeyboard.instance.isShiftPressed && !alt;
         Navigator.pop(context, (
-          shown[_selected.clamp(0, shown.length - 1)],
+          another ? chosen.again ?? chosen : chosen,
           alt,
         ));
       }
@@ -874,6 +953,11 @@ class _PaletteState extends ConsumerState<_Palette> {
       }
     }
     return KeyEventResult.ignored;
+  }
+
+  void _queryChanged(String _) {
+    setState(() => _selected = 0);
+    _reveal();
   }
 
   /// Keeps the selected row in view, once it is laid out; with the first,
@@ -905,6 +989,7 @@ class _PaletteState extends ConsumerState<_Palette> {
     final l = context.l10n;
     final shown = _visible;
     final selected = shown.isEmpty ? -1 : _selected.clamp(0, shown.length - 1);
+    if (Vigia.of(context)) return _desktopPalette(shown, selected);
     final mono = monoStyle(context, size: 12);
     Widget hint(String keys, String text) => Padding(
       padding: const EdgeInsets.only(right: OwSpace.s7),
@@ -969,10 +1054,7 @@ class _PaletteState extends ConsumerState<_Palette> {
                       key: const ValueKey('palette.query'),
                       controller: _query,
                       autofocus: true,
-                      onChanged: (_) {
-                        setState(() => _selected = 0);
-                        _reveal();
-                      },
+                      onChanged: _queryChanged,
                       decoration: InputDecoration(
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
@@ -1060,82 +1142,167 @@ class _PaletteState extends ConsumerState<_Palette> {
       ),
     );
   }
+}
 
-  Widget _item(BuildContext context, _Entry e, bool selected) {
-    final ow = context.ow;
-    final c = ow.colors;
-    final mono = e.kind == _Kind.history;
-    return SizedBox(
-      height: OwSize.control(40),
-      child: Material(
-        color: selected ? c.selected : Colors.transparent,
-        borderRadius: BorderRadius.circular(ow.shape.radius),
-        child: InkWell(
-          key: ValueKey('palette.${e.kind.name}.${e.title}'),
-          borderRadius: BorderRadius.circular(ow.shape.radius),
-          onTap: () => Navigator.pop(context, (e, false)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
-            child: Row(
-              children: [
-                Icon(e.icon, size: 15, color: c.textMuted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          e.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono
-                              ? monoStyle(context, size: 12, color: c.text)
-                              : null,
-                        ),
+// Classic palette rows are rendered from the entry alone.
+Widget _item(BuildContext context, _Entry e, bool selected) {
+  final ow = context.ow;
+  final c = ow.colors;
+  final mono = e.kind == _Kind.history;
+  final host = e.host ?? e.on;
+  if (!touchFirst && host != null && host.environment != null) {
+    final address = e.kind == _Kind.tab && e.subtitle != null
+        ? e.subtitle!
+        : hostAddress(host);
+    final env = host.environment;
+    return VigiaTile(
+      key: ValueKey('palette.${e.kind.name}.${e.title}'),
+      onTap: () => Navigator.pop(context, (e, false)),
+      selected: selected,
+      color: selected ? c.selected : c.raised,
+      padding: const EdgeInsets.symmetric(
+        horizontal: OwSpace.s5,
+        vertical: OwSpace.s4,
+      ),
+      tooltip: '${e.title} · $address',
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final compact =
+              box.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 445;
+          return Row(
+            children: [
+              Icon(e.icon, size: OwIcon.normal, color: c.textMuted),
+              const SizedBox(width: OwSpace.s5),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      e.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: OwWeight.strong,
+                        color: c.text,
                       ),
-                      if (e.subtitle != null) ...[
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            e.subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: monoStyle(
-                              context,
-                              size: 12,
-                              color: c.textSubtle,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
+                    const SizedBox(height: OwSpace.s1),
+                    Text(
+                      address,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: monoStyle(
+                        context,
+                        size: OwText.small,
+                        color: c.textMuted,
+                      ),
+                    ),
+                    if (compact && env != null)
+                      EnvironmentName(env, plain: true),
+                  ],
+                ),
+              ),
+              if (!compact && env != null) ...[
+                const SizedBox(width: OwSpace.s4),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .31),
+                  child: EnvironmentName(env),
+                ),
+              ],
+              if (!compact && e.kind == _Kind.recent && e.pill != null) ...[
+                const SizedBox(width: OwSpace.s4),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .23),
+                  child: Text(
+                    e.pill!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textSubtle,
+                    ),
                   ),
                 ),
-                if (e.pill != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: OwSpace.s4),
-                    child: Pill(e.pill!, tone: PillTone.neutral),
-                  ),
-                // Empty: it has none in this profile.
-                if (e.keys case final keys? when keys.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(left: OwSpace.s4),
-                    child: KeyCap(keys),
-                  ),
               ],
-            ),
-          ),
-        ),
+              if (host.favorite != null && e.kind == _Kind.host) ...[
+                const SizedBox(width: OwSpace.s4),
+                Semantics(
+                  label: context.l10n.favorite,
+                  child: VigiaIcon(
+                    Glyph.star,
+                    color: c.warn,
+                    filled: true,
+                    size: OwIcon.small,
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
-}
-
-/// How long ago, in a few words: «ahora», «hace 5 min», «hace 3 h»,
-/// «hace 2 d».
-String agoText(AppLocalizations l, Duration d) {
-  if (d.inMinutes < 1) return l.agoNow;
-  if (d.inHours < 1) return l.agoMinutes(d.inMinutes);
-  if (d.inDays < 1) return l.agoHours(d.inHours);
-  return l.agoDays(d.inDays);
+  return SizedBox(
+    height: OwSize.control(40),
+    child: Material(
+      color: selected ? c.selected : Colors.transparent,
+      borderRadius: BorderRadius.circular(ow.shape.radius),
+      child: InkWell(
+        key: ValueKey('palette.${e.kind.name}.${e.title}'),
+        borderRadius: BorderRadius.circular(ow.shape.radius),
+        onTap: () => Navigator.pop(context, (e, false)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
+          child: Row(
+            children: [
+              Icon(e.icon, size: 15, color: c.textMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        e.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: mono
+                            ? monoStyle(context, size: 12, color: c.text)
+                            : null,
+                      ),
+                    ),
+                    if (e.subtitle != null) ...[
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          e.subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: monoStyle(
+                            context,
+                            size: 12,
+                            color: c.textSubtle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (e.pill != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: OwSpace.s4),
+                  child: Pill(e.pill!, tone: PillTone.neutral),
+                ),
+              // Empty: it has none in this profile.
+              if (e.keys case final keys? when keys.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: OwSpace.s4),
+                  child: KeyCap(keys),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

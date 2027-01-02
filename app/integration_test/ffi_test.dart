@@ -32,7 +32,7 @@ import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/workspaces.dart';
-import 'package:vaelik/terminal/rule_engine.dart';
+import 'package:vaelik/core/rule_engine.dart';
 
 import '../test/address_fake.dart';
 import '../test/core_folder.dart';
@@ -1189,6 +1189,24 @@ Host db
       spec: const SnippetSpec(label: 'Logs', script: 'uptime', typeOnly: true),
     );
     expect(app.snippetsForExecution().single.spec.typeOnly, isTrue);
+    // With what it read, an edit made on the old revision goes in, and
+    // keeps what that change did to the other fields.
+    await app.updateSnippet(
+      id: id,
+      rev: s.rev,
+      spec: SnippetSpec(
+        label: 'Registros',
+        script: s.spec.script,
+        defaults: s.spec.defaults,
+        typeOnly: s.spec.typeOnly,
+      ),
+      base: s.spec,
+    );
+    final merged = app.snippetsForExecution().single.spec;
+    expect(
+      (merged.label, merged.script, merged.typeOnly),
+      ('Registros', 'uptime', true),
+    );
     await app.delete(id: id);
     expect(app.snippetsForExecution(), isEmpty);
   });

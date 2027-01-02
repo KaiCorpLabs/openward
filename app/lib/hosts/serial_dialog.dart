@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/providers.dart';
+import '../core/library.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart' show SerialPortView;
 import '../tabs/tabs.dart';
@@ -35,7 +35,7 @@ class _SerialOpenState extends ConsumerState<_SerialOpen> {
     super.initState();
     unawaited(
       ref
-          .read(vaelikProvider)
+          .read(hostsRepositoryProvider)
           .serialPorts()
           // Without permission to list them, the port is typed.
           .catchError((_) => const <SerialPortView>[])

@@ -3,9 +3,8 @@
 //! then its second), so Dart gets no recursive type.
 
 use flutter_rust_bridge::frb;
-use vaelik_app::vault::proto::{
-    Data, Extra, PaneLayout, PaneSplit, Target, Workspace, WorkspaceTab,
-};
+use vaelik_app::library::{self, PaneEdit, SplitEdit, TabEdit, WorkspaceEdit};
+use vaelik_app::vault::proto::Target;
 
 use super::app::Vaelik;
 use super::vault::VaultError;
@@ -66,140 +65,93 @@ pub struct WorkspaceView {
     pub sessions: u32,
 }
 
-fn target_view(t: &Target) -> WorkspaceTarget {
-    WorkspaceTarget {
-        host_id: t.host.map(|h| h.to_string()),
-        address: t.address.clone(),
-        user: t.user.clone(),
-        port: t.port,
-    }
-}
-
-fn target_of(t: &WorkspaceTarget) -> anyhow::Result<Target> {
-    let text = |s: &Option<String>| {
-        s.as_ref()
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty())
-    };
-    Ok(Target {
-        host: super::vault::opt_id(&t.host_id)?,
-        address: text(&t.address),
-        user: text(&t.user),
-        port: t.port.filter(|p| *p > 0),
-        extra: Extra::new(),
-    })
-}
-
-fn flatten(n: &PaneLayout, out: &mut Vec<WorkspacePane>) {
-    out.push(WorkspacePane {
-        split: n.split.as_ref().map(|s| WorkspaceSplit {
-            vertical: s.vertical,
-            ratio: s.ratio,
-        }),
-        target: if n.split.is_some() {
-            None
-        } else {
-            n.target.as_ref().map(target_view)
-        },
-        active: n.active,
-    });
-    if let Some(s) = &n.split {
-        flatten(&s.first, out);
-        flatten(&s.second, out);
-    }
-}
-
-/// The tree back from its preorder; a list cut short ends in panes that
-/// ask what to open.
-fn unflatten(
-    panes: &mut std::slice::Iter<'_, WorkspacePane>,
-    depth: usize,
-) -> anyhow::Result<PaneLayout> {
-    let Some(p) = panes.next() else {
-        return Ok(PaneLayout::default());
-    };
-    let mut node = PaneLayout {
-        active: p.active,
-        ..PaneLayout::default()
-    };
-    match &p.split {
-        // Deep enough for any window; more is a list gone wrong.
-        Some(s) if depth < 32 => {
-            node.split = Some(Box::new(PaneSplit {
-                vertical: s.vertical,
-                ratio: if s.ratio.is_finite() {
-                    s.ratio.clamp(0.05, 0.95)
-                } else {
-                    0.5
-                },
-                first: unflatten(panes, depth + 1)?,
-                second: unflatten(panes, depth + 1)?,
-                extra: Extra::new(),
-            }));
+impl WorkspaceTarget {
+    fn of(t: Target) -> Self {
+        Self {
+            host_id: t.host.map(|h| h.to_string()),
+            address: t.address,
+            user: t.user,
+            port: t.port,
         }
-        Some(_) => return Err(vaelik_app::vault::Error::Invalid("panes nested too deep").into()),
-        None => node.target = p.target.as_ref().map(target_of).transpose()?,
     }
-    Ok(node)
-}
 
-fn spec_of(w: &Workspace) -> WorkspaceSpec {
-    WorkspaceSpec {
-        name: w.name.clone(),
-        tabs: w
-            .tabs
-            .iter()
-            .map(|t| {
-                let mut panes = Vec::new();
-                if let Some(p) = &t.panes {
-                    flatten(p, &mut panes);
-                }
-                WorkspaceTabSpec {
-                    title: t.title.clone(),
-                    panes,
-                    sftp: t.sftp.as_ref().map(target_view),
-                }
-            })
-            .collect(),
-        active: w.active,
-    }
-}
-
-/// Writes `spec` over `w`, keeping what Vaelik does not know of the
-/// workspace itself (its tabs are new).
-fn apply(spec: &WorkspaceSpec, w: &mut Workspace) -> anyhow::Result<()> {
-    w.name = spec.name.trim().to_owned();
-    w.tabs = spec
-        .tabs
-        .iter()
-        .map(|t| {
-            Ok(WorkspaceTab {
-                title: t.title.clone().filter(|s| !s.trim().is_empty()),
-                panes: if t.panes.is_empty() {
-                    None
-                } else {
-                    Some(unflatten(&mut t.panes.iter(), 0)?)
-                },
-                sftp: t.sftp.as_ref().map(target_of).transpose()?,
-                extra: Extra::new(),
-            })
+    fn into_target(self) -> anyhow::Result<Target> {
+        Ok(Target {
+            host: super::vault::opt_id(&self.host_id)?,
+            address: self.address,
+            user: self.user,
+            port: self.port,
+            extra: Default::default(),
         })
-        .collect::<anyhow::Result<_>>()?;
-    w.active = spec.active.min(w.tabs.len().saturating_sub(1) as u32);
-    Ok(())
+    }
 }
 
-fn sessions(w: &Workspace) -> u32 {
-    fn count(n: &PaneLayout) -> u32 {
-        match &n.split {
-            Some(s) => count(&s.first) + count(&s.second),
-            None => 1,
+impl WorkspacePane {
+    fn of(edit: PaneEdit) -> Self {
+        Self {
+            split: edit.split.map(|s| WorkspaceSplit {
+                vertical: s.vertical,
+                ratio: s.ratio,
+            }),
+            target: edit.target.map(WorkspaceTarget::of),
+            active: edit.active,
         }
     }
-    w.tabs
-        .iter()
-        .map(|t| t.panes.as_ref().map_or(1, count))
-        .sum()
+
+    fn into_edit(self) -> anyhow::Result<PaneEdit> {
+        Ok(PaneEdit {
+            split: self.split.map(|s| SplitEdit {
+                vertical: s.vertical,
+                ratio: s.ratio,
+            }),
+            target: self.target.map(WorkspaceTarget::into_target).transpose()?,
+            active: self.active,
+        })
+    }
+}
+
+impl WorkspaceTabSpec {
+    fn of(edit: TabEdit) -> Self {
+        Self {
+            title: edit.title,
+            panes: edit.panes.into_iter().map(WorkspacePane::of).collect(),
+            sftp: edit.sftp.map(WorkspaceTarget::of),
+        }
+    }
+
+    fn into_edit(self) -> anyhow::Result<TabEdit> {
+        Ok(TabEdit {
+            title: self.title,
+            panes: self
+                .panes
+                .into_iter()
+                .map(WorkspacePane::into_edit)
+                .collect::<anyhow::Result<_>>()?,
+            sftp: self.sftp.map(WorkspaceTarget::into_target).transpose()?,
+        })
+    }
+}
+
+impl WorkspaceSpec {
+    fn of(edit: WorkspaceEdit) -> Self {
+        Self {
+            name: edit.name,
+            tabs: edit.tabs.into_iter().map(WorkspaceTabSpec::of).collect(),
+            active: edit.active,
+        }
+    }
+
+    fn into_edit(self) -> anyhow::Result<WorkspaceEdit> {
+        Ok(WorkspaceEdit {
+            name: self.name,
+            tabs: self
+                .tabs
+                .into_iter()
+                .map(WorkspaceTabSpec::into_edit)
+                .collect::<anyhow::Result<_>>()?,
+            active: self.active,
+        })
+    }
 }
 
 impl Vaelik {
@@ -215,8 +167,8 @@ impl Vaelik {
                 .map(|(wid, w)| WorkspaceView {
                     id: wid.to_string(),
                     rev: vault.get(wid).map_or(0, |i| i.rev),
-                    spec: spec_of(w),
-                    sessions: sessions(w),
+                    spec: WorkspaceSpec::of(WorkspaceEdit::of(w)),
+                    sessions: library::workspace_sessions(w),
                 })
                 .collect()
         })
@@ -226,26 +178,29 @@ impl Vaelik {
     pub fn create_workspace(&self, spec: WorkspaceSpec) -> Result<String, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let mut w = Workspace::default();
-            apply(&spec, &mut w)?;
-            Ok(self.app.vault().create(Data::Workspace(w))?.to_string())
+            let edit = spec.into_edit()?;
+            let wid = library::create_workspace(&mut self.app.vault(), edit)?;
+            Ok(wid.to_string())
         })?
     }
 
-    /// Returns the new revision. Fails if it changed since `rev`.
+    /// Returns the new revision. The tabs of `spec` take the place of those
+    /// of `base`, the spec as it was read: with it, one that was only renamed
+    /// since `rev` keeps its new name, and other tabs are a conflict.
     pub fn update_workspace(
         &self,
         id: String,
         rev: u64,
         spec: WorkspaceSpec,
+        base: Option<WorkspaceSpec>,
     ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let wid = super::vault::id(&id)?;
-            let mut vault = self.app.vault();
-            let mut w = vault.workspace(wid)?.clone();
-            apply(&spec, &mut w)?;
-            Ok(vault.update(wid, rev, Data::Workspace(w))?)
+            let edit = spec.into_edit()?;
+            let base = base.map(WorkspaceSpec::into_edit).transpose()?;
+            let rev = library::update_workspace(&mut self.app.vault(), wid, rev, edit, base)?;
+            Ok(rev)
         })?
     }
 
@@ -254,10 +209,8 @@ impl Vaelik {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let wid = super::vault::id(&id)?;
-            let mut vault = self.app.vault();
-            let mut w = vault.workspace(wid)?.clone();
-            w.name = name.trim().to_owned();
-            Ok(vault.update(wid, rev, Data::Workspace(w))?)
+            let rev = library::rename_workspace(&mut self.app.vault(), wid, rev, &name)?;
+            Ok(rev)
         })?
     }
 }
@@ -265,57 +218,34 @@ impl Vaelik {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vaelik_app::vault::proto::ItemId;
 
-    fn nowhere() -> WorkspaceTarget {
-        WorkspaceTarget {
-            host_id: None,
+    #[test]
+    fn a_workspace_goes_through_its_edit_and_back() {
+        let pane = |split, target, active| WorkspacePane {
+            split,
+            target,
+            active,
+        };
+        let on_host = WorkspaceTarget {
+            host_id: Some(ItemId::new().to_string()),
             address: None,
             user: None,
             port: None,
-        }
-    }
-
-    fn pane(host: Option<&str>) -> WorkspacePane {
-        WorkspacePane {
-            split: None,
-            target: Some(WorkspaceTarget {
-                host_id: host.map(str::to_owned),
-                ..nowhere()
-            }),
-            active: false,
-        }
-    }
-
-    #[test]
-    fn panes_go_through_their_preorder_and_back() {
-        let host = vaelik_app::vault::proto::ItemId::new().to_string();
-        let split = |vertical| WorkspacePane {
-            split: Some(WorkspaceSplit {
-                vertical,
-                ratio: 0.3,
-            }),
-            target: None,
-            active: false,
         };
-        // [local | [host / empty]]
+        let split = WorkspaceSplit {
+            vertical: true,
+            ratio: 0.3,
+        };
         let spec = WorkspaceSpec {
-            name: " Producción ".into(),
+            name: "Producción".into(),
             tabs: vec![
                 WorkspaceTabSpec {
                     title: Some("web".into()),
                     panes: vec![
-                        split(false),
-                        pane(None),
-                        split(true),
-                        WorkspacePane {
-                            active: true,
-                            ..pane(Some(&host))
-                        },
-                        WorkspacePane {
-                            split: None,
-                            target: None,
-                            active: false,
-                        },
+                        pane(Some(split), None, false),
+                        pane(None, Some(on_host), true),
+                        pane(None, None, false),
                     ],
                     sftp: None,
                 },
@@ -323,74 +253,16 @@ mod tests {
                     title: None,
                     panes: vec![],
                     sftp: Some(WorkspaceTarget {
+                        host_id: None,
                         address: Some("10.0.0.5".into()),
                         user: Some("deploy".into()),
                         port: Some(2222),
-                        ..nowhere()
                     }),
                 },
             ],
-            active: 7,
+            active: 1,
         };
-        let mut w = Workspace::default();
-        apply(&spec, &mut w).unwrap();
-        assert_eq!(w.name, "Producción");
-        assert_eq!(w.active, 1, "an index past the end is the last tab");
-        assert_eq!(sessions(&w), 4);
-        let back = spec_of(&w);
-        assert_eq!(back.tabs[0].panes, spec.tabs[0].panes);
-        assert_eq!(back.tabs[1], spec.tabs[1]);
-    }
-
-    #[test]
-    fn panes_nested_too_deep_are_invalid() {
-        let split = WorkspacePane {
-            split: Some(WorkspaceSplit {
-                vertical: false,
-                ratio: 0.5,
-            }),
-            target: None,
-            active: false,
-        };
-        let nested = |depth| WorkspaceSpec {
-            name: "x".into(),
-            tabs: vec![WorkspaceTabSpec {
-                title: None,
-                panes: vec![split.clone(); depth],
-                sftp: None,
-            }],
-            active: 0,
-        };
-        apply(&nested(32), &mut Workspace::default()).unwrap();
-        let e = apply(&nested(33), &mut Workspace::default()).unwrap_err();
-        let e = VaultError::from(e);
-        assert_eq!(e.kind, super::super::vault::VaultErrorKind::Invalid);
-        assert_eq!(e.message, "panes nested too deep");
-    }
-
-    #[test]
-    fn a_list_cut_short_ends_in_empty_panes() {
-        let spec = WorkspaceSpec {
-            name: "x".into(),
-            tabs: vec![WorkspaceTabSpec {
-                title: None,
-                panes: vec![WorkspacePane {
-                    split: Some(WorkspaceSplit {
-                        vertical: false,
-                        ratio: f64::NAN,
-                    }),
-                    target: None,
-                    active: false,
-                }],
-                sftp: None,
-            }],
-            active: 0,
-        };
-        let mut w = Workspace::default();
-        apply(&spec, &mut w).unwrap();
-        let split = w.tabs[0].panes.as_ref().unwrap().split.as_ref().unwrap();
-        assert_eq!(split.ratio, 0.5);
-        assert_eq!(split.first, PaneLayout::default());
-        assert_eq!(sessions(&w), 2);
+        let edit = spec.clone().into_edit().unwrap();
+        assert_eq!(WorkspaceSpec::of(edit), spec);
     }
 }

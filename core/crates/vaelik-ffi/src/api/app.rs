@@ -4,9 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
-use vaelik_app::vault::proto::{
-    Data, Group, Host, Protocol, Settings, Source, System, SystemSource,
-};
+use vaelik_app::library::{self, GroupEdit, HostEdit};
+use vaelik_app::vault::proto::{Protocol, Settings, Source};
 use vaelik_app::{App, DEFAULT_SCROLLBACK};
 use vaelik_import::ssh_config::Warning;
 
@@ -53,74 +52,6 @@ pub struct LiveWork {
 #[frb(opaque)]
 pub struct Vaelik {
     pub(crate) app: Arc<App>,
-}
-
-fn host_spec(h: &Host) -> HostSpec {
-    HostSpec {
-        label: h.label.clone(),
-        address: h.address.clone(),
-        group_id: h.group.map(|g| g.to_string()),
-        tags: h.tags.clone(),
-        notes: h.notes.clone(),
-        settings: SettingsSpec::from_settings(&h.settings),
-        favorite: h.favorite.is_some(),
-        system_code: h
-            .system
-            .as_ref()
-            .filter(|s| s.source == SystemSource::Manual)
-            .map(|s| s.code.clone()),
-    }
-}
-
-/// `next_favorite`: the place a host that becomes a favorite takes.
-fn apply_host(spec: &HostSpec, h: &mut Host, next_favorite: u32) -> anyhow::Result<()> {
-    h.label = spec.label.trim().to_owned();
-    h.address = spec.address.trim().to_owned();
-    h.group = opt_id(&spec.group_id)?;
-    h.tags = spec.tags.clone();
-    h.notes = spec.notes.clone().filter(|n| !n.is_empty());
-    h.favorite = match (spec.favorite, h.favorite) {
-        (false, _) => None,
-        (true, Some(at)) => Some(at),
-        (true, None) => Some(next_favorite),
-    };
-    let manual = h
-        .system
-        .as_ref()
-        .is_some_and(|s| s.source == SystemSource::Manual);
-    match &spec.system_code {
-        Some(code) => {
-            if !h.system.as_ref().is_some_and(|s| s.code == *code) || !manual {
-                h.system = Some(System {
-                    code: code.clone(),
-                    name: String::new(),
-                    source: SystemSource::Manual,
-                    evidence: String::new(),
-                    extra: h.system.take().map(|s| s.extra).unwrap_or_default(),
-                });
-            }
-        }
-        // Back to what connecting tells, next time.
-        None if manual => h.system = None,
-        None => {}
-    }
-    spec.settings.apply(&mut h.settings)
-}
-
-/// After the last favorite.
-fn next_favorite(vault: &vaelik_app::vault::Vault) -> u32 {
-    vault
-        .hosts()
-        .iter()
-        .filter_map(|(_, h)| h.favorite)
-        .max()
-        .map_or(0, |m| m + 1)
-}
-
-fn apply_group(spec: &GroupSpec, g: &mut Group) -> anyhow::Result<()> {
-    g.name = spec.name.trim().to_owned();
-    g.parent = opt_id(&spec.parent_id)?;
-    spec.settings.apply(&mut g.settings)
 }
 
 fn warning(w: Warning) -> ImportWarning {
@@ -381,7 +312,7 @@ impl Vaelik {
             Ok(HostDetail {
                 id,
                 rev,
-                spec: host_spec(h),
+                spec: HostSpec::of(HostEdit::of(h)),
                 effective: SettingsSpec::from_settings(&effective.settings),
                 origins: Settings::FIELDS
                     .iter()
@@ -431,15 +362,7 @@ impl Vaelik {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let hid = super::vault::id(&id)?;
-            let mut vault = self.app.vault();
-            let next = next_favorite(&vault);
-            let mut h = vault.host(hid)?.clone();
-            if h.favorite.is_some() == favorite {
-                return Ok(());
-            }
-            h.favorite = favorite.then_some(next);
-            let rev = vault.get(hid).map_or(0, |i| i.rev);
-            vault.update(hid, rev, Data::Host(h))?;
+            library::set_favorite(&mut self.app.vault(), hid, favorite)?;
             Ok(())
         })?
     }
@@ -449,34 +372,11 @@ impl Vaelik {
     pub fn order_favorites(&self, ids: Vec<String>) -> Result<(), VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let mut vault = self.app.vault();
             let ids = ids
                 .iter()
                 .map(|i| super::vault::id(i))
                 .collect::<anyhow::Result<Vec<_>>>()?;
-            let mut rest: Vec<_> = vault
-                .hosts()
-                .into_iter()
-                .filter(|(id, h)| h.favorite.is_some() && !ids.contains(id))
-                .map(|(id, h)| (h.favorite, id))
-                .collect();
-            rest.sort();
-            let order = ids
-                .iter()
-                .copied()
-                .chain(rest.into_iter().map(|(_, id)| id));
-            // All the places at once: a failure leaves the order as it was.
-            let mut changes = Vec::new();
-            for (at, hid) in order.enumerate() {
-                let mut h = vault.host(hid)?.clone();
-                if h.favorite == Some(at as u32) {
-                    continue;
-                }
-                h.favorite = Some(at as u32);
-                let rev = vault.get(hid).map_or(0, |i| i.rev);
-                changes.push((hid, rev, Data::Host(h)));
-            }
-            vault.update_all(changes)?;
+            library::order_favorites(&mut self.app.vault(), &ids)?;
             Ok(())
         })?
     }
@@ -516,11 +416,7 @@ impl Vaelik {
             let g = vault.group(gid)?;
             Ok(GroupDetail {
                 rev: vault.get(gid).map_or(0, |i| i.rev),
-                spec: GroupSpec {
-                    name: g.name.clone(),
-                    parent_id: g.parent.map(|p| p.to_string()),
-                    settings: SettingsSpec::from_settings(&g.settings),
-                },
+                spec: GroupSpec::of(GroupEdit::of(g)),
                 id,
             })
         })?
@@ -529,18 +425,17 @@ impl Vaelik {
     pub fn create_host(&self, spec: HostSpec) -> Result<String, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let mut vault = self.app.vault();
-            let mut h = Host::default();
-            apply_host(&spec, &mut h, next_favorite(&vault))?;
-            Ok(vault.create(Data::Host(h))?.to_string())
+            let edit = spec.into_edit()?;
+            let hid = library::create_host(&mut self.app.vault(), edit)?;
+            Ok(hid.to_string())
         })?
     }
 
-    /// Returns the new revision. Fails if the host changed since `rev`.
-    /// Saves `spec` over host `id` as read at `rev`. If it changed
-    /// meanwhile (connecting learned its system, another window) and
-    /// `base` is the spec as it was read, what this one changed goes over
-    /// what is there now: only a field both changed is a conflict.
+    /// Saves `spec` over host `id` as read at `rev`, and returns its new
+    /// revision. If it changed meanwhile (connecting learned its system,
+    /// another window) and `base` is the spec as it was read, what this one
+    /// changed goes over what is there now: only a field both changed is a
+    /// conflict.
     pub fn update_host(
         &self,
         id: String,
@@ -551,45 +446,38 @@ impl Vaelik {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let hid = super::vault::id(&id)?;
-            let mut vault = self.app.vault();
-            let next = next_favorite(&vault);
-            let mut h = vault.host(hid)?.clone();
-            let now = vault.get(hid).map_or(rev, |i| i.rev);
-            let (spec, rev) = match base {
-                Some(base) if now != rev => {
-                    let merged =
-                    HostSpec::merge(&base, spec, host_spec(&h)).ok_or_else(|| VaultError {
-                        kind: super::vault::VaultErrorKind::Conflict,
-                        message: format!(
-                            "host {hid} changed since revision {rev} where this edit changed it too"
-                        ),
-                    })?;
-                    (merged, now)
-                }
-                _ => (spec, rev),
-            };
-            apply_host(&spec, &mut h, next)?;
-            Ok(vault.update(hid, rev, Data::Host(h))?)
+            let edit = spec.into_edit()?;
+            let base = base.map(HostSpec::into_edit).transpose()?;
+            let rev = library::update_host(&mut self.app.vault(), hid, rev, edit, base)?;
+            Ok(rev)
         })?
     }
 
     pub fn create_group(&self, spec: GroupSpec) -> Result<String, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let mut g = Group::default();
-            apply_group(&spec, &mut g)?;
-            Ok(self.app.vault().create(Data::Group(g))?.to_string())
+            let edit = spec.into_edit()?;
+            let gid = library::create_group(&mut self.app.vault(), edit)?;
+            Ok(gid.to_string())
         })?
     }
 
-    pub fn update_group(&self, id: String, rev: u64, spec: GroupSpec) -> Result<u64, VaultError> {
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`.
+    pub fn update_group(
+        &self,
+        id: String,
+        rev: u64,
+        spec: GroupSpec,
+        base: Option<GroupSpec>,
+    ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let gid = super::vault::id(&id)?;
-            let mut vault = self.app.vault();
-            let mut g = vault.group(gid)?.clone();
-            apply_group(&spec, &mut g)?;
-            Ok(vault.update(gid, rev, Data::Group(g))?)
+            let edit = spec.into_edit()?;
+            let base = base.map(GroupSpec::into_edit).transpose()?;
+            let rev = library::update_group(&mut self.app.vault(), gid, rev, edit, base)?;
+            Ok(rev)
         })?
     }
 
@@ -818,8 +706,7 @@ impl Vaelik {
     ) {
         let gate = self.app.security().gate();
         super::security::connection(&gate, Some(&session.access), events, |sink| {
-            self.app
-                .open_serial(&session.term, path, line.line(None), sink);
+            self.app.open_serial(&session.term, path, line.line(), sink);
             Ok(())
         })
     }
@@ -1048,7 +935,7 @@ impl Vaelik {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vaelik_app::vault::proto::ItemId;
+    use vaelik_app::vault::proto::{Data, Group, Host, ItemId};
     use vaelik_measure::measured;
 
     /// The first thing Dart calls: an app opened from the Finder may then
@@ -1081,26 +968,20 @@ mod tests {
         assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
     }
 
-    /// UI-148: the core's part of reading the library, that the interface
-    /// waits for after each change. A release measurement, not a check:
-    /// `cargo test --release -p vaelik-ffi --lib at_scale -- --ignored --nocapture`.
-    /// What Dart makes of it is in `app/integration_test/ffi_test.dart`.
-    #[test]
-    #[ignore = "a measurement: run it in release"]
-    fn reading_the_library_at_scale() {
-        let dir = tempfile::tempdir().unwrap();
+    /// An app of its own in `dir`, with twenty groups, each inside the one
+    /// before up to four deep: what a host inherits is looked for all the
+    /// way up.
+    fn with_groups(dir: &std::path::Path) -> (Vaelik, Vec<ItemId>) {
         let local = vaelik_app::Local {
-            home: dir.path().into(),
+            home: dir.into(),
             user: "test".into(),
-            ssh_dir: dir.path().join("ssh"),
-            system_ssh_dir: dir.path().join("etc-ssh"),
+            ssh_dir: dir.join("ssh"),
+            system_ssh_dir: dir.join("etc-ssh"),
             agent: None,
         };
         let ui = Vaelik {
-            app: Arc::new(App::open_as(dir.path(), local).unwrap()),
+            app: Arc::new(App::open_as(dir, local).unwrap()),
         };
-        // Twenty groups, each inside the one before up to four deep: what a
-        // host inherits is looked for all the way up.
         let mut groups: Vec<ItemId> = Vec::new();
         for i in 0..20 {
             let group = Group {
@@ -1110,21 +991,36 @@ mod tests {
             };
             groups.push(ui.app.vault().create(Data::Group(group)).unwrap());
         }
-        let mut made = 0;
+        (ui, groups)
+    }
+
+    /// Adds hosts, spread over `groups`, until there are `n`.
+    fn fill(ui: &Vaelik, groups: &[ItemId], n: usize) {
+        let more = (ui.hosts().len()..n)
+            .map(|i| {
+                let host = Host {
+                    label: format!("web-{i}"),
+                    address: format!("web-{i}.example.com"),
+                    group: Some(groups[i % groups.len()]),
+                    ..Host::default()
+                };
+                (ItemId::new(), Data::Host(host))
+            })
+            .collect();
+        ui.app.vault().create_all(more).unwrap();
+    }
+
+    /// UI-148: the core's part of reading the library, that the interface
+    /// waits for after each change. A release measurement, not a check:
+    /// `cargo test --release -p vaelik-ffi --lib -- --ignored --nocapture --test-threads=1 at_scale`.
+    /// What Dart makes of it is in `app/integration_test/ffi_test.dart`.
+    #[test]
+    #[ignore = "a measurement: run it in release"]
+    fn reading_the_library_at_scale() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ui, groups) = with_groups(dir.path());
         for n in [1_000, 5_000, 10_000] {
-            let more = (made..n)
-                .map(|i| {
-                    let host = Host {
-                        label: format!("web-{i}"),
-                        address: format!("web-{i}.example.com"),
-                        group: Some(groups[i % groups.len()]),
-                        ..Host::default()
-                    };
-                    (ItemId::new(), Data::Host(host))
-                })
-                .collect();
-            ui.app.vault().create_all(more).unwrap();
-            made = n;
+            fill(&ui, &groups, n);
             let best = (0..5)
                 .map(|_| {
                     let start = std::time::Instant::now();
@@ -1138,6 +1034,71 @@ mod tests {
             let what = format!("the core's read of {n} hosts, microseconds");
             measured("UI-148", &what, best.as_micros());
             assert!(best < std::time::Duration::from_secs(5), "{best:?}");
+        }
+    }
+
+    /// AR-102: the longest that the interface's thread stands still in
+    /// `hosts` and `groups` while another one writes and imports: both wait
+    /// for the vault, and then read it. Over 8 ms, half a frame, is for
+    /// whoever reads the figure to weigh; the limit here is only for what
+    /// hangs. It runs as [`reading_the_library_at_scale`] does.
+    #[test]
+    #[ignore = "a measurement: run it in release"]
+    fn waiting_for_the_library_at_scale() {
+        use std::thread::{self, sleep};
+        use std::time::{Duration, Instant};
+        const IMPORTED: usize = 1_000;
+        // Between two of each: a thread that takes the vault again at once
+        // may keep the other one out, which nobody's hands do.
+        const REST: Duration = Duration::from_millis(1);
+
+        let dir = tempfile::tempdir().unwrap();
+        let (ui, groups) = with_groups(dir.path());
+        for n in [2_000, 10_000] {
+            fill(&ui, &groups, n);
+            let config = dir.path().join(format!("config-{n}"));
+            let text: String = (0..IMPORTED)
+                .map(|i| format!("Host new-{n}-{i}\n  HostName new-{i}.example.com\n"))
+                .collect();
+            std::fs::write(&config, text).unwrap();
+            let config = config.to_str().unwrap();
+            let id = ui.hosts()[0].id.clone();
+
+            let (hosts, groups) = thread::scope(|s| {
+                let writer = s.spawn(|| {
+                    let write = || {
+                        for favorite in [true, false].repeat(15) {
+                            ui.set_favorite(id.clone(), favorite).unwrap();
+                            sleep(REST);
+                        }
+                    };
+                    write();
+                    let report = ui.import_ssh_config(Some(config.into()), None).unwrap();
+                    assert_eq!(report.created as usize, IMPORTED);
+                    write();
+                });
+                let mut longest = (Duration::ZERO, Duration::ZERO);
+                while !writer.is_finished() {
+                    let start = Instant::now();
+                    let hosts = ui.hosts();
+                    longest.0 = longest.0.max(start.elapsed());
+                    let start = Instant::now();
+                    let read = ui.groups();
+                    longest.1 = longest.1.max(start.elapsed());
+                    // Refused, they would answer at once with nothing.
+                    assert!(hosts.len() >= n && read.len() >= groups.len());
+                    sleep(REST);
+                }
+                writer.join().unwrap();
+                longest
+            });
+            for (what, longest) in [("hosts", hosts), ("groups", groups)] {
+                let what =
+                    format!("the longest wait for {what}, {n} hosts and writing, microseconds");
+                measured("AR-102", &what, longest.as_micros());
+                assert!(longest > Duration::ZERO, "nothing was read");
+                assert!(longest < Duration::from_secs(1), "{what}: {longest:?}");
+            }
         }
     }
 }

@@ -4,8 +4,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/keys.dart';
 import '../l10n/l10n.dart';
-import '../terminal/keys.dart';
 
 const _held = Mods.shift | Mods.ctrl | Mods.alt | Mods.superKey;
 

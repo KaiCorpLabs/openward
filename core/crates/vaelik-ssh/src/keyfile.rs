@@ -1143,4 +1143,248 @@ mod tests {
             assert!(padded(&bytes, None).is_none(), "{len}");
         }
     }
+
+    /// Any file may be picked as a key. Never with a passphrase: a changed
+    /// key may ask for as many rounds as are allowed, and each case would
+    /// take minutes.
+    mod hostile {
+        use super::*;
+        use proptest::collection::vec;
+        use proptest::prelude::*;
+        use proptest::sample::{Index, select};
+
+        fn magnitude(scalar: &[u8]) -> &[u8] {
+            let zeros = scalar.iter().take_while(|&&b| b == 0).count();
+            &scalar[zeros..]
+        }
+
+        /// Places of a file, and what is put there: a byte, or its end.
+        fn edits() -> impl Strategy<Value = Vec<(Index, Option<u8>)>> {
+            let put = prop_oneof![
+                8 => select(&b"ABYZabyz0189+/=-:, \n"[..]).prop_map(Some),
+                8 => any::<u8>().prop_map(Some),
+                1 => Just(None),
+            ];
+            vec((any::<Index>(), put), 1..4)
+        }
+
+        fn edited(bytes: &[u8], edits: &[(Index, Option<u8>)]) -> Vec<u8> {
+            let mut out = bytes.to_vec();
+            for (at, put) in edits {
+                if out.is_empty() {
+                    break;
+                }
+                let at = at.index(out.len());
+                match put {
+                    Some(byte) => out[at] = *byte,
+                    None => out.truncate(at),
+                }
+            }
+            out
+        }
+
+        /// The key file `name`, changed in its text and, if it is PEM, in
+        /// what its base64 holds, which most changes to the text would only
+        /// make impossible to decode.
+        fn changed(name: &str, edits: &[(Index, Option<u8>)]) -> Vec<String> {
+            let text = fixture(name);
+            let mut out = vec![String::from_utf8_lossy(&edited(text.as_bytes(), edits)).into()];
+            if let Some(block) = Pem::find(&text) {
+                let headers: String = block
+                    .headers
+                    .iter()
+                    .map(|(name, value)| format!("{name}: {value}\n"))
+                    .collect();
+                let body = BASE64.encode(&edited(&block.der().unwrap(), edits));
+                let label = block.label;
+                out.push(format!(
+                    "-----BEGIN {label}-----\n{headers}{body}\n-----END {label}-----\n"
+                ));
+            }
+            out
+        }
+
+        /// Read or refused; if read, with nothing left to open and a scalar
+        /// that is not too short.
+        fn read_or_refused(text: &str) -> Result<(), TestCaseError> {
+            let _ = says_rsa(text);
+            if let Ok(key) = decode_secret_key(text, None) {
+                prop_assert!(!key.is_encrypted());
+                if let Some(ecdsa) = key.key_data().ecdsa() {
+                    prop_assert!(magnitude(ecdsa.private_key_bytes()).len() >= 24);
+                }
+            }
+            Ok(())
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            /// Of any length and however many zeros it starts with: a short
+            /// one is refused, one written as OpenSSH does is read, and what
+            /// is read is the number that was there.
+            #[test]
+            fn a_scalar_is_read_as_it_is_or_refused(
+                (name, size) in select(&[
+                    ("ecdsa-p256-short", 32),
+                    ("ecdsa-p384-short", 48),
+                    ("ecdsa-p521-short", 66),
+                ][..]),
+                zeros in prop_oneof![2 => 0..=1usize, 1 => 0..=8usize],
+                rest in vec(any::<u8>(), 0..=62),
+            ) {
+                // 66 bytes and its sign at most, and some more.
+                let mut scalar = vec![0; zeros];
+                scalar.extend(rest);
+                let number = magnitude(&scalar);
+                let text = scalar_pem(name, &scalar, Cipher::None);
+                let key = from_openssh(text.as_bytes());
+                prop_assert_eq!(key.is_ok(), decode_secret_key(&text, None).is_ok());
+
+                // An `mpint`: a zero before it only if it would be negative.
+                let mpint = match scalar.as_slice() {
+                    [0, next, ..] => *next >= 0x80,
+                    [first, ..] => *first < 0x80,
+                    [] => false,
+                };
+                if number.len() < 24 {
+                    prop_assert!(key.is_err());
+                } else if mpint && number.len() <= size {
+                    prop_assert!(key.is_ok(), "{:?}", key);
+                }
+                if let Ok(key) = key {
+                    let bytes = key.key_data().ecdsa().unwrap().private_key_bytes();
+                    prop_assert_eq!(bytes.len(), size);
+                    prop_assert_eq!(magnitude(bytes), number);
+                }
+            }
+
+            #[test]
+            fn any_text_is_refused(text in vec(
+                prop_oneof![
+                    select(&[
+                        "-----BEGIN ", "-----END ", "PRIVATE KEY-----", "OPENSSH ", "RSA ", "EC ",
+                        "ENCRYPTED ", "DSA ", "Proc-Type: 4,ENCRYPTED\n", "DEK-Info: ",
+                        "AES-128-CBC,", "DES-EDE3-CBC,", "00112233445566778899AABBCCDDEEFF",
+                        "b3BlbnNzaC1rZXktdjEA", "AAAABG5vbmU", "MIIB", "PuTTY-User-Key-File-3: ",
+                        "ssh-ed25519", "ssh-rsa", "Encryption: ", "none", "aes256-cbc",
+                        "Public-Lines: ", "Private-Lines: ", "Private-MAC: ", "99999999999", "\n",
+                        "\r\n", "=",
+                    ][..]).prop_map(str::to_owned),
+                    "[ -~]{0,16}",
+                    "[\\u{0}-\\u{ffff}]{0,3}",
+                ],
+                0..48,
+            ).prop_map(|p| p.concat())) {
+                let _ = says_rsa(&text);
+                prop_assert!(decode_secret_key(&text, None).is_err());
+            }
+
+            /// No change to the file does without its passphrase.
+            #[test]
+            fn a_changed_protected_key_does_not_open_without_its_passphrase(
+                name in select(&[
+                    "ecdsa-p256-short-aes256-ctr",
+                    "ecdsa-p256-short-aes256-gcm",
+                    "formats/ec-aes128.openssl",
+                    "formats/ec-des3.openssl",
+                    "formats/ec-aes256-scrypt.pk8",
+                    "formats/ec-des3-sha1.pk8",
+                    "formats/ec-pbes1-des-md5.pk8",
+                    "formats/ec-pkcs12-3des.pk8",
+                    "formats/rsa-aes128.openssl",
+                    "formats/rsa-aes256-sha256.pk8",
+                    "formats/putty-ecdsa_p256.ppk",
+                    "formats/putty-ed25519.ppk",
+                    "formats/putty-rsa_3072-v2.ppk",
+                ][..]),
+                edits in edits(),
+            ) {
+                for text in changed(name, &edits) {
+                    let _ = says_rsa(&text);
+                    prop_assert!(decode_secret_key(&text, None).is_err());
+                }
+            }
+
+            /// What is read by hand: it splits what it was given, and loses
+            /// nothing.
+            #[test]
+            fn any_bytes_are_split_or_refused(
+                bytes in vec(
+                    prop_oneof![
+                        select(&[SEQUENCE, OID, OCTET_STRING, 0, 1, 8, 0x80, 0x81, 0x82, 0x84][..]),
+                        any::<u8>(),
+                    ],
+                    0..64,
+                ),
+                tail in vec(any::<u8>(), 0..8),
+                n in 1..=16u8,
+            ) {
+                prop_assert!(check_pkcs8(&bytes).is_err());
+                for tag in [SEQUENCE, OID, OCTET_STRING] {
+                    if let Some((held, rest)) = element(tag, &bytes) {
+                        prop_assert_eq!(bytes[0], tag);
+                        let head = bytes.len() - held.len() - rest.len();
+                        prop_assert!((2..=6).contains(&head), "{}", head);
+                        prop_assert_eq!(&bytes[head..], [held, rest].concat());
+                    }
+                }
+                for block in [8, 16] {
+                    if let Some(data) = unpadded(&bytes, block) {
+                        let padding = &bytes[data.len()..];
+                        prop_assert!((1..=block).contains(&padding.len()));
+                        prop_assert!(padding.iter().all(|&b| usize::from(b) == padding.len()));
+                        prop_assert!(bytes.starts_with(data));
+                    }
+                }
+
+                // And what is well made is read.
+                let mut whole = vec![SEQUENCE, 0x84];
+                whole.extend((bytes.len() as u32).to_be_bytes());
+                whole.extend(&bytes);
+                whole.extend(&tail);
+                prop_assert_eq!(element(SEQUENCE, &whole), Some((&bytes[..], &tail[..])));
+                let mut padded = bytes.clone();
+                padded.extend(std::iter::repeat_n(n, usize::from(n)));
+                prop_assert_eq!(unpadded(&padded, 16), Some(&bytes[..]));
+            }
+        }
+
+        // Fewer of these: each one read is a multiplication on the curve.
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(64))]
+
+            #[test]
+            fn a_changed_key_is_read_or_refused(
+                name in select(&[
+                    "ecdsa-p256-short",
+                    "ecdsa-p384-short",
+                    "ecdsa-p521-short",
+                    "formats/ec.openssl",
+                    "formats/ec.pk8",
+                    "formats/ed25519.pk8",
+                ][..]),
+                edits in edits(),
+            ) {
+                for text in changed(name, &edits) {
+                    read_or_refused(&text)?;
+                }
+            }
+        }
+
+        // And of these, whose numbers are long, without optimizing.
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(24))]
+
+            #[test]
+            fn a_changed_rsa_key_is_read_or_refused(
+                name in select(&["formats/rsa.openssl", "formats/rsa.pk8"][..]),
+                edits in edits(),
+            ) {
+                for text in changed(name, &edits) {
+                    read_or_refused(&text)?;
+                }
+            }
+        }
+    }
 }

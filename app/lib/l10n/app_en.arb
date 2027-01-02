@@ -516,6 +516,7 @@
   "hostsNoTagMatches": "No tags match.",
   "hostsPickTags": "Filter by tag",
   "jumpInvalid": "Type the jump as user@host:port.",
+  "keyLockedMeanwhile": "The vault locked before this was confirmed. Check the list of keys: the change may have been made.",
   "keyMenu": "Menu",
   "logAddressUnclear": "The log does not make clear which address it connected to. Type it yourself to connect.",
   "logsHitsInLogs": "{total, plural, =1{1 match} other{{total} matches}} in {logs, plural, =1{1 log} other{{logs} logs}}",
@@ -1053,6 +1054,9 @@
     }
   },
   "logUnsave": "Stop keeping",
+  "logUnsaveDeleted": "The log was deleted: it was past the limits in Settings.",
+  "logUnsaveDeletesAction": "Stop keeping and delete",
+  "logUnsaveDeletesBody": "It is past the limits in Settings: if you stop keeping it, it is deleted now. This cannot be undone.",
   "logViewerEmpty": "Open a log from the Session logs page.",
   "logs": "Session logs",
   "logsAll": "All",
@@ -2202,7 +2206,7 @@
   "warnFeatureGeneral": "{feature} did not come along.",
   "warnGroupCycle": "The group {group} was inside itself: it is now at the top level.",
   "warnHostChain": "Termius’s host chains did not come along: add the jumps by hand on each host.",
-  "warnIncludeTooDeep": "Include nested too deep{at}.",
+  "warnIncludeTooDeep": "Include nested too deep, in a loop or with too many files{at}.",
   "warnIncomplete": "{host}: part of its data could not be read and it comes in incomplete. Check its port, user and key.",
   "warnJumpItself": "{alias} jumps through itself: it is kept without that jump.",
   "warnJumpLossy": "{alias} jumps through {jump}, which is not an imported host: it is kept as an address, without its keys or its route.",
@@ -2688,5 +2692,417 @@
     }
   },
   "sharedConnection": "Shared",
-  "sharedConnectionInfo": "The sessions of this server go over this one connection, without asking again in each"
+  "sharedConnectionInfo": "The sessions of this server go over this one connection, without asking again in each",
+  "vigiaSessions": "Sessions",
+  "vigiaTools": "Tools",
+  "vigiaSpaces": "Spaces",
+  "vigiaNoSessions": "No open sessions yet",
+  "vigiaNoSessionsBody": "Open a local terminal or choose a host to get started. Terminals and file browsers you leave open will appear here.",
+  "vigiaProtect": "Protect the vault",
+  "vigiaFiles": "Files",
+  "vigiaRecent": "Recent",
+  "vigiaActive": "Active session",
+  "vigiaClosed": "Session ended",
+  "vigiaReconnecting": "Reconnecting",
+  "vigiaQuickAction": "Quick connect",
+  "vigiaViewHosts": "View hosts",
+  "vigiaViewSpaces": "View workspaces",
+  "vigiaSuggested": "Get started",
+  "vigiaLastHost": "Last connection",
+  "vigiaWelcomeTitle": "Welcome to Vaelik",
+  "vigiaFirstSteps": "Save a host, import your SSH configuration or open a local terminal.",
+  "vigiaNothingSaved": "Star a host to keep it handy here.",
+  "vigiaNothingRecent": "Your recent connections will appear here.",
+  "vigiaInSession": "In session",
+  "vigiaDetails": "Host details",
+  "vigiaHideDetails": "Hide details",
+  "vigiaHostImage": "Change landscape",
+  "vigiaAutoImage": "Match environment",
+  "vigiaLandscapeSummit": "Summit",
+  "vigiaLandscapeBeacon": "Lighthouse",
+  "vigiaLandscapeSunset": "Sunset",
+  "vigiaLandscapeObservatory": "Observatory",
+  "vigiaLandscapeIsland": "Island",
+  "vigiaLandscapeIce": "Glacier",
+  "vigiaCopySsh": "Copy SSH destination",
+  "vigiaCopiedSsh": "SSH destination copied",
+  "vigiaMoreSessions": "View sessions",
+  "vigiaFavoriteHost": "Favorite host",
+  "vigiaOpenTab": "Go to tab",
+  "vigiaHostCount": "{count, plural, =1{1 host} other{{count} hosts}}",
+  "@vigiaHostCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaQuickHint": "user@server:port",
+  "vigiaImport": "Import",
+  "vigiaNoSpace": "Save tabs together to open them in one step.",
+  "vigiaLocalHost": "Shell on this computer",
+  "vigiaResumeFiles": "Resume browsing",
+  "vigiaHostsSearch": "Name, user or destination",
+  "vigiaHostSort": "Sort hosts",
+  "vigiaLibraryOrder": "Library order",
+  "vigiaAddress": "Server",
+  "vigiaNotConnected": "No previous connections",
+  "vigiaShowFilters": "Filter hosts",
+  "vigiaAllEnvs": "All environments",
+  "vigiaNoMatches": "Change the filters or try a different search.",
+  "vigiaNameAsc": "Name A to Z",
+  "vigiaNameDesc": "Name Z to A",
+  "vigiaByEnvironment": "By environment",
+  "vigiaNewConnection": "New connection",
+  "vigiaCopyFailed": "Could not copy the destination.",
+  "vigiaShowTools": "Show tools",
+  "vigiaHideTools": "Hide tools",
+  "vigiaFocus": "Focus mode",
+  "vigiaLeaveFocus": "Exit focus mode",
+  "vigiaToolsTitle": "Terminal tools",
+  "vigiaManage": "Manage snippets",
+  "vigiaHistoryEmpty": "Commands for this destination will appear here.",
+  "vigiaInsert": "Insert into terminal",
+  "vigiaInsertOnly": "Inserted without pressing Enter.",
+  "vigiaReview": "Review before inserting",
+  "vigiaReviewLines": "Review line breaks. The shell may run part of the text when you paste it.",
+  "vigiaNoHistory": "No recent commands",
+  "vigiaToolsWait": "Tools will be available when the session is ready.",
+  "vigiaHistoryOff": "Command history is off on this computer.",
+  "vigiaConnectionInfo": "Connection details",
+  "vigiaSessionActions": "Session actions",
+  "vigiaNoSnippetBody": "Keep commands you use frequently within reach.",
+  "vigiaTerminalSize": "Font size",
+  "vigiaShortHistory": "History",
+  "vigiaWorkspacesActions": "Workspace actions",
+  "vigiaSettingsTerminal": "Terminal settings",
+  "vigiaNewSpace": "New workspace",
+  "vigiaOpenSpace": "Open workspace",
+  "vigiaChooseTargets": "Choose the hosts to open in new tabs. Saving the workspace does not start any connections.",
+  "vigiaWorkspacesIntro": "Arrange sessions in tabs and panes. Check each destination and environment before opening them together.",
+  "vigiaReviewSpace": "New sessions will open alongside your existing ones. Check the destinations before continuing.",
+  "vigiaSpaceMissing": "Deleted hosts will not connect. Their panes will be empty and their file tabs will be skipped.",
+  "vigiaSpaceChanged": "This workspace has changed. Open it again to review the destinations.",
+  "vigiaSpaceNumber": "Tab {number}",
+  "@vigiaSpaceNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaAdditionalTargets": "{count, plural, =1{1 more destination} other{{count} more destinations}}",
+  "@vigiaAdditionalTargets": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaSaveTabs": "Save tabs",
+  "vigiaSpacesEmpty": "Create a workspace from your hosts or save your open tabs to restore their layout.",
+  "vigiaNoTargets": "Add a host to your library to select it here.",
+  "vigiaFavoriteNote": "show this host on Start",
+  "vigiaSnippetGuide": "Use {keys} to choose a snippet. Check the destination and whether Enter will be added before running it. The terminal sidebar only inserts text.",
+  "@vigiaSnippetGuide": {
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaSnippetChanged": "The selected session is no longer active. Choose a destination again.",
+  "vigiaInsertText": "Insert",
+  "vigiaSendText": "Send",
+  "vigiaOnboardTitle": "Your SSH terminal",
+  "vigiaOnboardIntro": "Your vault stores your keys and connections. Choose how to protect it on this computer.",
+  "vigiaPlainConfirm": "Continue without encrypting the vault?",
+  "vigiaPlainWarning": "Anyone with access to your user files will be able to read your data. You can go back and choose an encrypted option.",
+  "vigiaStartRecovery": "Recover with your kit",
+  "vigiaLockedBody": "Enter your vault password to return to Vaelik.",
+  "vigiaRecoveryHelp": "Use the recovery kit you saved when you protected your vault.",
+  "vigiaAccountPreview": "Account and Sync · Demo",
+  "vigiaRecipients": "Broadcast recipients",
+  "vigiaBroadcastCount": "Broadcast · {on}/{total}",
+  "@vigiaBroadcastCount": {
+    "placeholders": {
+      "on": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaLeaveBroadcast": "Exit",
+  "vigiaOrganization": "Organization",
+  "vigiaAnotherLocal": "Another local terminal",
+  "vigiaMoreSettings": "More options",
+  "vigiaMoveHere": "Move a tab here",
+  "vigiaRepeatSession": "Same destination",
+  "vigiaSplitTitle": "Open in this pane",
+  "vigiaResumeSession": "Return to session",
+  "vigiaPalettePrompt": "Search hosts, tabs or commands…",
+  "vigiaNewTo": "New connection to {host}",
+  "@vigiaNewTo": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaPaletteRun": "Run",
+  "vigiaPaletteNoMatch": "Try a different name or address.",
+  "vigiaTabAt": "Tab {n}",
+  "@vigiaTabAt": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaCancelled": "Connection cancelled",
+  "vigiaUntrusted": "You declined the key for {host}. Vaelik cancelled the connection without saving the key.",
+  "@vigiaUntrusted": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaBackHosts": "Back to Hosts",
+  "vigiaCheckTarget": "Review destination",
+  "vigiaCheckAddress": "Check the address and port before reconnecting.",
+  "vigiaDenied": "Identity could not be verified",
+  "vigiaCancelledNote": "The attempt was stopped. You can reconnect whenever you like.",
+  "vigiaCloseGroup": "Close tab and its {count} panes",
+  "@vigiaCloseGroup": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaCloseTabNamed": "Close “{tab}” tab",
+  "@vigiaCloseTabNamed": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaWholeTabNamed": "Close “{tab}” tab with {count} panes",
+  "@vigiaWholeTabNamed": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaClosePrompt": "Close {count, plural, =1{this tab} other{all {count} tabs}}?",
+  "@vigiaClosePrompt": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaCloseAffected": "{panes, plural, =1{1 pane} other{{panes} panes}} with {sessions, plural, =1{1 active session} other{{sessions} active sessions}} will close.",
+  "@vigiaCloseAffected": {
+    "placeholders": {
+      "panes": {
+        "type": "int"
+      },
+      "sessions": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaReopenNotice": "Reopening the layout starts new connections. Running processes may stop.",
+  "vigiaReopenLayout": "Reopen with new connections",
+  "vigiaCloseShortcut": "Close active pane or unsplit tab",
+  "vigiaClosePanePrompt": "Close “{name}” pane?",
+  "@vigiaClosePanePrompt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaCloseTabPrompt": "Close “{name}” tab?",
+  "@vigiaCloseTabPrompt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaMenuSession": "Session",
+  "vigiaMenuPane": "Pane",
+  "vigiaMoveTabLeft": "Move tab left",
+  "vigiaMoveTabRight": "Move tab right",
+  "vigiaGoLeft": "Focus left pane",
+  "vigiaGoRight": "Focus right pane",
+  "vigiaGoUp": "Focus pane above",
+  "vigiaGoDown": "Focus pane below",
+  "vigiaLocalPort": "Local port",
+  "vigiaServerPort": "Remote port",
+  "vigiaDestinationPort": "Destination port",
+  "vigiaTunnelIntroLocal": "Open a port on this computer to reach a service through SSH.",
+  "vigiaTunnelIntroRemote": "Make a service reachable from this computer available on the server.",
+  "vigiaTunnelIntroProxy": "Create a SOCKS5 proxy on this computer. The SSH host connects to the destinations each app chooses.",
+  "vigiaTunnelHost": "SSH host",
+  "vigiaTunnelComplete": "Choose a host and enter both ports and the destination.",
+  "vigiaTunnelPorts": "Enter both ports and the destination.",
+  "vigiaTunnelProxy": "Choose a host and enter the local port.",
+  "vigiaTunnelListen": "Enter a local port for the proxy.",
+  "vigiaOpenWithHost": "Open when connecting to the host",
+  "vigiaSnippetEditor": "Choose how to send the command. Saving it does not run it.",
+  "vigiaSnippetMode": "When sending",
+  "vigiaSnippetReview": "Insert for review",
+  "vigiaSnippetExecute": "Run when sent",
+  "vigiaSnippetReviewNote": "Vaelik inserts the text without adding Enter. Check line breaks before pasting.",
+  "vigiaSnippetExecuteNote": "Vaelik adds Enter to the command. Check the recipients before sending.",
+  "vigiaSnippetNoTargets": "Choose a destination when sending. This step only saves the snippet.",
+  "vigiaSnippetPreview": "{count, plural, =1{1 recipient in the current session} other{{count} recipients in the current session}}",
+  "@vigiaSnippetPreview": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaCommandExample": "uptime",
+  "vigiaLogSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
+  "@vigiaLogSessions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaRecordings": "{count, plural, =1{1 recording} other{{count} recordings}}",
+  "@vigiaRecordings": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaWithRecording": "Recorded",
+  "vigiaLogsRecords": "Each session keeps its destination, time and duration. Only recordings store what appears on screen.",
+  "vigiaLogsSeparate": "Command history is managed separately. Exported recordings may contain data visible in the terminal and are stored outside the vault.",
+  "vigiaLogsDelete": "Closed session entries and their recordings will be deleted, including saved ones. Open sessions, command history and exported files will remain. This cannot be undone.",
+  "vigiaLogsNoRecording": "Only session details were saved. There is no recording to play or export.",
+  "vigiaEmptyTunnels": "Connect a port on this computer to a service through an SSH host.",
+  "vigiaNoTunnelHosts": "Add an SSH host or import your configuration to create your first tunnel.",
+  "vigiaEmptyIdentity": "Save a username and keys shared by several hosts.",
+  "vigiaEmptyKeys": "Generate a key pair or import a key you already use to connect.",
+  "vigiaNoSpaceHosts": "Add a host or open a session to save your first workspace.",
+  "vigiaSaveLayout": "Save the tabs and panes you have open now.",
+  "vigiaSnippetVariables": "Use {example} to ask for a value when sending the command.",
+  "@vigiaSnippetVariables": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaBuiltins": "Destination variables",
+  "vigiaSnippetSecrets": "Keep secrets out of the command. Vaelik saves the text exactly as written.",
+  "vigiaBuild": "{version} · Build {build}",
+  "@vigiaBuild": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaNewsTitle": "Your workspace",
+  "vigiaNewsBody": "Resume a session from Home. In Hosts, select a row to check the server and environment before connecting. In the terminal, open Tools to insert a snippet or check your history.",
+  "vigiaNewsReport": "To report a problem, go to Settings › About Vaelik. You can review and copy a diagnostic report there.",
+  "vigiaNewsOlder": "View earlier changes",
+  "vigiaLogsOff": "No recording",
+  "vigiaLogsPlay": "Open recording",
+  "vigiaLogsHere": "Open at this point",
+  "vigiaLogsSearch": "Search commands and text in recordings",
+  "vigiaLogsSearchNote": "Search covers recorded text only. You can play back recordings from tmux, GNU Screen or Mosh, but you cannot search their text.",
+  "vigiaLogsSaved": "Saved sessions are kept even when the time or storage limit is reached.",
+  "vigiaLogsExpiry": "The oldest sessions may be removed sooner if you reach the storage limit. Saved sessions are kept.",
+  "vigiaImportIntro": "Review the hosts before you save them. The original file stays intact and passwords are skipped.",
+  "vigiaImportFile": "Choose file…",
+  "vigiaImportDrop": "You can also drop a file or folder here. Vaelik detects the format.",
+  "vigiaImportFormats": "CSV, PuTTY, KiTTY, MobaXterm, SecureCRT and Tabby",
+  "vigiaImportGuide": "How to export your data",
+  "vigiaImportBackups": "To restore a .vaelik backup, go to Settings › Security. Restoring requires an empty vault.",
+  "vigiaImportOne": "Choose a single file or folder to review its contents.",
+  "vigiaImportUnavailable": "The system file picker could not open. Try again or drop the file here.",
+  "vigiaImportNone": "No supported configurations were found on this computer.",
+  "vigiaPreviewPick": "{selected} of {total} to import",
+  "@vigiaPreviewPick": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaContrastText": "Default terminal text against its background · {ratio}:1. Meets the 4.5:1 target.",
+  "@vigiaContrastText": {
+    "placeholders": {
+      "ratio": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaContrastLow": "Default terminal text against its background · {ratio}:1. Below the 4.5:1 target.",
+  "@vigiaContrastLow": {
+    "placeholders": {
+      "ratio": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaSnippetParameters": "{count, plural, =1{1 variable} other{{count} variables}}",
+  "@vigiaSnippetParameters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vigiaGuideStart": "Getting started",
+  "vigiaGuideGo": "Go to Start",
+  "vigiaGuideConnect": "Enter a server address or save a host.",
+  "vigiaGuideImport": "Import hosts",
+  "vigiaGuideImportHint": "Review your SSH configuration or an export from another app.",
+  "vigiaGuideRestore": "Restore a backup",
+  "vigiaGuideRestoreHint": "Recover your Vaelik data before adding any hosts.",
+  "vigiaGuidePersonalize": "Choose appearance",
+  "vigiaGuideTheme": "Choose how Vaelik looks",
+  "vigiaGuideShortcuts": "Keyboard shortcuts",
+  "vigiaSetupVault": "Create password and kit",
+  "vigiaPrepareKit": "Prepare kit",
+  "vigiaCheckKit": "Check your kit",
+  "vigiaCheckKitHint": "Enter groups 3 and 12 from the copy you saved to check that you can read it.",
+  "vigiaVaultScope": "Your vault protects hosts, keys, credentials, history, recent connections and logs. Vaelik copies external SSH files only at your request.",
+  "vigiaVaultCompatibility": "Confirming the kit enables encryption. Older versions will be unable to open the vault. Vaelik will not create an unencrypted copy.",
+  "vigiaSystemBody": "Vaelik will run a command on “{name}” to read /etc/os-release and identify the system. It will run now if connected and on future connections. You can turn this off in the host settings.",
+  "@vigiaSystemBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vigiaSystemEnable": "Enable detection",
+  "vigiaHostChanged": "The host changed. Reopen the details to review the destination."
 }

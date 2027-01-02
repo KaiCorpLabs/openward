@@ -1,4 +1,5 @@
 import hashlib
+import os
 import pathlib
 import re
 import subprocess
@@ -19,7 +20,20 @@ BUILT = {
 SENT = ["linux-aarch64.tar.gz", "linux-x86_64.tar.gz", "macos.dmg", "windows-x64.zip"]
 
 
-def draft(tag, version=VERSION, without=()):
+# What `gh release view` answers; of the rest, only what it was asked.
+GH = """#!/bin/sh
+if [ "$2" = view ]; then
+  [ -z "$OUT" ] || echo "$OUT"
+  [ -z "$ERR" ] || echo "$ERR" >&2
+  exit "$CODE"
+fi
+echo "asked: $2 $3"
+"""
+
+
+def draft(tag, version=VERSION, without=(), github=None):
+    """`github` is the answer about the release that there is: its output, its
+    error and its exit code. Without it, nothing is asked."""
     with tempfile.TemporaryDirectory() as tmp:
         for folder, names in BUILT.items():
             for name in names:
@@ -28,9 +42,17 @@ def draft(tag, version=VERSION, without=()):
                 path = pathlib.Path(tmp, folder, f"Vaelik-{version}-{name}")
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(name)
-        return subprocess.run(
-            ["bash", HERE / "draft-release.sh", tag, tmp, "--dry-run"], capture_output=True, text=True
-        )
+        command = ["bash", HERE / "draft-release.sh", tag, tmp]
+        env = dict(os.environ)
+        if github is None:
+            command.append("--dry-run")
+        else:
+            gh = pathlib.Path(tmp, "bin", "gh")
+            gh.parent.mkdir()
+            gh.write_text(GH)
+            gh.chmod(0o755)
+            env |= dict(zip(("OUT", "ERR", "CODE"), github), PATH=f"{gh.parent}:{env['PATH']}")
+        return subprocess.run(command, capture_output=True, text=True, env=env)
 
 
 class DraftRelease(unittest.TestCase):
@@ -60,6 +82,21 @@ class DraftRelease(unittest.TestCase):
         for tag in ("v99.0.0", "nightly", "vault"):
             with self.subTest(tag=tag):
                 self.assertEqual(draft(tag).returncode, 1)
+
+    def test_what_there_is_in_github(self):
+        tag = f"v{VERSION}"
+        for github, asked in (
+            (("", "release not found", "1"), f"asked: create {tag}"),
+            (("true", "", "0"), f"asked: upload {tag}"),
+            (("false", "", "0"), None),
+            # An answer that fails is not one that says there is none.
+            (("", "HTTP 502: Bad Gateway", "1"), None),
+            (("", "", "0"), None),
+        ):
+            with self.subTest(github=github):
+                run = draft(tag, github=github)
+                self.assertEqual(re.findall("^asked: .*", run.stdout, re.M), [asked] if asked else [])
+                self.assertEqual(run.returncode, 0 if asked else 1, run.stderr)
 
 
 if __name__ == "__main__":

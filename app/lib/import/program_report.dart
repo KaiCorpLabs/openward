@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/errors.dart' show showAnswerNotice;
 import '../identities/identities.dart' show namesText;
 import '../l10n/l10n.dart';
 import '../src/rust/api/programs.dart';
+import '../ui/notices.dart' show showAnswerNotice;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'programs.dart';

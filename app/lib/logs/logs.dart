@@ -7,13 +7,18 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
+import '../core/format.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
-import '../home/start_page.dart' show durationText;
 import '../l10n/app_localizations.dart';
 import '../l10n/formats.dart';
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
+
+/// Count session metadata and captured output separately. The space used
+/// is the recording files, not the number of commands in the history.
+String sessionCounts(AppLocalizations l, LogsUsage usage) =>
+    '${l.vigiaLogSessions(usage.entries)} · ${l.vigiaRecordings(usage.recorded)}';
 
 class LogsNotifier extends Notifier<List<LogEntry>> {
   StreamSubscription<String?>? _changes;
@@ -136,6 +141,35 @@ class LogsConfigNotifier extends Notifier<LogsConfig> {
 final logsConfigProvider = NotifierProvider<LogsConfigNotifier, LogsConfig>(
   LogsConfigNotifier.new,
 );
+
+/// Whether the limits in [config] delete [e] as soon as it is not a saved one.
+/// Among [all] of them, it is what the core does (`past_limits`, in its
+/// logs/mod.rs): those older than the days kept, then the oldest until the
+/// space fits, and never a saved one nor one that goes on.
+bool expiresUnsaved(
+  LogEntry e,
+  List<LogEntry> all,
+  LogsConfig config, {
+  DateTime? now,
+}) {
+  final days = config.keepDays;
+  final max = config.maxBytes.toInt();
+  final cutoff =
+      (now ?? DateTime.now()).millisecondsSinceEpoch -
+      days * Duration.millisecondsPerDay;
+  // The room of one that goes on counts once it ends.
+  final over = all.where((o) => o.end != LogEnd.open).toList()
+    ..sort((a, b) => _newestFirst(b, a));
+  var total = over.fold(0, (sum, o) => sum + o.bytes.toInt());
+  for (final o in over) {
+    if (o.saved && o.id != e.id) continue;
+    final old = days > 0 && (o.endedMs ?? o.startedMs).toInt() < cutoff;
+    final goes = old || (max > 0 && total > max);
+    if (o.id == e.id) return goes;
+    if (goes) total -= o.bytes.toInt();
+  }
+  return false;
+}
 
 /// The newest recorded session of a place, as the recent connections
 /// name it (`host:<id>`, `address:<label>`, `local`).

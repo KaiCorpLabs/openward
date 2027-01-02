@@ -1,22 +1,22 @@
 # Camino a la Community y a la beta de pago
 
-- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`. La versión y la distribución se actualizaron el 1 de enero de 2027, con la beta de escritorio `0.5.0-beta.1+41`. [Estado y procedencia de los paquetes](estado.md).
-- **Base:** [ADR-010: decisiones vigentes](../adr/ADR-010-monorepo-go-supabase.md), [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67), [lanzamiento](lanzamiento.md) y [plan móvil](movil.md).
+- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/hesperialabs/vaelik/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`. La versión y la distribución se actualizaron el 1 de enero de 2027, con la beta de escritorio `0.5.0-beta.1+41`. [Estado y procedencia de los paquetes](estado.md).
+- **Base:** [ADR-010: decisiones vigentes](../adr/ADR-010-monorepo-go-supabase.md), [plan maestro #67](https://github.com/hesperialabs/vaelik/issues/67), [lanzamiento](lanzamiento.md) y [plan móvil](movil.md).
 - **Historia:** plan iniciado el 2026-11-06. Las versiones y estimaciones de las cinco etapas se conservan como mapa del trabajo, no como fechas ni como medida del trabajo restante.
 
 ## Objetivo
 
 La **Community** es el cliente completo gratuito en local, sin cuenta, en Flutter con núcleo Rust. La sync E2EE alojada es el servicio de pago: **4,99 €/mes o 49 €/año, con 14 días sin tarjeta**. No se ofrecen backends de almacenamiento propio ni un servidor autoalojable.
 
-La salida que coordina #67 es una **beta con pago activo**, condicionada a cuenta/sync reales, móvil, operación, distribución, revisión legal y auditoría. La secuencia anterior de lanzar escritorio, después móvil y finalmente cobro queda como antecedente; no acredita ninguna publicación ni permite omitir puertas. El desarrollo Android/iOS ya está integrado en main mediante [#69](https://github.com/KaiCorpLabs/openward/pull/69), con dispositivos físicos, firma y tiendas pendientes.
+La salida que coordina #67 es una **beta con pago activo**, condicionada a cuenta/sync reales, móvil, operación, distribución, revisión legal y auditoría. La secuencia anterior de lanzar escritorio, después móvil y finalmente cobro queda como antecedente; no acredita ninguna publicación ni permite omitir puertas. El desarrollo Android/iOS ya está integrado en main mediante [#69](https://github.com/hesperialabs/vaelik/pull/69), con dispositivos físicos, firma y tiendas pendientes.
 
-La dirección confirmada es **un monorepo** para Flutter, Rust y **Go mínimo**, con **Supabase gestionado para Auth y datos**. Edge Functions es una alternativa secundaria. Hay un único proyecto de producción por ahora; el proveedor de alojamiento está previsto para Go, sin despliegue. Sustituye el plan de identidad KaiCorp autoalojada, proxy OIDC propio, infraestructura propia y backend en otro repositorio. El contrato de autenticación/callbacks, posesión, recuperación y revocación sigue abierto en [#62](https://github.com/KaiCorpLabs/openward/issues/62).
+La dirección confirmada es **un monorepo** para Flutter, Rust y **Go mínimo**, con **Supabase gestionado para Auth y datos**. Edge Functions es una alternativa secundaria. Hay un único proyecto de producción por ahora; el servicio Go sigue sin desplegarse. La cuenta de Vaelik y su infraestructura son independientes y se gestionan bajo Hesperia Labs. El contrato de autenticación/callbacks, posesión, recuperación y revocación sigue abierto en [#62](https://github.com/hesperialabs/vaelik/issues/62).
 
 ## Qué acredita el estado actual
 
 | Nivel | Evidencia y límite |
 |---|---|
-| **Integrado en main** | Cliente local, vault con cifrado opcional y base Android/iOS de [#69](https://github.com/KaiCorpLabs/openward/pull/69). La [CI del 13 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502) pasó 19 trabajos. El motor de sincronización y el servidor Go siguen pendientes de integración. |
+| **Integrado en main** | Cliente local, vault con cifrado opcional y base Android/iOS de [#69](https://github.com/hesperialabs/vaelik/pull/69). La [CI del 13 de diciembre](https://github.com/hesperialabs/vaelik/actions/runs/49135295502) pasó 19 trabajos. El motor de sincronización y el servidor Go siguen pendientes de integración. |
 | **Probado localmente, sin publicar** | Motor, Go, lógica de suscripciones y pantallas de cuenta/sync en copias aisladas; recorrido entre dos vaults, ensayos móviles y conexión Go de lectura con TLS verificado. La CI completa de una revisión local anterior no acredita el último árbol ni su integración con main actual. |
 | **Aplicado en Supabase** | Proyecto gestionado de producción, 11 tablas privadas con RLS habilitada y forzada, sin lectura para clientes `anon`/`authenticated`, login de backend limitado y helper privado de sesión. Esto no prueba aislamiento ante un backend comprometido ni un servicio desplegado. |
 | **Pendiente** | Identidad Auth sintética con custodia segura; registro/login, logout y revocación alojados con JWT aún vigente; posesión/enrolamiento, recuperación y exclusión criptográfica. API cerrada (`design_pending`). Tampoco se han acreditado checkout real, operación, firma, auditoría o dispositivos físicos. |
@@ -25,11 +25,11 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
 
 ## Puerta de salida
 
-- Dos semanas como cliente SSH principal en macOS, Windows y Linux, más las puertas personales de [#37](https://github.com/KaiCorpLabs/openward/issues/37) y físicas/visuales de [#33](https://github.com/KaiCorpLabs/openward/issues/33).
+- Dos semanas como cliente SSH principal en macOS, Windows y Linux, más las puertas personales de [#37](https://github.com/hesperialabs/vaelik/issues/37) y físicas/visuales de [#33](https://github.com/hesperialabs/vaelik/issues/33).
 - Usuario externo: cuenta nueva, vault protegido/importación, trial/compra, alta autorizada de segundo equipo y sync; recuperación en un tercero conforme al contrato, sin equiparar login a posesión de claves.
 - Tres dispositivos × 10.000 ediciones convergen al 100 % contra backend de pruebas y relay real; offline, conflictos, reintentos y crash no pierden escrituras confirmadas.
 - Logout y revocación alojados deniegan el mismo JWT todavía válido en las rutas aplicables; un dispositivo con claves previas exige resolver también rotación/exclusión criptográfica, no solo denegar el API.
-- Matriz escritorio↔móvil, pagos, restauración de backups, instalación/actualización, revisión externa y legal documentadas sobre una candidata exacta; [#42](https://github.com/KaiCorpLabs/openward/issues/42) recoge el go/no-go explícito.
+- Matriz escritorio↔móvil, pagos, restauración de backups, instalación/actualización, revisión externa y legal documentadas sobre una candidata exacta; [#42](https://github.com/hesperialabs/vaelik/issues/42) recoge el go/no-go explícito.
 
 ## Etapas
 
@@ -38,7 +38,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
 | 1 | 0.3.4 y siguientes | [Lo básico completo](#etapa-1--lo-básico-completo) (P0–P7) | ~9 |
 | 2 | 0.4 | [El vault cifrado](#etapa-2--v04-el-vault-cifrado) ([v0.4.md](v0.4.md), D0–D8) | ~9 |
 | 3 | 0.5 | [El motor de sync](#etapa-3--v05-el-motor-de-sync) (S1 y S4–S6) | ~3,5 |
-| 4 | 0.6 | [Servidor y cuentas](#etapa-4--v06-servidor-y-cuentas-de-kaicorp-labs) (C1–C6) | ~5 |
+| 4 | 0.6 | [Servidor y cuentas](#etapa-4--v06-servidor-y-cuentas-de-vaelik) (C1–C6) | ~5 |
 | 5 | 0.7 | [Abierto: el servidor en producción](#etapa-5--v07-abierto-el-servidor-en-producción) (M1–M3) | ~1,5 |
 
 **Los números de las etapas 3 a 5 son los del plan, no los de lo que se publica.** La 0.5.0-beta.1 es la primera con el nombre Vaelik ([notas](../notas/v0.5.md)) y no lleva el motor de sync, que irá en una versión posterior.
@@ -50,7 +50,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
 **Lo que ya está:**
 - hosts y grupos con herencia, etiquetas, entornos y el sistema de cada servidor;
 - identidades, claves (generar, importar e instalar en el servidor) y known hosts;
-- pestañas, paneles, broadcast y workspaces;
+- pestañas, paneles, difusión y workspaces;
 - SFTP de doble panel con permisos y archivos ocultos;
 - túneles L/R/D, saltos, proxy HTTP/SOCKS5, ProxyCommand, agent forwarding, variables de entorno e intercambio de claves poscuántico;
 - snippets con variables, terminal local, paleta, historial, conexión viva con tmux persistente y registros de sesión;
@@ -261,7 +261,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
   - si el prompt pide un secreto, o la pantalla no muestra lo tecleado (no hay eco);
   - si la línea se editó con flechas o Tab;
   - si el shell ya sugiere tras el cursor (fish, zsh-autosuggestions);
-  - con el historial apagado o mientras se hace broadcast;
+  - con el historial apagado o mientras se usa la difusión;
   - para una línea que empieza con espacio.
 - **La IA:** una `SuggestionSource` más cuando llegue (fase 3).
 - **Pruebas:**
@@ -314,7 +314,7 @@ Novedades, notas, guía de prueba en los tres sistemas, accesibilidad y galería
 - **Notas** de la 0.3.4-beta.1 en [las de la 0.3](../notas/v0.3.md), y en [la guía](prueba-v0.3.md) los puntos 24 a 30, que se prueban en los tres sistemas.
 - **Accesibilidad:** la prueba recorre también el diálogo de una regla de resaltado, «Nueva clave» en una llave de seguridad y un snippet en varios hosts. Encontró que los interruptores de las reglas no tenían nombre para un lector de pantalla, y ya lo tienen.
 - **Galería:** el terminal de cada tema enseña el resaltado, y Ajustes › Terminal sale en cada tema.
-- **La beta 0.3.4-beta.1** (2026-11-07): la etiqueta `v0.3.4-beta.1`, el borrador de la release que deja la CI con los paquetes de los tres sistemas, y el `.dmg` en el cask `openward` de `kaicorplabs/tap`. Su borrador no se publica: el paquete de Windows tenía AM-1, y la 0.3.4-beta.2 lo sustituye con los arreglos de D0.
+- **La beta 0.3.4-beta.1** (2026-11-07): la etiqueta `v0.3.4-beta.1`, el borrador de la release que deja la CI con los paquetes de los tres sistemas, y el `.dmg` en el cask histórico `openward`. Su borrador no se publica: el paquete de Windows tenía AM-1, y la 0.3.4-beta.2 lo sustituye con los arreglos de D0.
 
 ## Etapa 2 · v0.4, el vault cifrado
 
@@ -323,13 +323,13 @@ El plan de la [v0.4](v0.4.md) tal cual (D0–D8), con tres ajustes que salen de 
 - **Desbloqueo en los tres sistemas:** Windows Hello y el llavero de Linux (libsecret) entran en la v0.4, no después. La Community sale en los tres.
 - **Claves en el Secure Enclave (Touch ID)** junto al desbloqueo con Touch ID en D4. Si el llavero con biometría exige firmar con Developer ID, la cuenta de desarrollador de Apple hará falta antes del lanzamiento, aunque la notarización siga para entonces.
 
-La [configuración inicial](../../spec/vault-onboarding-v1.md) permite cifrar con contraseña maestra y kit, cifrar con el llavero del dispositivo o continuar sin cifrar. Esta última opción se incorporó en [#87](https://github.com/KaiCorpLabs/openward/pull/87). El paquete de recuperación de cuenta sigue requiriendo contraseña y kit.
+La [configuración inicial](../../spec/vault-onboarding-v1.md) permite cifrar con contraseña maestra y kit, cifrar con el llavero del dispositivo o continuar sin cifrar. Esta última opción se incorporó en [#87](https://github.com/hesperialabs/vaelik/pull/87). El paquete de recuperación de cuenta sigue requiriendo contraseña y kit.
 
 La [guía de pruebas](prueba-v0.4.md) recoge las migraciones personales, una semana de uso cifrado y la recuperación independiente de #37. La autenticación física y la revisión de maquetas siguen en #33.
 
 ## Etapa 3 · v0.5, el motor de sync
 
-**Seguimiento:** [#38](https://github.com/KaiCorpLabs/openward/issues/38); contrato #62, UX #64 y seguridad #65. Hay implementación y pruebas locales sin publicar: no está integrado en main y no cierra este hito.
+**Seguimiento:** [#38](https://github.com/hesperialabs/vaelik/issues/38); contrato #62, UX #64 y seguridad #65. Hay implementación y pruebas locales sin publicar: no está integrado en main y no cierra este hito.
 
 El motor de [ADR-005](../adr/ADR-005-sync-por-registros-de-dispositivo.md), sin backends de almacenamiento propio. Hasta el 2026-11-13 esta etapa era «sync con tu almacenamiento» y traía los backends gratuitos (carpeta, S3 y WebDAV). Se quitaron al decidir que toda la sync es de pago y alojada ([revisión de ADR-005](../adr/ADR-005-sync-por-registros-de-dispositivo.md#revisión-del-2026-11-13)): el único backend es el servidor de la etapa 4.
 
@@ -348,16 +348,16 @@ Sigue yendo antes del servidor por dos razones:
 - **La sync no se enciende en la app hasta la etapa 4,** porque no hay backend que elegir. S4 y S5 se construyen y se prueban contra el backend de pruebas, y C5 las conecta a la cuenta.
 - **Qué se sincroniza por defecto:** todo el vault (hosts, grupos, identidades, claves y contraseñas guardadas, snippets, túneles y workspaces). El historial y los registros se quedan en cada equipo; sincronizarlos será opcional y más adelante.
 
-## Etapa 4 · v0.6, servidor y cuentas de KaiCorp Labs
+## Etapa 4 · v0.6, servidor y cuentas de Vaelik
 
-El título conserva su ancla histórica. La identidad vigente es **Supabase Auth gestionado para OpenWard**; no depende de una cuenta previa de KaiCorp ni de su antigua identidad autoalojada. [ADR-010](../adr/ADR-010-monorepo-go-supabase.md) sustituye ese diseño.
+El alta, el inicio de sesión, la verificación del correo y la recuperación de la cuenta se diseñan para **Supabase Auth en el proyecto propio de Vaelik**. La configuración del servicio pertenece a Hesperia Labs. El modo local se mantiene completo y disponible sin conexión. Véase el [ADR-010](../adr/ADR-010-monorepo-go-supabase.md).
 
 ### Responsabilidades
 
 - **Supabase:** identidad y persistencia gestionadas. Un solo proyecto de producción por ahora; los ensayos locales desechables no son otro proyecto de staging. Aislamiento de datos, migraciones y permisos se revisan en #39/#40/#65.
 - **Go mínimo en el monorepo:** autorización de dispositivos y sync, sesiones vigentes, relay, entitlement y webhooks que necesiten autoridad de servidor; no duplicar Auth ni abrir directamente las tablas privadas para conseguir una prueba positiva.
 - **Rust:** vault, cifrado, firmas y convergencia. La contraseña maestra y el kit no salen del dispositivo. Edge Functions queda como alternativa secundaria para piezas acotadas, sin un segundo backend paralelo.
-- **Flutter:** cuenta, dispositivos, estado de sync y plan de #64, con el mismo núcleo en escritorio y móvil. Su implementación local aún requiere integración revisada con main.
+- **Flutter:** cuenta, dispositivos, estado de sync y plan de #64, con el mismo núcleo en escritorio y móvil. La interfaz se implementará sobre el contrato propio de Vaelik.
 
 ### Cuenta, dispositivo y recuperación
 
@@ -376,11 +376,11 @@ El helper de sesión aplicado en Supabase es una comprobación acotada; no acred
 | C3 | Registro/login, dispositivo, logout/revocación, paquete de cuenta y borrado | #39/#62/#65; Auth alojado aún sin validar |
 | C4 | Relay put/get/list/watch, cursores, cuotas, límites, aislamiento A/B y entitlement | #38/#39/#63; prueba contra relay real |
 | C5 | Cuenta, alta de equipo, sync/conflictos y plan en Flutter; uso/exportación locales disponibles | #64; onboarding alojado y matriz escritorio↔móvil pendientes |
-| C6 | Integración exacta de cliente/Go/Supabase, convergencia y pruebas antes de abrir servicios | #39/#42; el proveedor de alojamiento previsto sin despliegue |
+| C6 | Integración exacta de cliente/Go/Supabase, convergencia y pruebas antes de abrir servicios | #39/#42; despliegue del servicio Go pendiente |
 
 ## Etapa 5 · v0.7, abierto: el servidor en producción
 
-**Seguimiento:** [#40](https://github.com/KaiCorpLabs/openward/issues/40). Supabase gestionado ya tiene el esquema indicado arriba; el runtime Go en el proveedor de alojamiento aún no está desplegado. No hay servicio de sync abierto ni cobros activos.
+**Seguimiento:** [#40](https://github.com/hesperialabs/vaelik/issues/40). Supabase gestionado ya tiene el esquema indicado arriba; queda por desplegar el servicio Go de Vaelik. No hay servicio de sync abierto ni cobros activos.
 
 | # | Hito actualizado | Evidencia necesaria |
 |---|---|---|
@@ -409,7 +409,7 @@ Decisiones confirmadas, reconciliadas el 2026-11-14 con #62/#67 y [ADR-010](../a
 2. Monorepo único con Flutter escritorio/móvil, núcleo Rust y servidor Go mínimo. Sustituye el repositorio backend separado.
 3. Supabase gestionado para Auth/datos, un proyecto de producción por ahora; Edge Functions como alternativa secundaria.
 4. Precio **4,99 €/mes o 49 €/año** y prueba **14 días sin tarjeta**. No quedan por decidir precio ni duración.
-5. el proveedor de alojamiento previsto para Go, aún sin desplegar. No hay obligación vigente de infraestructura propia ni identidad KaiCorp autoalojada.
+5. El alojamiento del servicio Go de Vaelik sigue pendiente de despliegue.
 6. Android/iOS forman parte del producto sincronizado y son puerta del pago. #67 fija la beta con pago desde la salida, condicionada a toda la evidencia; no promete una fecha ni acredita distribución móvil.
 
 La revisión anterior que exigía servidor privado fuera de este repositorio queda como historia en ADR-006/007. La conciliación de licencias/publicación sigue pendiente; este cambio solo publica documentación.
@@ -423,7 +423,7 @@ Esta ancla conserva los enlaces existentes; las diez propuestas originales ya no
 - Inicio exacto del trial, fiscalidad, vendedor, mercados, retención/gracia y rutas de pago por tienda.
 - Enrolamiento/posesión, recuperación remota, generaciones/rotación y exclusión criptográfica de dispositivos revocados.
 - Contrato/callbacks por plataforma y qué datos sincronizar. Inventario inicial: hosts, grupos, identidades, claves exportables/contraseñas guardadas, snippets, túneles y workspaces; historial, grabaciones, ajustes por equipo y archivos externos requieren exclusión/inclusión explícita. Hardware: solo referencias/públicas, nunca privadas.
-- Configuración operativa de el proveedor de alojamiento/Supabase, aislamiento de ensayos, restauración y soporte; licencia, marca y revisión legal antes de publicar.
+- Configuración operativa del servicio Go y del proyecto de Supabase, aislamiento de ensayos, restauración y soporte; licencia, marca y revisión legal antes de publicar.
 
 Se conservan como historia las elecciones de etapa 1 y las puertas del vault. El registro/login de cuenta no sustituye el desbloqueo del vault; no se promete recuperación por correo ni exclusión criptográfica por denegar un token.
 

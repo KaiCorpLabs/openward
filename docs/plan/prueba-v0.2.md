@@ -1,43 +1,27 @@
 # Prueba de la v0.2
 
+> **Histórico:** guía de la 0.2; la de hoy es la de la [0.5](prueba-v0.5.md). El estado vigente está en [estado.md](estado.md).
+
 La puerta de salida de la [v0.2](v0.2.md) es esta: el equipo usa OpenWard dos semanas como único cliente, también para transferencias y túneles, y no quedan fallos que bloqueen el trabajo. Esta guía explica cómo instalar la beta, qué probar y cómo informar. Lo que trae está en las [notas de la versión](../notas/v0.2.md).
 
 ## Instalar
 
 Los paquetes salen de la CI, y el de macOS también de Homebrew. (Desde la 0.3 la CI corre en local y las releases solo traen el de macOS: lo de Linux y Windows está en la [guía de la 0.3](prueba-v0.3.md#instalar).)
-- **Con Homebrew (macOS):** el cask `openward` de `kaicorplabs/tap`, que también trae las betas siguientes. Lo explica la sección de macOS.
+- **Homebrew histórico (macOS).** Esta guía describe la versión 0.2. Para instalar Vaelik hoy, usa la [guía de escritorio](prueba-v0.5.md).
 - **De una release:** en GitHub, **Releases**, el borrador o la beta `v0.2.0-beta.N`, con los tres paquetes.
 - **De una ejecución:** **Actions → CI**, la semanal o una lanzada con «Run workflow». Baja el artefacto `OpenWard-macOS`, `OpenWard-Linux` u `OpenWard-Windows`. El de Linux sale en cada push.
 
 ### macOS 13 o posterior (Apple silicon e Intel)
 
-Lo más cómodo es Homebrew. Una vez, añade el tap y confía en él:
+El tap de esta versión es histórico. Sus [instrucciones originales](https://github.com/hesperialabs/vaelik/blob/ca42aa3001b3e6bff5c23a4889ae7b17849e8500/docs/plan/prueba-v0.2.md#L14-L30) corresponden a OpenWard 0.2.
 
-```bash
-brew tap kaicorplabs/tap && brew trust kaicorplabs/tap
-```
-
-Después, instala:
-
-```bash
-brew install --cask openward
-```
-
-Y con cada beta nueva, actualiza:
-
-```bash
-brew upgrade --cask openward
-```
-
-Si ya tenías OpenWard en Aplicaciones (la alfa, por ejemplo), llévala antes a la Papelera: Homebrew no instala encima de una app que no puso él, y tus datos no se pierden.
-
-Sin Homebrew, abre `OpenWard-<versión>-macos.dmg` y arrastra OpenWard a Aplicaciones. Para crear el `.dmg` desde el repositorio:
+Para probar el paquete guardado, abre `OpenWard-<versión>-macos.dmg` y arrastra OpenWard a Aplicaciones. Para crear el `.dmg` desde el repositorio:
 
 ```bash
 app/tool/package-macos.sh
 ```
 
-De las dos formas, la primera vez hay que dejarla abrir. No está firmada ni notarizada, así que macOS se niega a abrirla:
+La primera vez hay que dejarla abrir. No está firmada ni notarizada, así que macOS se niega a abrirla:
 1. Intenta abrirla una vez.
 2. Ve a **Ajustes del Sistema → Privacidad y seguridad**.
 3. Pulsa **Abrir igualmente**.

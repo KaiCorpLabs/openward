@@ -3,12 +3,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/highlight_rules.dart';
+import 'package:vaelik/core/palette.dart';
 import 'package:vaelik/src/rust/api/session.dart' show TerminalSession;
 import 'package:vaelik/src/rust/api/session.dart' as core show TermFrame;
 import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/frame.dart';
 import 'package:vaelik/terminal/highlight.dart';
-import 'package:vaelik/terminal/palette.dart';
 import 'package:vaelik/terminal/renderer.dart';
 
 import 'measure.dart';

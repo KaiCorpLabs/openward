@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/address.dart';
 import 'package:vaelik/core/connection.dart';
-import 'package:vaelik/core/errors.dart';
 import 'package:vaelik/core/local_documents.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/core/providers.dart';
@@ -20,6 +19,7 @@ import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/ui/notices.dart';
 import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
@@ -97,10 +97,12 @@ class Core extends FakeVaelik {
   Future<List<QuarantineView>> retryQuarantine() async {
     // ignore: only_throw_errors
     if (failure case final e?) throw e;
-    return damaged = [
+    damaged = [
       for (final i in damaged)
         if (!mended.contains(i.key)) i,
     ];
+    if (mended.any((key) => key.startsWith('row:'))) tellChange();
+    return damaged;
   }
 
   @override
@@ -113,10 +115,12 @@ class Core extends FakeVaelik {
     if (keys.contains('document:history')) {
       documents.remove(LocalDocument.history);
     }
-    return damaged = [
+    damaged = [
       for (final i in damaged)
         if (!keys.contains(i.key)) i,
     ];
+    if (keys.any((key) => key.startsWith('row:'))) tellChange();
+    return damaged;
   }
 
   bool get _historyAside => damaged.any((i) => i.key == 'document:history');
@@ -376,7 +380,6 @@ void main() {
       ..hostErrors = {}
       ..mended.add('row:1')
       ..hostList = const [_web];
-    c.read(libraryProvider.notifier).refresh();
     await c.read(quarantineProvider.notifier).retry();
     expect(c.read(tabsProvider).sessions.map((s) => s.hostId), ['web']);
     expect(core.calls, ['resume web vaelik-2']);

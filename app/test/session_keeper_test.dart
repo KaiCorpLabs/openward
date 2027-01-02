@@ -14,7 +14,6 @@ import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/tabs/tabs.dart';
-import 'package:vaelik/tunnels/tunnels.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
@@ -200,12 +199,12 @@ void main() {
       expect(text, '1 túnel abierto');
       // Cut, it needs the app awake to come back; not to wait for its host.
       core.tunnelList = [_tunnel(TunnelStateKind.reconnecting)];
-      ref.read(tunnelBoardProvider).refresh();
-      await tester.pump();
+      core.tunnelEvents.add(true);
+      await tester.pump(const Duration(milliseconds: 60));
       expect(told, [1]);
       core.tunnelList = [_tunnel(TunnelStateKind.waiting)];
-      ref.read(tunnelBoardProvider).refresh();
-      await tester.pump();
+      core.tunnelEvents.add(true);
+      await tester.pump(const Duration(milliseconds: 60));
       expect(told, [1, 0]);
       await endPhone(tester);
     });

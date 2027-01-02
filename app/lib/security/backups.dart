@@ -5,14 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
-import '../keys/keys.dart';
 import '../src/rust/api/backups.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../settings/setting_row.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'failure.dart';
@@ -262,7 +265,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
       }
     });
     final app = ref.read(vaelikProvider);
-    final container = ProviderScope.containerOf(context, listen: false);
+    final changes = ref.read(vaultChangesProvider.notifier);
     final l = context.l10n;
     var leftOut = 0;
     var kept = true;
@@ -276,15 +279,15 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
         if (mounted) setState(() => preview = result);
       } else {
         if (restoring) {
-          await app.restoreVaultBackup(
-            path: widget.path,
-            credential: credential.text,
-            useKit: useKit,
-            expectedDigest: preview!.digest,
-            confirmed: ack,
+          await changes.write(
+            (app) => app.restoreVaultBackup(
+              path: widget.path,
+              credential: credential.text,
+              useKit: useKit,
+              expectedDigest: preview!.digest,
+              confirmed: ack,
+            ),
           );
-          container.invalidate(libraryProvider);
-          container.invalidate(keysProvider);
         } else {
           leftOut = await app.exportVaultBackup(
             path: widget.path,
