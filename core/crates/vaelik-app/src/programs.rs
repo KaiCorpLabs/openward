@@ -29,6 +29,7 @@ use vaelik_vault::proto::{
 };
 use zeroize::Zeroizing;
 
+use crate::App;
 use crate::keys::algorithm;
 use crate::local::Local;
 use crate::private_file::{self, For};
@@ -1799,6 +1800,32 @@ impl Aside {
                 private_file::create(&self.path, &bytes, self.who)
             }
         }
+    }
+}
+
+impl App {
+    /// Other programs' data on this computer, ready to import.
+    pub fn installed_programs(&self) -> Vec<vaelik_import::detect::Found> {
+        vaelik_import::detect::installed(&self.local.home)
+    }
+
+    /// Reads another program's file or folder, recognizing whose it is;
+    /// Termius's data, as `termius` says.
+    pub fn read_program(
+        &self,
+        path: &Path,
+        termius: vaelik_import::detect::TermiusKey,
+    ) -> Result<Read, vaelik_import::detect::Error> {
+        let (program, bundle) = vaelik_import::detect::read(path, termius)?;
+        Ok(read(program, bundle, &self.local))
+    }
+
+    pub fn preview_program(&self, read: &Read) -> Preview {
+        preview(&self.vault(), read)
+    }
+
+    pub fn import_program(&self, read: &Read, choice: &Choice) -> Result<Report, Error> {
+        apply(&mut self.vault(), &self.local, read, choice)
     }
 }
 
