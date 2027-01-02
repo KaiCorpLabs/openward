@@ -336,6 +336,15 @@ void main() {
   });
 
   group('the keys', () {
+    /// As when the pane is built, which is in a frame: what it leaves for
+    /// after it waits for one.
+    Future<void> follow(WidgetTester tester) async {
+      keys.followActive();
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+    }
+
     testWidgets('move among the files, and Esc leaves none chosen', (
       tester,
     ) async {
@@ -359,21 +368,15 @@ void main() {
       await bench(tester);
       beside.requestFocus();
       await tester.pump();
-      keys.followActive();
-      await tester.pump();
-      await tester.pump();
+      await follow(tester);
       expect(beside.hasPrimaryFocus, isTrue, reason: 'it is the other side');
       c.focus(Side.remote);
-      keys.followActive();
-      await tester.pump();
-      await tester.pump();
+      await follow(tester);
       expect(places.list.hasPrimaryFocus, isTrue);
       // Each piece of news builds the pane again.
       beside.requestFocus();
       await tester.pump();
-      keys.followActive();
-      await tester.pump();
-      await tester.pump();
+      await follow(tester);
       expect(beside.hasPrimaryFocus, isTrue);
     });
 
@@ -383,9 +386,7 @@ void main() {
       await tester.pump();
       path.start();
       c.focus(Side.remote);
-      keys.followActive();
-      await tester.pump();
-      await tester.pump();
+      await follow(tester);
       expect(places.list.hasFocus, isFalse);
     });
   });
