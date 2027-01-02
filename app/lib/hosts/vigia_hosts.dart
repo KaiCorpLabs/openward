@@ -435,8 +435,9 @@ extension _DesktopHosts on _HostsPageState {
                   key: ValueKey('hosts.filter.system.$system'),
                   checked: _filters.systems.contains(system),
                   value: () => _change(() {
-                    if (!_filters.systems.remove(system))
+                    if (!_filters.systems.remove(system)) {
                       _filters.systems.add(system);
+                    }
                   }),
                   child: Text(systemName(l, system)),
                 ),

@@ -216,7 +216,8 @@ class FileColumns {
         Vigia.of(context) ? _aroundName : around,
         (sum, w) => sum + OwSpace.s6 + w,
       );
-      return width - taken >= heightForText(context, Vigia.of(context) ? 160 : 96);
+      return width - taken >=
+          heightForText(context, Vigia.of(context) ? 160 : 96);
     }
 
     return FileColumns._(
