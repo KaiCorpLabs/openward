@@ -1,5 +1,7 @@
 # Prueba de la v0.2
 
+> **Histórico:** guía de la 0.2; la de hoy es la de la [0.5](prueba-v0.5.md). El estado vigente está en [estado.md](estado.md).
+
 La puerta de salida de la [v0.2](v0.2.md) es esta: el equipo usa OpenWard dos semanas como único cliente, también para transferencias y túneles, y no quedan fallos que bloqueen el trabajo. Esta guía explica cómo instalar la beta, qué probar y cómo informar. Lo que trae está en las [notas de la versión](../notas/v0.2.md).
 
 ## Instalar

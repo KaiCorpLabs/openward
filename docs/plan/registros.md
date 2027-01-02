@@ -1,5 +1,7 @@
 # Registros de sesión
 
+> **Histórico:** hecho en la 0.3.3-beta.1, el 2026-10-29. El estado vigente está en [estado.md](estado.md).
+
 - **Estado:** maquetas aprobadas el 2026-10-28 (fila «Registros» del lienzo). Va en la 0.3.3, con los valores por defecto propuestos. L1 (el núcleo) publicado en main el 2026-10-28; L2 (la página y el visor) y L3 (en la sesión y en Ajustes), el 2026-10-29. L4 (pruebas de ventana, notas, guía y beta), el mismo día, publicado como 0.3.3-beta.1.
 - **Fecha:** 2026-10-28.
 - **Base:** [ARCHITECTURE §10](../ARCHITECTURE.md#10-registros-auditoría-y-grabación), que ya prevé un historial de sesiones local con reproducción en asciicast, gratis y en el cliente. Fase 1, antes de la v0.4 (el vault cifrado).

@@ -1,6 +1,6 @@
 # Spike S2 — SSH con `russh` (escritorio)
 
-- **Estado:** cerrado en escritorio: medido en macOS. Linux (con la matriz) y Windows quedan en la CI, que aún no se ha ejecutado con este código. Resultados en §9.
+- **Estado:** cerrado en escritorio (2026-10-13). Medido en macOS; la matriz de servidores corre desde entonces en la CI de Linux. La de Windows compila y pasa las pruebas, y desde enero de 2027 conecta además con el OpenSSH del propio sistema. Resultados en §9.
 - **Fecha:** 2026-10-13.
 - **Decide:** la parte de escritorio del [ADR-003](../adr/ADR-003-ssh-russh-y-firmantes.md). Los firmantes de plataforma (S3) y la parte móvil se prueban en la fase 2.
 - **Duración estimada:** 5–7 días de trabajo.
@@ -109,6 +109,8 @@ Resultado del 2026-10-13 (`sshprobe matrix`, datos en `spikes/s2-ssh/results/mac
 | Las pruebas de red dependen de puertos locales | Puertos altos fijos en `127.0.0.1`, contenedores sin internet y limpieza al terminar |
 
 ## 9. Resultados (S2.6)
+
+> Lo que sigue es del 2026-10-13. Lo que da por pendiente en la CI de Linux y de Windows se ejecuta desde entonces.
 
 2026-10-13 · Apple M5 · release · servidores en contenedores (podman, VM de macOS). La red de la VM es la misma para nuestro cliente y para el `ssh` del sistema, que se mide como referencia.
 

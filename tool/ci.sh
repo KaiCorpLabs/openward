@@ -85,6 +85,7 @@ trap restore_locks EXIT
 step "the CI's scripts"
 python3 -m unittest discover -s .github/scripts
 python3 .github/scripts/check_old_name.py
+python3 .github/scripts/check_links.py
 
 step "libghostty-vt"
 core/crates/vaelik-ghostty/build-libghostty.sh

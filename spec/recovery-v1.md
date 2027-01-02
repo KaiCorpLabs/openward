@@ -98,8 +98,8 @@ ciphertext = XChaCha20Poly1305(package_key, nonce,
 ```
 
 Version 2 takes the password in NFC. Version 1 took the bytes as typed, with
-`v1` in `info`; opening one tries what was typed, its NFC and its NFD, as
-[keys-v1](keys-v1.md) says for the local box.
+`vaelik remote account package v1\0` in `info`; opening one tries what was
+typed, its NFC and its NFD, as [keys-v1](keys-v1.md) says for the local box.
 
 The kit has 256 uniformly random bits. Possession of the package and public
 account identity alone provides no password-guess oracle without this factor.

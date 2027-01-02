@@ -154,13 +154,18 @@ seed. Header reconstruction verifies the account/device certificate and vault
 key. Purpose 1 is native unlock and purpose 2 is local recovery. Purpose substitution
 is rejected. Recovery records are version 1, and native ones version 2: both bind to
 the stable vault/device/account/certificate/generation, under the domain
-`vaelik alternate local unlock v1\0` or `v2\0`, so sealing the password box again
-at another Argon2id cost leaves them valid. Native records up to 0.4.0-beta.5 are
-version 1 and bind to the whole header instead; they still open, and the first
-native unlock replaces them with version 2. A password *change* still removes the
-native factor, in the same transaction: that is a rule, no longer a side effect.
+`vaelik alternate local unlock v1\0` for recovery records or
+`vaelik alternate local unlock v2\0` for native ones, so sealing the password box
+again at another Argon2id cost leaves them valid. The context digest is SHA-256 of
+the domain, the purpose byte, vault UUID, device UUID, generation (`u32`, big
+endian), VKAP and VKDC. Native records up to 0.4.0-beta.5 are version 1 and bind to
+the whole header instead: theirs is SHA-256 of `vaelik alternate local unlock v1\0`,
+the purpose byte and the whole VKVH. They still open, and the first native unlock
+replaces them with version 2. The AAD is the 62 bytes before the ciphertext, and the
+key is the native factor or the 32-byte secret of the kit, as it is.
+A password *change* still removes the native factor, in the same transaction: that is a rule, no longer a side effect.
 
-`meta.local_native_v1` contains the 101-byte native identifier and VKLU1 record.
+`meta.local_native_v1` contains the 101-byte native identifier and its VKLU record.
 The identifier is `v1-<vault UUID hex>-<device UUID hex>-<random 128-bit hex>`;
 it is checked against the current header before any OS read or deletion.
 `meta.local_recovery_v1` contains the purpose-2 VKLU1 record. Both are bounded
@@ -182,18 +187,33 @@ reliably overwritten (the existing D6 memory-copy limitation).
 - **macOS:** a random 32-byte factor in the Data Protection Keychain, not
   synchronized, AccessibleWhenUnlockedThisDeviceOnly + biometryCurrentSet.
   Enrollment must read the protected item successfully before committing its
-  wrapper. There is no silent fallback to ordinary Keychain protection.
+  wrapper. There is no silent fallback to ordinary Keychain protection. The Keychain
+  service is `com.hesperialabs.vaelik.local-unlock.v1`, and the account is the
+  identifier.
+- **iOS:** the same code as macOS, with Face ID or Touch ID.
 - **Windows:** a dedicated Windows Hello KeyCredential performs an RSA-2048
-  PKCS#1/SHA-256 signature of a fixed local-only domain and identifier. The
-  deterministic signature is a zeroizing, domain-separated SHA-256 KDF input
-  for the local wrapper. Neither this signature nor its key is used for remote
-  authentication. This uses an actual protected operation, not a consent boolean
+  PKCS#1/SHA-256 signature. The credential is named
+  `com.hesperialabs.vaelik.local-unlock.v1/<identifier>`. It signs
+  `com.hesperialabs.vaelik.local-unlock.v1\0local encryption only\0<identifier>`, and
+  the factor is SHA-256 of `vaelik Hello local KEK v1\0` and the 256-byte signature,
+  which is deterministic and kept in a zeroizing buffer. Neither this
+  signature nor its key is used for remote authentication. This uses an actual protected operation, not a consent boolean
   followed by an unprotected key read. Unpackaged Windows applications share the
   OS-user boundary; this does not isolate against malware running as that user.
 - **Linux:** Secret Service with encrypted D-Bus session, no shell command or
   plaintext file fallback. The UI explicitly requires acknowledgement that an
   unlocked OS session may release the factor without another authentication.
   It is not labelled biometrics. Missing keyring/service leaves password unlock.
+  The item's attributes are `application`, with the same service name as on macOS,
+  and `id`, with the identifier.
+- **Android:** the factor is 32 random bytes, encrypted with an AES-256-GCM key that
+  does not leave the Android Keystore. That key asks for a strong biometric on every
+  use and is invalidated when a new one is enrolled. The file
+  `keystore/<alias>.bin` in `noBackupFilesDir` holds the 12-byte IV, the 32 encrypted
+  bytes and the 16-byte tag. The alias, also the name of the Keystore key, is
+  `vaelik.unlock.<identifier>`. The key of a vault
+  [without a password](vault-onboarding-v1.md#optional-device-encryption) is kept the
+  same way under `vaelik.device.<identifier>`, and asks for nothing.
 
 New OS keys are removed if enrollment cannot commit. Disabling first removes
 the vault wrapper, then deletes the OS item, so an OS deletion error cannot leave
@@ -205,8 +225,8 @@ factor without its authenticated wrapper. Unreferenced-item cleanup is future
 maintenance, not an automatic scan/delete of the user's Keychain.
 
 Pinned additions: security-framework 3.7.0, windows 0.62.2, secret-service
-6.0.0-rc.1 (zbus 6; 5.2.0 brought three unmaintained dependencies and was rejected),
-zxcvbn 3.1.1. No advisory exceptions were added. The distributed license inventory
+6.0.0 (zbus 6; 5.2.0 brought three unmaintained dependencies and was rejected),
+zxcvbn 3.1.2. No advisory exceptions were added. The distributed license inventory
 is regenerated for all targets.
 
 Native API contracts: [Apple biometryCurrentSet](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/biometrycurrentset),

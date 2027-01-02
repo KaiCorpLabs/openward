@@ -149,7 +149,8 @@ struct Deleted {
 }
 
 /// Holds the process lock and encrypted SQLite state, with no item index or
-/// decryption keys. App activation/lock-screen behavior is supplied by D4.
+/// decryption keys. When to lock and unlock is the app's: see `security` in
+/// `vaelik-app`.
 pub struct LockedVault {
     store: store::Store,
 }
@@ -474,7 +475,6 @@ impl Vault {
         known
     }
 
-    /// Saved tunnels sorted by label.
     pub fn port_forward(&self, id: ItemId) -> Result<&PortForward> {
         match &self.item(id)?.body.data {
             Data::PortForward(f) => Ok(f),
@@ -482,6 +482,7 @@ impl Vault {
         }
     }
 
+    /// Saved tunnels sorted by label.
     pub fn port_forwards(&self) -> Vec<(ItemId, &PortForward)> {
         let mut forwards: Vec<_> = self
             .items

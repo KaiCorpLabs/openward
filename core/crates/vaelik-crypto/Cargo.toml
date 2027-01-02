@@ -1,6 +1,6 @@
 [package]
 name = "vaelik-crypto"
-description = "Versioned authenticated envelopes for the encrypted vault"
+description = "The vault's cryptography: item envelopes, key hierarchy, recovery kit, backups and protected local data"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,6 +1,8 @@
 # Alfa de escritorio (v0.1-alfa)
 
-- **Estado:** hitos técnicos hechos (A0–A6); falta la semana de uso por el equipo ([guía](alfa-prueba.md)).
+> **Histórico:** siguió la [0.2](v0.2.md), desde el 2026-10-16. El estado vigente está en [estado.md](estado.md).
+
+- **Estado:** hitos A0–A6 hechos. La semana de uso ([guía](alfa-prueba.md)) no quedó registrada; el uso prolongado sigue pendiente en [#42](https://github.com/hesperialabs/vaelik/issues/42).
 - **Fecha:** 2026-10-13.
 - **Base:** fase 1 de la hoja de ruta ([ARCHITECTURE §15](../ARCHITECTURE.md#15-hoja-de-ruta-con-puertas)), recortada a lo que hace falta para usarla a diario. Parte de los spikes cerrados: [S1](../spikes/S1-terminal-resultados.md) (terminal) y [S2](../spikes/S2-ssh.md) (SSH).
 - **Duración estimada:** 3–4 semanas de trabajo.

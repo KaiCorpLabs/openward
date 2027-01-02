@@ -1,15 +1,17 @@
-# Vault SQLite format 2
+# Vault SQLite, formats 2 to 4
 
 D3 implements this local Rust format. D4 adds opt-in setup, locked startup,
 password/native unlock and a mandatory minimal local recovery kit; see
-[vault-session-v1](vault-session-v1.md). No automatic conversion runs on update.
+[vault-session-v1](vault-session-v1.md). The app encrypts a vault only when
+[asked to](vault-onboarding-v1.md). No conversion runs by itself on update.
 Key seeds and decrypted cryptographic buffers stay in Rust.
 
 ## Records
 
-`PRAGMA user_version=2` is the compatibility gate. The released format-1 reader
-rejects it with `NewerFormat(2)` before loading any item. This number differs
-from the item envelope version: format 1 contains envelope v0, format 2 v1.
+`PRAGMA user_version` is the compatibility gate: 2, 3 or 4 is an encrypted vault
+([what each one means](#formats-3-and-4)), and 1 one in the clear. The released
+format-1 reader rejects 2 with `NewerFormat(2)` before loading any item. This
+number differs from the item envelope version: format 1 contains envelope v0, format 2 v1.
 
 The STRICT `meta(key TEXT PRIMARY KEY, value BLOB NOT NULL)` and
 `items(vault_id BLOB, item_id BLOB PRIMARY KEY, head_rev INTEGER, envelope BLOB)`
@@ -22,15 +24,11 @@ tables keep their column names. Required columns remain NOT NULL.
 - Items contain only authenticated envelope v1 bytes, with vault/item/generation
   checked against the expected slot. Only the admitted local device writes in D3.
   Local reads authenticate AEAD; migration verifies the device signatures before
-  installation, as S4 requires. Remote ingress/certificate authorization is v0.5.
+  installation, as S4 requires. Remote ingress/certificate authorization comes
+  with synchronization.
 
-Envelope v1 is a canonical CBOR map, with definite lengths and its keys by length
-and then by bytes: `v` = 1, `ct`, `sig`, `item`, `nonce`, `vault`, `device`,
-`key_gen` and `parents`, an array of up to 64 revisions in ascending order. `ct` is
-the plaintext under XChaCha20-Poly1305 with the 24-byte `nonce`; its AAD is the same
-map without `ct`, `sig` and `nonce`. `sig` is Ed25519 over
-`vaelik envelope v1 signature\0` and the map without `sig`. The revision is SHA-256
-of `vaelik envelope v1 revision\0` and those same map bytes.
+Envelope v1 has [its own spec](envelope-v1.md): its fields and limits, what is
+signed and authenticated, and the plaintext of an item.
 
 The metadata key is HKDF-SHA256 Expand from the uniform random vault key used as
 PRK, with info `vaelik private metadata v1`, output 32 bytes. The encrypted
@@ -44,11 +42,9 @@ chose to keep the vault in the clear, which says nothing about an encrypted one.
 Vaults converted by 0.4.0-beta.5 or earlier may carry it, and it does not make them
 non-empty for a [restore](vault-backup-v1.md).
 
-Item plaintext is S4 canonical CBOR `{hlc, base, body, unset, clocks}`. `body` is
-the original inner CBOR **byte string**, including unknown types/fields. A D3
-single-writer snapshot has `base=hlc` and empty `unset`/`clocks`. Local updates
+Every item here is a [single-writer snapshot](envelope-v1.md#plaintext). Local updates
 advance the hybrid clock beyond every loaded head, and name the prior head by
-its envelope revision hash. D3 stores current heads, not a synchronization log.
+its envelope revision hash. Only current heads are stored, not a synchronization log.
 `head_rev` retains the local integer optimistic-write counter; it is not the
 cryptographic revision identifier. Deletion removes the head. Generation 1 is
 created randomly; the hierarchy API supports explicit subsequent generations.
@@ -202,10 +198,17 @@ index loading, excluding password KDF. Run the ignored `ten_thousand` test in
 release mode to measure another machine. Argon2 calibration is described in
 [keys-v1](keys-v1.md). External cryptographic review remains required before Cloud.
 
-## D6 format3 compatibility barrier
+## Formats 3 and 4
 
-[Protected local data v1](protected-local-v1.md) adds user_version3 with the same
-tables, VKVH1 header and v1 envelopes. It is durably installed before encrypting
-auxiliary files (or atomically with the first Secret item). D3–D5 readers reject
-it instead of rewriting those files in cleartext. Current readers accept both
-2 and 3; legacy migration still stages format2. There is no downgrade.
+The three encrypted formats have the same tables, header and envelopes. The number
+only says which readers must stay out. It never goes down, and a reader refuses one
+above 4 with `NewerFormat`.
+
+| `user_version` | Written | Keeps out |
+|---|---|---|
+| 2 | By the migration, with a password and a kit | Readers of format 1, which cannot decrypt the items |
+| 3 | Before the first protected local file, which the app does on unlock, or with the first stored secret or a restored copy: [protected local data](protected-local-v1.md) | Readers that would write those files in the clear |
+| 4 | By the migration, when the vault is opened by a key of the system's keyring: [onboarding](vault-onboarding-v1.md#optional-device-encryption) | Readers that do not know that mode and would ask for a password that does not exist |
+
+Format 4 stays after setting a password: what tells the mode is
+`local_device_only_v1` in `meta`, not the number. A reader of format 4 opens all three.

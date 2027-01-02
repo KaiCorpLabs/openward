@@ -1,5 +1,7 @@
 # Prueba de la v0.3
 
+> **Histórico:** guía de la 0.3; la de hoy es la de la [0.5](prueba-v0.5.md). El estado vigente está en [estado.md](estado.md).
+
 La [v0.3](v0.3.md) cierra la fase 1. Su puerta de salida es esta:
 - el equipo crea y sube sus claves desde OpenWard;
 - trabaja una semana con la paleta y el historial;

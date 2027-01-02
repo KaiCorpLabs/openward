@@ -150,7 +150,7 @@ Con los cambios del hito Q2, el 2026-12-23: 4 de 4 en el simulador de iPhone (iO
 **Seguridad ([THREAT_MODEL §8](../THREAT_MODEL.md#8-lo-que-llega-después)):**
 - [ ] Revisar que la excepción a AM-3 en el teléfono es correcta (`create_private_dir` y `openward-vault::migration::path`). El sandbox sustituye a la comprobación de los padres.
 - [ ] Las copias temporales de «Guardar como», que incluyen una clave privada o un JSON en claro si el usuario los exporta: están en la caché de la app y se borran al terminar, pero un cierre a mitad las deja hasta que el sistema limpia la caché.
-- [ ] iOS: el vault en «Application Support» entra en las copias de iCloud y la clave «Más tarde» (`ThisDeviceOnly`) no. Decidir si se excluye de la copia (`isExcludedFromBackup`) como en Android.
+- [ ] iOS: el vault en «Application Support» entra en las copias, y la clave del llavero, la del modo sin contraseña, puede ir con él en una copia cifrada, porque no lleva `ThisDeviceOnly`. Decidir si el vault se excluye de la copia (`isExcludedFromBackup`), como en Android, o si la clave se queda en el teléfono: en los dos casos, restaurar la copia en otro teléfono deja de recuperar un vault sin contraseña.
 - [ ] Capturas de pantalla: en escritorio no se impiden. Valorar `FLAG_SECURE` en Android y la portada de iOS al grabar la pantalla.
 - [ ] `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` y el permiso de notificaciones, para la revisión de Google Play.
 

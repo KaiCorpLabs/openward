@@ -1,5 +1,7 @@
 # Temas nuevos: Monitor, Berenjena y Búnker
 
+> **Histórico:** hecho en la 0.3.1-beta.5, el 2026-10-19. El estado vigente está en [estado.md](estado.md).
+
 - **Estado:** Monitor, Berenjena, Búnker, Marino, Catppuccin, Dracula y Tokyo Night, implementadas el 2026-10-19 (11 temas en 7 familias, para la 0.3.1-beta.5); el resto sigue de propuesta. Maquetas en el lienzo de diseño, filas «Temas» (y=34200: las tres familias; y=35680: la galería de Apariencia y más propuestas; y=37160: la segunda ronda).
 - **Fecha:** 2026-10-19.
 - **Base:** el sistema de temas de la B2 (`app/lib/ui/themes.dart`, `tokens.dart`, `core/schemes.dart`): familias con variante clara, oscura o las dos, y capas que se mezclan (colores, forma, fuentes y colores del terminal).

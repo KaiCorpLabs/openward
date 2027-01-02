@@ -94,7 +94,7 @@ Es gratis y se hace una vez:
 - [ ] **Avisos de GitHub que lleguen al móvil** para los reportes privados y las alertas de seguridad de este repositorio.
 - [ ] **Una carpeta privada**, fuera de cualquier repositorio público, con copia de esta página y de las plantillas: tiene que servir aunque GitHub no esté disponible o la cuenta esté tomada.
 - [ ] **Códigos de recuperación de GitHub** fuera del equipo, y la lista de credenciales que habría que cambiar.
-- [ ] **El `SHA256SUMS` de cada versión publicada**, copiado a esa carpeta. El [estado del proyecto](../plan/estado.md#procedencia-de-la-beta-6) solo recoge la huella del DMG, y los paquetes de la CI caducan a los 14 días.
+- [ ] **El `SHA256SUMS` de cada versión publicada**, copiado a esa carpeta. El [estado del proyecto](../plan/estado.md) solo recoge la huella del DMG, y los paquetes de la CI caducan a los 14 días.
 - [ ] **El [ensayo](#ensayo-de-15-minutos)**, hecho una vez.
 
 ## Plantillas

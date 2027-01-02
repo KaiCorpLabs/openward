@@ -1,8 +1,10 @@
 # Jerarquía y registros de claves v1
 
 D3, ADR-004. Implementación Rust en `vaelik-crypto`; no se exportan claves
-ni texto descifrado a Dart. La activación en la app corresponde a D4, y el kit,
-el cambio de contraseña y el paquete remoto de cuenta, a D5.
+ni texto descifrado a Dart. La app los usa desde la 0.4: la
+[sesión](vault-session-v1.md) abre y bloquea el vault, y
+[recovery-v1](recovery-v1.md) describe el kit, el cambio de contraseña y el paquete
+de cuenta.
 
 ## Jerarquía
 
@@ -28,8 +30,12 @@ Suites versionadas, sin negociación ni downgrade automático:
 
 ## Registros binarios
 
-Todos empiezan por cuatro bytes ASCII de magic y un byte de versión, `1` salvo
-en VKKB, que se escribe con `2` y se lee con las dos.
+Todos empiezan por cuatro bytes ASCII de magic y un byte de versión. En esta
+tabla es `1`, salvo en VKKB, que se escribe con `2` y se lee con las dos.
+[VKLU](vault-session-v1.md#setup-and-alternate-factors),
+[VKRP](recovery-v1.md#portable-account-package-vkrp-versions-1-and-2) y
+[VKVA](vault-backup-v1.md#encrypted-vaelik-vkva1-and-vkva2) también tienen versión 2,
+en sus specs.
 Enteros multibyte en big endian; UUID de 16 bytes; firmas de 64. `blob` es una
 longitud u16 seguida de exactamente esos bytes. No se admiten bytes finales,
 versiones desconocidas ni longitudes mayores que las de la implementación.
@@ -44,6 +50,9 @@ Hasta la 0.4 los nombres eran otros: [los nombres de la 0.4](README.md#los-nombr
 | VKVH | vault:16, device:16, generation:u32, blob(VKAP), blob(VKDC), blob(VKVK), blob(VKKB) |
 | VKVI | Lo mismo que VKVH, sin la caja: vault:16, device:16, generation:u32, blob(VKAP), blob(VKDC), blob(VKVK) |
 
+Dentro de VKVH y VKVI, el blob de VKAP admite hasta 2048 bytes, el de VKDC 256 y el
+de VKVK 2048; el de VKKB, solo en VKVH, 8192. VKVH y VKVI, 16 KiB enteros.
+
 `account_id` es SHA-256 de VKAP completo. La firma VKDC usa el dominio
 `vaelik device certificate v1\0` y el registro sin firma. Info/AAD de VKVK
 usan `vaelik vault generation v1\0` seguido del prefijo hasta account_id;
@@ -54,8 +63,8 @@ esperado y la firma antes de desencapsular.
 
 Argon2id v19, salida 32 bytes, salt aleatorio de 16 bytes, una lane.
 Memoria entre 64 y 256 MiB, pases entre 1 y 16, memoria×pases como máximo
-2 GiB de trabajo. Se validan parámetros antes de reservar. La calibración
-busca 0,5–1 s (objetivo 750 ms) y sube **la memoria antes que las pasadas**
+2 GiB de trabajo. La memoria, en KiB, es múltiplo de 4. Se validan parámetros
+antes de reservar. La calibración busca 0,5–1 s (objetivo 750 ms) y sube **la memoria antes que las pasadas**
 (RFC 9106 §4): toma la mayor cuya única pasada cabe en 1 s, con tope de 256 MiB
 en escritorio y 128 MiB en móvil, y ajusta después las pasadas. Cada
 configuración que devuelve se ha medido. Máximo 12 medidas; la que descarta algo
@@ -81,8 +90,10 @@ para que una versión anterior la siga abriendo; un cambio de contraseña escrib
 la 2, que la 0.4.0-beta.5 y anteriores rechazan como versión más nueva.
 La UI de D4 aplica la política de fuerza sobre la forma normalizada. VKKB usa
 XChaCha20-Poly1305 con nonce aleatorio y el dominio `vaelik local key box v1\0`
-o `vaelik local key box v2\0`, su prefijo completo y el contexto del llamador
-como AAD. Máximo 4096 bytes de secreto y 8192 de contexto.
+o `vaelik local key box v2\0`: AAD = dominio ‖ VKKB desde el magic hasta el nonce,
+incluido ‖ contexto. En VKVH el contexto es el propio VKVH desde el magic hasta
+blob(VKVK), incluido: todo menos la caja. Máximo 4096 bytes de secreto y 8192 de
+contexto.
 VKVH cifra las semillas de cuenta (64 bytes) y dispositivo (32), y autentica
 todos sus campos públicos/certificados/envoltorios. La apertura reconstruye
 y contrasta las claves públicas antes de entregar la clave del vault.
@@ -92,19 +103,45 @@ y contrasta las claves públicas antes de entregar la clave del vault.
 probar contraseñas sin conexión. Una [copia «solo kit»](vault-backup-v1.md)
 lleva VKVI, que no contiene nada que dependa de la contraseña. Tampoco son el
 paquete remoto de cuenta de D0-1:
-ese paquete necesita contraseña **y** secreto de kit combinados con HKDF,
-y se implementa en D5. No se debe sincronizar el envoltorio local con la KEK.
+ese paquete necesita contraseña **y** secreto de kit combinados con HKDF
+([recovery-v1](recovery-v1.md#portable-account-package-vkrp-versions-1-and-2)).
+No se debe sincronizar el envoltorio local con la KEK.
 
 Las semillas, KEK, salida descifrada y memoria de trabajo completa de Argon2
 usan `Zeroizing`; hpke-rs borra su tipo de clave privada al destruirlo. No
 hay Debug/Clone en los tipos propios que contienen secretos. Los registros
 codificados solo contienen claves públicas o ciphertext.
 
+## Claves y usos
+
+Todas miden 32 bytes. `\0` es un byte cero y forma parte de la cadena.
+HKDF-Expand es con SHA-256, y la clave del vault hace de PRK.
+
+| Clave | De dónde sale | Para qué | Cadena exacta |
+|---|---|---|---|
+| KEK | Argon2id(contraseña, salt de VKKB) | Cierra VKKB | AAD: `vaelik local key box v1\0` o `vaelik local key box v2\0` |
+| Semilla Ed25519 de la cuenta | Aleatoria | Firma VKDC y VKVK | `vaelik device certificate v1\0`, `vaelik vault generation v1\0` |
+| Semilla KEM de la cuenta | Aleatoria | Recibe la clave del vault (HPKE) | info y AAD: `vaelik vault generation v1\0` |
+| Semilla Ed25519 del dispositivo | Aleatoria | Firma cada [sobre](envelope-v1.md) | `vaelik envelope v1 signature\0` |
+| Clave del vault | Aleatoria, una por generación | Cifra los ítems y es la PRK de las cuatro siguientes | Ninguna: el AAD es la cabecera del sobre |
+| Clave de metadatos | HKDF-Expand(clave del vault) | Cifra `private_metadata_v1` | info: `vaelik private metadata v1`, **sin `\0`** |
+| [Clave local](protected-local-v1.md) | HKDF-Expand(clave del vault) | Cierra los documentos y las claves de grabación | info: `vaelik protected local data v1\0` ‖ vault ‖ dispositivo; AAD: `vaelik local blob v1\0` |
+| Clave de la [caché del kit](recovery-v1.md#local-records-and-transaction-boundary) | HKDF-Expand(clave del vault) | Cierra VKKS | info: `vaelik local recovery cache v1`, **sin `\0`**; identidad en el AAD: `vaelik local recovery cache identity v1\0` |
+| Clave de la [copia](vault-backup-v1.md) | HKDF-Expand(clave del vault) | Cierra VKVA | info: `vaelik vault backup v1\0` o `vaelik vault backup v2\0` |
+| Clave de cada grabación | Aleatoria | Cifra sus metadatos y flujos | AAD: `vaelik local blob v1\0` |
+| Secreto del kit | Aleatorio | Cierra el VKLU de recuperación; es la sal de HKDF del paquete de cuenta | Contexto: `vaelik alternate local unlock v1\0`; su texto: `vaelik recovery kit checksum v1\0`, `vaelik recovery kit fingerprint v1\0` |
+| Clave del paquete de cuenta | HKDF(sal = secreto del kit, IKM = Argon2id de la contraseña) | Cierra VKRP | info: `vaelik remote account package v1\0` o `vaelik remote account package v2\0` |
+| [Factor nativo](vault-session-v1.md#native-protection-off-by-default) | El sistema | Cierra el VKLU nativo | Contexto: `vaelik alternate local unlock v2\0` (v1 hasta la 0.4.0-beta.5) |
+
+Dos cadenas no llevan el `\0` final. Es así en los datos ya escritos, y añadirlo
+cambiaría el formato. En el [modo sin contraseña](vault-onboarding-v1.md#optional-device-encryption),
+la clave del llavero ocupa el sitio de la contraseña en la KEK: no cierra ningún VKLU.
+
 ## Evidencia y dependencias
 
 Los tres archivos de S6 se conservan en `tests/vectors/`, con sus fuentes
 originales en `docs/spikes/S6-hpke.md` §4. Se comprueban emisor/receptor,
-exportaciones RFC 9180/PQ, KEM draft-11 e interoperabilidad con `hpke` 0.15.1
+exportaciones RFC 9180/PQ, KEM draft-11 e interoperabilidad con `hpke` 0.15.3
 en ambas direcciones. Argon2id pasa RFC 9106 §5.3; su vector pequeño no
 rebaja el suelo del API de producción. Hay pruebas de contextos ajenos,
 contraseña equivocada, truncado, alteración y rewrap sin cambiar los ítems.
@@ -124,7 +161,7 @@ resoluciones anteriores de Windows. Los nuevos grupos de producción/build
 son hpke-rs/crypto/libcrux 0.8.0, libcrux {aead,aes,chacha20poly1305,
 curve25519,ecdh,hacl-rs,hkdf,hmac,hmac-drbg,intrinsics,kem,macros,ml-kem,
 p256,p384,platform,poly1305,secrets,sha2,sha3,traits}, hax/core-models y sus
-macros. Desarrollo incorpora hpke 0.15.1, x-wing 0.1.1, x25519-dalek 3.0.0,
+macros. Desarrollo incorpora hpke 0.15.3, x-wing 0.1.1, x25519-dalek 3.0.0,
 shake/turboshake y herramientas de generación; las versiones transitivas
 exactas y checksums están en `core/Cargo.lock`.
 

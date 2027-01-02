@@ -1,6 +1,8 @@
 # Auditoría de la 0.3.1 y plan de remediación
 
-- **Estado:** R0 y R1 publicados en la 0.3.2-beta.1 (2026-10-23); R2 hecho, sin publicar (irá en la 0.3.2-beta.2); R3 a R6, propuesta.
+> **Histórico:** cerrado en la 0.3.2-beta.6, el 2026-10-24. El estado vigente está en [estado.md](estado.md).
+
+- **Estado:** R0 y R1, en la 0.3.2-beta.1 (2026-10-23); R2 a R6, en la beta.2 a la beta.6 (2026-10-24). Lo que quedó fuera se dice en cada hito.
 - **Fecha:** 2026-10-23.
 - **Base:** 0.3.1-beta.9 (`fe9f887`), antes de la v0.4 (el vault cifrado). Los hitos se llaman R0–R6 para no confundirlos con los de otros planes (A, B, C, D, F).
 - **Duración estimada:** unas 12 semanas de trabajo en total. Lo que va antes de la v0.4 (R0–R3) suma unas 5,5; R4 se hace al principio de la v0.4, y R5 y R6 se reparten.
