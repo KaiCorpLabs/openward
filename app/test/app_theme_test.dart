@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/app.dart';
 import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/l10n/l10n.dart' show Language;
 import 'package:vaelik/security/boundary.dart';
 import 'package:vaelik/src/rust/api/app.dart';
 import 'package:vaelik/src/rust/frb_generated.dart';

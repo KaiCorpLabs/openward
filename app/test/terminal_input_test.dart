@@ -15,7 +15,7 @@ import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/terminal/controller.dart';
-import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/terminal/send_target.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
 import 'package:vaelik/window/shortcut_table.dart';

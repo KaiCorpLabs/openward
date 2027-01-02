@@ -1,9 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/terminal/palette.dart';
+import 'package:vaelik/core/palette.dart';
+import 'package:vaelik/core/schemes.dart';
 import 'package:vaelik/terminal/scheme_import.dart';
-import 'package:vaelik/terminal/schemes.dart';
 
 String _hex(Color c) => TermPalette.toHex(c);
 

@@ -10,24 +10,38 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/platform.dart' show touchFirst;
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../identities/identities.dart';
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/known_hosts.dart';
 import '../tabs/tabs.dart' show tabsProvider;
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
 
 /// How many host keys are trusted, for the library's counter. Asked again
-/// when a tab opens or closes (keys are trusted as connections come up) and
-/// when one is forgotten; off the UI thread, without matching them to hosts.
-final knownHostCountProvider = FutureProvider<int>((ref) {
-  ref.watch(tabsProvider.select((s) => s.tabs.length));
-  return ref.watch(vaelikProvider).knownHostCount();
-});
+/// with the vault, which keeps those trusted here, and when a tab opens or
+/// closes: OpenSSH's file counts too, and nobody tells of it. Off the UI
+/// thread, without matching them to hosts.
+class KnownHostCount extends AsyncNotifier<int> {
+  @override
+  Future<int> build() {
+    ref.watch(vaultChangesProvider);
+    ref.watch(tabsProvider.select((s) => s.tabs.length));
+    return ref.watch(vaelikProvider).knownHostCount();
+  }
+
+  /// OpenSSH's file was changed here.
+  void readFiles() => ref.invalidateSelf();
+}
+
+final knownHostCountProvider = AsyncNotifierProvider<KnownHostCount, int>(
+  KnownHostCount.new,
+);
 
 enum _Show { all, vaelik, file }
 
@@ -147,8 +161,12 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     if (!sure || !mounted) return;
     final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await ref.read(vaelikProvider).forgetKnownHost(row: r);
-      container.invalidate(knownHostCountProvider);
+      await ref
+          .read(vaultChangesProvider.notifier)
+          .write((app) => app.forgetKnownHost(row: r));
+      if (file && container.read(knownHostCountProvider.exists)) {
+        container.read(knownHostCountProvider.notifier).readFiles();
+      }
       if (!mounted) return;
       await _load();
       if (mounted) setState(() => _error = null);

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/sftp/transfers.dart';
 import 'package:vaelik/src/rust/api/identities.dart';
@@ -241,11 +240,12 @@ void main() {
   Future<void> guide(WidgetTester tester) async {
     core
       ..hostList = []
-      ..groupList = [];
+      ..groupList = []
+      ..tellChange();
+    await tester.pump(const Duration(milliseconds: 40));
     ref
-      ..invalidate(libraryProvider)
-      ..read(settingsProvider.notifier)
-          .update((s) => s.copyWith(welcomed: false));
+        .read(settingsProvider.notifier)
+        .update((s) => s.copyWith(welcomed: false));
     await settle(tester);
     expect(find.byType(FirstRun), findsOneWidget);
   }

@@ -5,18 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
-import '../terminal/highlight.dart';
-import '../terminal/keys.dart' as keys;
-import '../terminal/schemes.dart';
-import 'errors.dart' show appMessenger, showLateError;
+import 'highlight_rules.dart';
 import 'json_file.dart';
+import 'keys.dart' as keys;
+import 'schemes.dart';
 
 /// Light, dark, or as the system is.
 enum ThemeChoice { system, dark, light }
-
-/// The interface language: the system's (English when it is neither), or
-/// one chosen.
-enum Language { system, es, en }
 
 /// Animations: as the system says, always fewer, or always.
 enum MotionChoice { system, reduce, full }
@@ -576,6 +571,14 @@ Settings readSettings(File file) {
   return const Settings();
 }
 
+/// Tells the user that the settings are not being saved; false if there is
+/// nowhere to say it yet. Nothing here can show a notice, so the app gives
+/// the one that does (`Startup`, or a test).
+final tellNotSavedProvider = Provider<bool Function(Object error)>(
+  (ref) =>
+      (_) => false,
+);
+
 class SettingsNotifier extends Notifier<Settings> {
   @override
   Settings build() => _keys(readSettings(ref.read(settingsFileProvider)));
@@ -604,10 +607,7 @@ class SettingsNotifier extends Notifier<Settings> {
       _told = false;
     } catch (e) {
       // Kept for this run, and written with the next change.
-      final l = appMessenger.currentContext?.l10n;
-      if (_told || l == null) return;
-      _told = true;
-      showLateError(l.settingsNotSaved, e);
+      if (!_told) _told = ref.read(tellNotSavedProvider)(e);
     }
   }
 }

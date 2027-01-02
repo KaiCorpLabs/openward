@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform.dart';
-import '../core/errors.dart';
 
 import '../l10n/l10n.dart';
 import '../logs/log_chip.dart';
@@ -16,6 +15,7 @@ import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../terminal/controller.dart';
 import '../snippets/palette.dart';
 import '../tunnels/tunnels_page.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';

@@ -5,10 +5,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/visible_text.dart';
 import '../l10n/l10n.dart';
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
-import 'visible_text.dart';
 
 /// A text longer than this is laid out by blocks, as they are scrolled to:
 /// whole, a long configuration would stop the window before asking.

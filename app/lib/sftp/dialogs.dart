@@ -7,11 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/errors.dart';
+import '../core/visible_text.dart' show visibleName;
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
-import '../terminal/visible_text.dart' show visibleName;
-import '../ui/announcer.dart';
+import '../ui/announce.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -824,33 +825,4 @@ void sayUploadFailed(RemoteEdit e) {
   final context = appNavigator.currentContext;
   if (context == null || !context.mounted) return;
   announce(context, editStatus(context.l10n, e));
-}
-
-/// A file error in words.
-String fileErrorText(AppLocalizations l, FileError e) {
-  final path = visibleName(e.path);
-  return switch (e.kind) {
-    FileErrorKind.locked => l.vaultLocked,
-    FileErrorKind.notFound => l.fileNotFound(path),
-    FileErrorKind.denied => l.fileDenied(path),
-    FileErrorKind.exists => l.fileExists(path),
-    FileErrorKind.lost => l.fileLost,
-    FileErrorKind.elsewhere => l.connectionElsewhere,
-    FileErrorKind.changed => l.fileChanged(path),
-    FileErrorKind.broken => l.fileBroken(path),
-    FileErrorKind.outside => l.fileOutside(path),
-    FileErrorKind.folderLink => l.fileFolderLink(path),
-    FileErrorKind.special => l.fileSpecial(path),
-    // What is not text comes with this in its place.
-    FileErrorKind.badName when e.path.contains('\u{FFFD}') => l.fileNotText(
-      path,
-    ),
-    FileErrorKind.badName => l.fileBadName(path),
-    FileErrorKind.full => l.fileFull(path),
-    FileErrorKind.readOnly => l.fileReadOnly(path),
-    FileErrorKind.quota => l.fileQuota(path),
-    FileErrorKind.cancelled => l.cancelled,
-    // The core's words are in «Detalles».
-    FileErrorKind.other => l.fileOther,
-  };
 }

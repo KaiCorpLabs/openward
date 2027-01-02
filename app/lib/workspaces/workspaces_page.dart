@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
-import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/workspaces.dart';
 import '../tabs/tabs.dart';
-import '../ui/announcer.dart';
+import '../ui/announce.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import 'workspaces.dart';
@@ -34,15 +35,15 @@ Future<String?> saveWorkspaceDialog(BuildContext context, WidgetRef ref) async {
     tabs: open.tabs,
     active: open.active,
   );
-  final workspaces = ref.read(workspacesProvider.notifier);
-  final app = ref.read(vaelikProvider);
+  final changes = ref.read(vaultChangesProvider.notifier);
   final saved = await runAction(
     context,
-    () => replaces == null
-        ? app.createWorkspace(spec: spec)
-        : app.updateWorkspace(id: replaces.id, rev: replaces.rev, spec: spec),
+    () => changes.write(
+      (app) => replaces == null
+          ? app.createWorkspace(spec: spec)
+          : app.updateWorkspace(id: replaces.id, rev: replaces.rev, spec: spec),
+    ),
   );
-  workspaces.refresh();
   return saved ? spec.name : null;
 }
 
@@ -241,12 +242,11 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     if (spec.tabs.isEmpty) return;
     final sure = await confirmReplaceWorkspace(context, w, spec.tabs);
     if (!sure || !mounted) return;
-    final workspaces = ref.read(workspacesProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
-      await ref
-          .read(vaelikProvider)
-          .updateWorkspace(id: w.id, rev: w.rev, spec: spec);
-      workspaces.refresh();
+      await changes.write(
+        (app) => app.updateWorkspace(id: w.id, rev: w.rev, spec: spec),
+      );
       if (mounted) _say(l.workspaceUpdated(w.spec.name));
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);
@@ -277,12 +277,11 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     );
     if (name == null || name.trim() == w.spec.name) return;
     if (!mounted) return;
-    final workspaces = ref.read(workspacesProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
-      await ref
-          .read(vaelikProvider)
-          .renameWorkspace(id: w.id, rev: w.rev, name: name);
-      workspaces.refresh();
+      await changes.write(
+        (app) => app.renameWorkspace(id: w.id, rev: w.rev, name: name),
+      );
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() => _error = saveErrorText(l, e));
@@ -299,13 +298,12 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
       actionKey: const ValueKey('workspace.delete.confirm'),
     );
     if (!sure || !mounted) return;
-    final workspaces = ref.read(workspacesProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
     await runAction(
       context,
-      () => ref.read(vaelikProvider).delete(id: w.id),
+      () => changes.write((app) => app.delete(id: w.id)),
       failed: (l, e) => l.deleteFailed(errorReason(l, e)),
     );
-    workspaces.refresh();
   }
 
   @override

@@ -8,8 +8,8 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/keys.dart' show macShortcuts;
 import 'package:vaelik/core/platform.dart';
-import 'package:vaelik/core/providers.dart' show libraryProvider;
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/hosts/hosts_page.dart';
 import 'package:vaelik/hosts/sidebar.dart';
@@ -18,7 +18,6 @@ import 'package:vaelik/src/rust/api/logs.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart' show GroupView;
 import 'package:vaelik/tabs/tabs.dart';
-import 'package:vaelik/terminal/keys.dart' show macShortcuts;
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart' show OwSize;
 import 'package:vaelik/ui/widgets.dart' show KeyCap;
@@ -131,8 +130,9 @@ void main() {
       addTearDown(() => macShortcuts = was);
       core
         ..hostList = [for (var i = 0; i < 4; i++) phoneHost('h$i', 'web-$i')]
-        ..groupList = const [GroupView(id: 'g', name: 'prod')];
-      ref.read(libraryProvider.notifier).refresh();
+        ..groupList = const [GroupView(id: 'g', name: 'prod')]
+        ..tellChange();
+      await tester.pump(const Duration(milliseconds: 40));
       Finder inEntry(Finder what) =>
           find.descendant(of: key('sidebar.hosts'), matching: what);
       for (final (width, shortcut) in [(260.0, false), (420.0, true)]) {

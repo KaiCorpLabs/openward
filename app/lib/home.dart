@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'announcer.dart';
 import 'core/connection.dart' show systemsNotTold;
 import 'core/platform.dart';
 import 'core/providers.dart';
 import 'core/settings.dart';
+import 'core/vault_state.dart';
 import 'history/history.dart';
 import 'home/start_page.dart';
 import 'hosts/editors.dart';
@@ -18,8 +20,6 @@ import 'hosts/hosts_page.dart';
 import 'hosts/rail.dart';
 import 'hosts/sidebar.dart';
 import 'settings/settings_page.dart';
-import 'security/state.dart';
-import 'security/views.dart';
 import 'sftp/sftp_view.dart';
 import 'tabs/close_guard.dart' as guard;
 import 'tabs/session_view.dart';
@@ -27,7 +27,7 @@ import 'tabs/tab_strip.dart';
 import 'tabs/tabs.dart';
 import 'terminal/controller.dart';
 import 'terminal/key_bar.dart';
-import 'terminal/keys.dart';
+import 'core/keys.dart';
 import 'identities/identities_page.dart';
 import 'keys/keys_page.dart';
 import 'known_hosts/known_hosts_page.dart';
@@ -37,7 +37,6 @@ import 'palette/command_palette.dart';
 import 'snippets/palette.dart';
 import 'snippets/snippets_page.dart';
 import 'tunnels/tunnels_page.dart';
-import 'ui/announcer.dart';
 import 'ui/keep_focus.dart';
 import 'ui/undo.dart' show undoTimeAccessible;
 import 'welcome/whats_new.dart';
@@ -76,10 +75,6 @@ class _HomeState extends ConsumerState<Home> {
   /// ⌘Q and closing the window ask first when that cuts something off.
   late final AppLifecycleListener _exit;
 
-  /// Every change to the vault, from here or from the core.
-  StreamSubscription<bool>? _vault;
-  Timer? _vaultRead;
-
   @override
   void initState() {
     super.initState();
@@ -109,11 +104,11 @@ class _HomeState extends ConsumerState<Home> {
         return AppExitResponse.exit;
       },
     );
-    _vault = ref.read(vaelikProvider).watchVault().listen((_) {
-      ref.read(libraryProvider.notifier).changed();
-      // A burst of writes (an import, a drag of favorites) is read once.
-      _vaultRead ??= Timer(const Duration(milliseconds: 30), _vaultChanged);
-    });
+    // A host renamed, here or by the core, names its tabs.
+    ref.listenManual(
+      libraryProvider,
+      (_, library) => ref.read(tabsProvider.notifier).relabel(library),
+    );
     // This device's choice reaches the core now and on every change.
     ref.listenManual(
       settingsProvider.select((s) => s.readOsRelease),
@@ -133,22 +128,9 @@ class _HomeState extends ConsumerState<Home> {
   @override
   void dispose() {
     _exit.dispose();
-    unawaited(_vault?.cancel());
-    _vaultRead?.cancel();
     systemsNotTold.removeListener(_offerOsRelease);
     _search.dispose();
     super.dispose();
-  }
-
-  /// What shows items reads them again: deleting a host takes its tunnels
-  /// with it, connecting learns a system, an import brings everything.
-  void _vaultChanged() {
-    _vaultRead = null;
-    if (!mounted) return;
-    // Locked, there is nothing to read; opening reads everything again.
-    if (vaultVisible(ref.read(securityProvider))) {
-      refreshVaultViews(ref, told: true);
-    }
   }
 
   /// A connection found a host that does not tell its system: one click
@@ -218,10 +200,7 @@ class _HomeState extends ConsumerState<Home> {
     );
   }
 
-  Future<void> _newHost() async {
-    final library = ref.read(libraryProvider.notifier);
-    if (await showHostEditor(context, ref)) library.refresh();
-  }
+  Future<void> _newHost() => showHostEditor(context, ref);
 
   /// The front tab has several panes.
   bool _split() => switch (ref.read(tabsProvider).current) {

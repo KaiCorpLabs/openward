@@ -9,12 +9,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart';
+import '../core/vault_changes.dart';
 import '../hosts/import_ssh_config.dart';
 import '../l10n/l10n.dart';
 import '../sftp/format.dart' show formatDate;
 import '../src/rust/api/tunnels.dart';
 import '../tabs/messages.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -142,25 +143,27 @@ Future<void> useOtherPort(
   int port,
 ) async {
   final board = ref.read(tunnelBoardProvider);
+  final changes = ref.read(vaultChangesProvider.notifier);
   final s = t.spec;
   final saved = await runAction(
     context,
-    () => board.app.updateTunnel(
-      id: t.id,
-      rev: t.rev,
-      spec: TunnelSpec(
-        label: s.label,
-        hostId: s.hostId,
-        kind: s.kind,
-        listenPort: port,
-        listenAddress: s.listenAddress,
-        destHost: s.destHost,
-        destPort: s.destPort,
-        autostart: s.autostart,
+    () => changes.write(
+      (app) => app.updateTunnel(
+        id: t.id,
+        rev: t.rev,
+        spec: TunnelSpec(
+          label: s.label,
+          hostId: s.hostId,
+          kind: s.kind,
+          listenPort: port,
+          listenAddress: s.listenAddress,
+          destHost: s.destHost,
+          destPort: s.destPort,
+          autostart: s.autostart,
+        ),
       ),
     ),
   );
-  board.refresh();
   if (!saved) return;
   final updated = board.byId(t.id);
   if (updated != null && context.mounted) {
@@ -195,10 +198,7 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
     ].any((s) => s.toLowerCase().contains(f));
   }
 
-  Future<void> _import() async {
-    await importSshConfig(context, ref);
-    _board.refresh();
-  }
+  Future<void> _import() => importSshConfig(context, ref);
 
   @override
   Widget build(BuildContext context) {
@@ -544,25 +544,27 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
 
   Future<void> _setAutostart(TunnelView t, bool on) async {
     final s = t.spec;
-    // A failure says so, and the switch goes back with the refresh.
+    final changes = ref.read(vaultChangesProvider.notifier);
+    // A failure says so, and the switch stays as it was.
     await runAction(
       context,
-      () => _board.app.updateTunnel(
-        id: t.id,
-        rev: t.rev,
-        spec: TunnelSpec(
-          label: s.label,
-          hostId: s.hostId,
-          kind: s.kind,
-          listenPort: s.listenPort,
-          listenAddress: s.listenAddress,
-          destHost: s.destHost,
-          destPort: s.destPort,
-          autostart: on,
+      () => changes.write(
+        (app) => app.updateTunnel(
+          id: t.id,
+          rev: t.rev,
+          spec: TunnelSpec(
+            label: s.label,
+            hostId: s.hostId,
+            kind: s.kind,
+            listenPort: s.listenPort,
+            listenAddress: s.listenAddress,
+            destHost: s.destHost,
+            destPort: s.destPort,
+            autostart: on,
+          ),
         ),
       ),
     );
-    _board.refresh();
   }
 }
 

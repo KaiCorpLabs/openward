@@ -7,6 +7,7 @@ import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_changes.dart';
 import '../hosts/import_ssh_config.dart';
 import '../import/import_dialog.dart';
 import '../import/programs.dart';
@@ -14,6 +15,7 @@ import '../src/rust/api/programs.dart';
 import '../l10n/l10n.dart';
 import '../security/backups.dart';
 import '../src/rust/api/vault.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
@@ -62,8 +64,6 @@ class _FirstRunState extends ConsumerState<FirstRun> {
   }
 
   void _done() {
-    // The library first: the window shows hosts as soon as the guide goes.
-    ref.read(libraryProvider.notifier).refresh();
     ref
         .read(settingsProvider.notifier)
         .update((s) => s.copyWith(welcomed: true, seenNews: newsVersion));
@@ -72,9 +72,10 @@ class _FirstRunState extends ConsumerState<FirstRun> {
   Future<void> _import() async {
     setState(() => _importing = true);
     try {
+      final file = ref.read(sshConfigFileProvider);
       final report = await ref
-          .read(vaelikProvider)
-          .importSshConfig(file: ref.read(sshConfigFileProvider), only: _only);
+          .read(vaultChangesProvider.notifier)
+          .write((app) => app.importSshConfig(file: file, only: _only));
       if (mounted && reportNeedsLook(report)) {
         await showImportReport(context, report);
       }

@@ -3,8 +3,8 @@
 
 import 'dart:io' show Platform;
 
+import '../core/keys.dart';
 import '../core/settings.dart' show OptionAltChoice;
-import 'keys.dart';
 
 enum KeyRoute {
   /// The input method, which brings back what it types as text: dead keys,

@@ -191,8 +191,6 @@ class LockCore extends FakeVaelik {
 
   // Closed with the test.
   // ignore: close_sinks
-  final vaultEvents = StreamController<bool>.broadcast();
-  // ignore: close_sinks
   final logEvents = StreamController<String?>.broadcast();
 
   List<LogEntry> logList = [];
@@ -235,8 +233,6 @@ class LockCore extends FakeVaelik {
   @override
   Future<void> unlockVault({required String password}) async =>
       phase(VaultPhase.unlocked);
-  @override
-  Stream<bool> watchVault() => vaultEvents.stream;
   @override
   Stream<String?> watchLogs() => logEvents.stream;
   @override
@@ -524,6 +520,7 @@ class LockCore extends FakeVaelik {
       for (final t in tunnelList)
         if (t.spec.hostId != id) t,
     ];
+    tellChange();
   }
 
   @override
@@ -540,6 +537,7 @@ class LockCore extends FakeVaelik {
     hostList = last.hosts;
     groupList = last.groups;
     tunnelList = last.tunnels;
+    tellChange();
   }
 
   @override
@@ -549,6 +547,7 @@ class LockCore extends FakeVaelik {
       for (final h in hostList)
         h.id == id ? _placed(h, h.groupId, favorite ? 9 : null) : h,
     ];
+    tellChange();
   }
 
   static HostView _placed(HostView h, String? groupId, int? favorite) =>
@@ -575,6 +574,7 @@ class LockCore extends FakeVaelik {
     _gate();
     final id = 'new${hostList.length}';
     hostList = [...hostList, _ofSpec(id, spec)];
+    tellChange();
     return id;
   }
 
@@ -612,6 +612,7 @@ class LockCore extends FakeVaelik {
     _gate();
     saved++;
     hostList = [for (final h in hostList) h.id == id ? _ofSpec(id, spec) : h];
+    tellChange();
     return BigInt.two;
   }
 

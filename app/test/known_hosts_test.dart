@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/known_hosts/known_hosts_page.dart';
@@ -87,6 +88,9 @@ class _Keys extends _Core {
   ];
   final forgotten = <KnownHostRow>[];
 
+  @override
+  Future<int> knownHostCount() async => rows.length;
+
   /// Why it forgets none.
   VaultError? failure;
 
@@ -104,6 +108,8 @@ class _Keys extends _Core {
       for (final r in rows)
         if (r != row) r,
     ];
+    // The system's file is not the vault's.
+    if (row.source == KnownSourceKind.vaelik) tellChange();
   }
 }
 
@@ -162,6 +168,24 @@ void main() {
       await endPhone(tester);
     });
   }
+
+  // Of the file's lines the vault has nothing to tell.
+  testWidgets('each one forgotten, here or in the file, is counted', (
+    tester,
+  ) async {
+    await open(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(KnownHostsPage)),
+    )..listen(knownHostCountProvider, (_, _) {});
+    await tester.pumpAndSettle();
+    expect(container.read(knownHostCountProvider).value, 3);
+    for (final (id, left) in [('line1', 2), ('k1', 1)]) {
+      await tap(tester, key('known.forget.$id'));
+      await tap(tester, key('known.forget.confirm'));
+      expect(container.read(knownHostCountProvider).value, left, reason: id);
+    }
+    await endPhone(tester);
+  });
 
   testWidgets('a file that another program changed says so, and shows as it '
       'is now', (tester) async {

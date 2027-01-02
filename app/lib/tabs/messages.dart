@@ -5,7 +5,7 @@ import 'dart:io' show Platform;
 import '../core/errors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart';
-import '../terminal/keys.dart' show isApple;
+import '../core/keys.dart' show isApple;
 import '../terminal/controller.dart';
 
 String stageText(AppLocalizations l, StageView s) {

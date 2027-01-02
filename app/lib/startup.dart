@@ -9,6 +9,7 @@ import 'core/providers.dart';
 import 'core/settings.dart';
 import 'src/rust/api/app.dart';
 import 'startup_error.dart';
+import 'ui/notices.dart' show tellSettingsNotSaved;
 import 'ui/themes.dart';
 import 'ui/tokens.dart';
 
@@ -81,6 +82,7 @@ class _StartupState extends State<Startup> {
           overrides: [
             vaelikProvider.overrideWithValue(core),
             settingsFileProvider.overrideWithValue(settings),
+            tellNotSavedProvider.overrideWithValue(tellSettingsNotSaved),
           ],
           child: const VaelikApp(),
         ),

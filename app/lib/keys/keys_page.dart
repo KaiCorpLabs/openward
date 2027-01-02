@@ -7,12 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform.dart' show touchFirst;
+import '../core/vault_state.dart';
 import '../identities/identities.dart' show certificatePill;
 import '../l10n/l10n.dart';
 import '../src/rust/api/keychain.dart';
 import '../src/rust/api/security.dart';
-import '../security/state.dart';
-import '../ui/announcer.dart';
+import '../ui/announce.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -39,7 +39,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
     super.initState();
     // Files change outside Vaelik: read them again on each visit.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(keysProvider.notifier).refresh();
+      if (mounted) ref.read(keysProvider.notifier).readFiles();
     });
   }
 
@@ -168,7 +168,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
               children: [
                 Expanded(child: Text(l.errInternal)),
                 TextButton(
-                  onPressed: () => ref.read(keysProvider.notifier).refresh(),
+                  onPressed: () => ref.read(keysProvider.notifier).readFiles(),
                   child: Text(l.retry),
                 ),
               ],

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:path/path.dart' as p;
+import 'package:vaelik/core/errors.dart' show fileErrorText;
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/sftp/dialogs.dart';
 import 'package:vaelik/sftp/files.dart';

@@ -10,17 +10,21 @@ import '../core/errors.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/ssh_files.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart';
 import '../hosts/host_actions.dart' show overSsh;
 import '../l10n/l10n.dart';
+import '../src/rust/api/app.dart';
 import '../src/rust/api/keychain.dart';
 import '../src/rust/api/security.dart';
 import '../security/lock_routes.dart';
-import '../security/state.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/connection_panels.dart';
 import '../tabs/messages.dart';
 import '../tabs/prompt_card.dart';
 import '../ui/list_focus.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'keys.dart';
@@ -41,22 +45,23 @@ Widget _labelled(BuildContext context, String text, Widget field) {
 /// none, in words, and the failure behind them, for «Detalles».
 typedef _Outcome = ({SshKey? key, String? error, Object? cause});
 
-/// Waits for [making] and has the page read the keys again. What the core
+/// Runs [make] and has the page read the keys again. What the core
 /// throws counts as a failure too: a vault that locks meanwhile refuses the
 /// answer, not the key, which may be made. With the dialog gone by then
 /// (locking closes those with a passphrase), the window says what failed.
 Future<_Outcome> _outcome(
   WidgetRef ref,
   AppLocalizations l,
-  Future<SshKeyResult> making,
+  Future<SshKeyResult> Function(Vaelik app) make,
   String name, {
   bool stored = false,
 }) async {
   final context = ref.context;
-  final keys = ref.read(keysProvider.notifier);
+  final changes = ref.read(vaultChangesProvider.notifier);
+  final files = ref.read(sshFilesProvider.notifier);
   _Outcome outcome;
   try {
-    final r = await making;
+    final r = await changes.write(make);
     final f = r.failure;
     outcome = (
       key: r.key,
@@ -70,7 +75,7 @@ Future<_Outcome> _outcome(
       cause: e,
     );
   }
-  keys.refresh();
+  files.changed();
   if (outcome case (key: _, :final error?, :final cause?)
       when !context.mounted) {
     showLateError(error, cause);
@@ -150,7 +155,6 @@ class _NewKeyState extends ConsumerState<_NewKey> {
 
   Future<void> _make() async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     final name = _name.text.trim();
     final comment = _comment.text.trim();
     final wrong = _onKey
@@ -165,32 +169,32 @@ class _NewKeyState extends ConsumerState<_NewKey> {
       _cause = null;
     });
     if (wrong != null) return;
-    final Future<SshKeyResult> making;
-    if (_enclave) {
-      making = app.generateEnclaveKey(name: name, comment: comment);
-    } else if (_onKey) {
-      // It waits for the touch.
-      making = app.generateSecurityKey(
-        name: name,
-        kind: _type == SshKeyType.ecdsa
-            ? SecurityKeyType.ecdsa
-            : SecurityKeyType.ed25519,
-        comment: comment,
-        pin: _pin.text.isEmpty ? null : _pin.text,
-        verify: _verify,
-      );
-    } else {
-      making = (_inVault ? app.generateVaultKey : app.generateKey)(
-        name: name,
-        kind: _type,
-        comment: comment,
-        passphrase: _passphrase.text.isEmpty ? null : _passphrase.text,
-      );
-    }
     final r = await _outcome(
       ref,
       l,
-      making,
+      (app) {
+        if (_enclave) {
+          return app.generateEnclaveKey(name: name, comment: comment);
+        }
+        if (_onKey) {
+          // It waits for the touch.
+          return app.generateSecurityKey(
+            name: name,
+            kind: _type == SshKeyType.ecdsa
+                ? SecurityKeyType.ecdsa
+                : SecurityKeyType.ed25519,
+            comment: comment,
+            pin: _pin.text.isEmpty ? null : _pin.text,
+            verify: _verify,
+          );
+        }
+        return (_inVault ? app.generateVaultKey : app.generateKey)(
+          name: name,
+          kind: _type,
+          comment: comment,
+          passphrase: _passphrase.text.isEmpty ? null : _passphrase.text,
+        );
+      },
       name,
       stored: _enclave || _inVault,
     );
@@ -555,18 +559,26 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
       _error = null;
       _cause = null;
     });
-    final app = ref.read(vaelikProvider);
     final phrase = _unlockPhrase.text.isEmpty ? null : _unlockPhrase.text;
-    final making = !_inVault
-        ? app.importKey(name: name, text: _text.text)
-        : _file != null
-        ? app.importVaultKeyFile(
-            name: name,
-            path: _file!.path,
-            passphrase: phrase,
-          )
-        : app.importVaultKey(name: name, text: _text.text, passphrase: phrase);
-    final r = await _outcome(ref, l, making, name, stored: _inVault);
+    final r = await _outcome(
+      ref,
+      l,
+      (app) => !_inVault
+          ? app.importKey(name: name, text: _text.text)
+          : _file != null
+          ? app.importVaultKeyFile(
+              name: name,
+              path: _file!.path,
+              passphrase: phrase,
+            )
+          : app.importVaultKey(
+              name: name,
+              text: _text.text,
+              passphrase: phrase,
+            ),
+      name,
+      stored: _inVault,
+    );
     if (!mounted) return;
     _unlockPhrase.clear();
     if (r.error != null) {

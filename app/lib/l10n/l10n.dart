@@ -2,10 +2,13 @@ import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/widgets.dart';
 
-import '../core/settings.dart' show Language;
 import 'app_localizations.dart';
 
 export 'app_localizations.dart';
+
+/// The interface language: the system's (English when it is neither), or
+/// one chosen.
+enum Language { system, es, en }
 
 extension L10nContext on BuildContext {
   /// The texts in the interface's language.

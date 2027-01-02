@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
 import '../security/lock_routes.dart' show ClosesOnLock;
 import '../security/state.dart';

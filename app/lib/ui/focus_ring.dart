@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../terminal/palette.dart';
+import '../core/palette.dart';
 import 'tokens.dart';
 
 /// Whether the user is moving with the keyboard: a key turns it on, a

@@ -31,6 +31,7 @@ class _Core extends LockCore {
   }) async {
     calls.add('update $id $rev');
     kept = spec;
+    tellChange();
     return rev + BigInt.one;
   }
 
@@ -49,6 +50,7 @@ class _Core extends LockCore {
   @override
   Future<String> createIdentity({required IdentitySpec spec}) async {
     kept = spec;
+    tellChange();
     return 'deploy';
   }
 

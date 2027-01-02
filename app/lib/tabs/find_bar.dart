@@ -5,11 +5,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showPlainErrorNotice;
 import '../core/platform.dart';
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
 import '../terminal/controller.dart';
+import '../ui/notices.dart' show showPlainErrorNotice;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart' show textWidth;
 

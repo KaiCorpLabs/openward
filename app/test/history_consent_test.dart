@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart';
 import 'package:vaelik/history/history.dart';
 import 'package:vaelik/history/line_tracker.dart';
 import 'package:vaelik/history/replay.dart';
@@ -12,6 +11,7 @@ import 'package:vaelik/terminal/controller.dart';
 import 'package:vaelik/terminal/send_target.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/notices.dart';
 import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';

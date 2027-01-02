@@ -6,13 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showAnswerNotice;
 import '../core/providers.dart';
 import '../core/recent_errors.dart';
 import '../core/settings.dart';
 import '../core/version.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
+import '../ui/notices.dart' show showAnswerNotice;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 

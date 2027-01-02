@@ -6,13 +6,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/errors.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/vault.dart';
 import '../../ui/confirm.dart';
 import '../../ui/environment.dart';
 import '../../ui/keep_focus.dart';
 import '../../ui/list_focus.dart';
+import '../../ui/notices.dart';
 import '../../ui/page.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';

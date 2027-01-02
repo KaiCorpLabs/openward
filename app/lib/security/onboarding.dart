@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
@@ -13,7 +14,6 @@ import '../src/rust/api/vault.dart' show VaultErrorKind;
 import 'backups.dart';
 import 'failure.dart';
 import 'settings.dart';
-import 'state.dart';
 import 'unlock.dart';
 
 class VaultOnboarding extends ConsumerStatefulWidget {

@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../l10n/l10n.dart';
-import '../ui/announcer.dart';
+import '../ui/announce.dart';
+import '../ui/notices.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/vaelik_mark.dart';
@@ -18,7 +20,6 @@ import '../src/rust/api/app.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart';
 import 'failure.dart';
-import 'state.dart';
 
 /// Returns the active [OwTheme], falling back to the matching default theme
 /// when a widget is mounted without [OwTheme] (for example in unit tests).

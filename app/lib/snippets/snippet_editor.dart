@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
+import '../core/visible_text.dart' show visibleName;
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
-import '../terminal/visible_text.dart' show visibleName;
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/undo.dart';
 import '../ui/widgets.dart';
@@ -104,16 +106,14 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     if (_script.text.trim().isEmpty) {
       return setState(() => _error = l.snippetNeedsCommand);
     }
-    final app = ref.read(vaelikProvider);
-    final snippets = ref.read(snippetsProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
       final old = widget.snippet;
-      if (old == null) {
-        await app.createSnippet(spec: _spec());
-      } else {
-        await app.updateSnippet(id: old.id, rev: old.rev, spec: _spec());
-      }
-      snippets.refresh();
+      await changes.write(
+        (app) => old == null
+            ? app.createSnippet(spec: _spec())
+            : app.updateSnippet(id: old.id, rev: old.rev, spec: _spec()),
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);
@@ -130,8 +130,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     final old = widget.snippet;
     if (old == null) return;
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
-    final snippets = ref.read(snippetsProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
     final users = ref
         .read(libraryProvider)
@@ -150,7 +149,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     }
     if (!mounted) return;
     try {
-      await app.delete(id: old.id);
+      await changes.write((app) => app.delete(id: old.id));
     } catch (e) {
       final text = l.deleteFailed(errorReason(l, e));
       if (!mounted) return showLateError(text, e);
@@ -159,18 +158,11 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
         _cause = e;
       });
     }
-    snippets.refresh();
     if (mounted) Navigator.pop(context, true);
     showUndoNotice(
       messenger,
       l.snippetDeleted(visibleName(old.spec.label)),
-      () async {
-        try {
-          await app.undoDelete(id: old.id);
-        } finally {
-          snippets.refresh();
-        }
-      },
+      () => changes.write((app) => app.undoDelete(id: old.id)),
       // The core forgets what was deleted.
       untilLock: true,
     );

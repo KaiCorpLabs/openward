@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../import/programs.dart' show withProgress;
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
@@ -19,6 +21,7 @@ Future<void> importSshConfig(
   final l = context.l10n;
   final app = ref.read(vaelikProvider);
   final file = ref.read(sshConfigFileProvider);
+  final changes = ref.read(vaultChangesProvider.notifier);
   // Where to say that it failed, also if this page is gone by then.
   final messenger = ScaffoldMessenger.of(context);
   void failed(Object e) =>
@@ -46,7 +49,7 @@ Future<void> importSshConfig(
     report = await withProgress(
       context,
       l.importingNow,
-      app.importSshConfig(file: file, only: only),
+      changes.write((app) => app.importSshConfig(file: file, only: only)),
     );
   } catch (e) {
     return failed(e);

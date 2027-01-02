@@ -29,7 +29,7 @@ class _IdentitiesPageState extends ConsumerState<IdentitiesPage> {
     super.initState();
     // Keys may have come or gone since the last look.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(identitiesProvider.notifier).refresh();
+      if (mounted) ref.read(identitiesProvider.notifier).readFiles();
     });
   }
 
@@ -80,7 +80,7 @@ class _IdentitiesPageState extends ConsumerState<IdentitiesPage> {
                 Expanded(child: Text(l.errInternal)),
                 TextButton(
                   onPressed: () =>
-                      ref.read(identitiesProvider.notifier).refresh(),
+                      ref.read(identitiesProvider.notifier).readFiles(),
                   child: Text(l.retry),
                 ),
               ],

@@ -12,6 +12,8 @@ import '../core/address.dart';
 import '../core/connection.dart';
 import '../core/errors.dart' show isVaultError;
 import '../core/providers.dart';
+import '../core/ssh_files.dart';
+import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/keychain.dart';
@@ -23,9 +25,16 @@ import '../tabs/messages.dart' show securityKeyReason;
 /// The private keys in `~/.ssh`, by name.
 class KeysNotifier extends AsyncNotifier<List<SshKey>> {
   @override
-  Future<List<SshKey>> build() => ref.read(vaelikProvider).keys();
+  Future<List<SshKey>> build() {
+    // Those kept in the vault, and who uses each one.
+    ref.listen(vaultChangesProvider, (_, _) => readFiles());
+    ref.listen(sshFilesProvider, (_, _) => readFiles());
+    return ref.read(vaelikProvider).keys();
+  }
 
-  void refresh() {
+  /// Also for a page that opens, or that tries again: they may have changed
+  /// outside this app.
+  void readFiles() {
     if (vaultOpen(ref.read(vaelikProvider))) ref.invalidateSelf();
   }
 }

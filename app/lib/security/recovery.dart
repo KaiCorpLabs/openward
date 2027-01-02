@@ -10,6 +10,7 @@ import '../core/save_file.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'failure.dart';

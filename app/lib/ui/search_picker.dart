@@ -11,7 +11,7 @@ import 'package:flutter/services.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../l10n/l10n.dart';
-import 'announcer.dart' show announce;
+import 'announce.dart' show announce;
 import 'tokens.dart';
 import 'widgets.dart';
 

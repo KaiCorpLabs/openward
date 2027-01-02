@@ -80,14 +80,14 @@ TunnelErrorView error(
 
 /// The core with these tunnels, that says which were closed or opened.
 class _Core extends PhoneCore {
-  _Core({this.changes = const Stream.empty()});
+  _Core({this.changes});
 
-  /// When a tunnel changed.
-  final Stream<bool> changes;
+  /// When a tunnel changed, for a test that says it in its own time.
+  final Stream<bool>? changes;
   final asked = <String>[];
 
   @override
-  Stream<bool> watchTunnels() => changes;
+  Stream<bool> watchTunnels() => changes ?? super.watchTunnels();
 
   @override
   void closeTunnel({required String id}) => asked.add('close $id');
@@ -168,8 +168,8 @@ void main() {
     core.tunnelList = [
       tunnel(TunnelKind.local, state: TunnelStateKind.waiting),
     ];
-    ref.read(tunnelBoardProvider).refresh();
-    await tester.pump();
+    core.tunnelEvents.add(true);
+    await tester.pump(const Duration(milliseconds: 60));
     expect(find.text(es.tunnelWaitingBody('db-primary')), findsOneWidget);
     await tester.tap(close);
     await tester.tap(open);
@@ -244,8 +244,8 @@ void main() {
         core.tunnelList = [
           tunnel(kind, state: TunnelStateKind.open, outOfFiles: out),
         ];
-        ref.read(tunnelBoardProvider).refresh();
-        await tester.pump();
+        core.tunnelEvents.add(true);
+        await tester.pump(const Duration(milliseconds: 60));
         expect(find.text(es.tunnelOpen), findsOneWidget);
         expect(said, out ? findsOneWidget : findsNothing);
       }
@@ -270,8 +270,8 @@ void main() {
     final warning = find.ancestor(of: said, matching: find.byType(Callout));
     Future<void> now(TunnelKind kind, TunnelRefusalView? refused) async {
       core.tunnelList = [open(kind, refused)];
-      ref.read(tunnelBoardProvider).refresh();
-      await tester.pump();
+      core.tunnelEvents.add(true);
+      await tester.pump(const Duration(milliseconds: 60));
     }
 
     expect(said, findsNothing);

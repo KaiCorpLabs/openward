@@ -106,6 +106,7 @@ class Core extends FakeVaelik {
     expect(expectedDigest, 'checked-file');
     expect(confirmed, isTrue);
     restores++;
+    tellChange();
   }
 }
 

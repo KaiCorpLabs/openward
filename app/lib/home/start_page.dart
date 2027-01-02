@@ -7,10 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/errors.dart';
+import '../core/keys.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../hosts/editors.dart';
 import '../hosts/host_actions.dart' show hostAddress;
 import '../hosts/serial_dialog.dart';
@@ -24,12 +25,12 @@ import '../src/rust/api/tunnels.dart' show TunnelStateKind;
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart' show TerminalController;
-import '../terminal/keys.dart';
 import '../tunnels/tunnels.dart';
 import '../tunnels/tunnels_page.dart' show forwardText;
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/list_focus.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/row_keys.dart';
 import '../ui/tokens.dart';
@@ -120,9 +121,7 @@ class _StartPageState extends ConsumerState<StartPage> {
   }
 
   Future<void> _save(QuickTarget t) async {
-    final library = ref.read(libraryProvider.notifier);
-    final saved = await showHostEditor(context, ref, draft: draftFromTarget(t));
-    if (saved) library.refresh();
+    await showHostEditor(context, ref, draft: draftFromTarget(t));
     if (!mounted) return;
     // The list stays as it was, and it does nothing with the suggestion it
     // ran last: the same text again makes another list.
@@ -328,10 +327,12 @@ class _StartPageState extends ConsumerState<StartPage> {
               ),
               const SizedBox(width: 8),
             ],
-            button('start.newHost', Icons.add, l.newHost, () async {
-              final library = ref.read(libraryProvider.notifier);
-              if (await showHostEditor(context, ref)) library.refresh();
-            }),
+            button(
+              'start.newHost',
+              Icons.add,
+              l.newHost,
+              () => showHostEditor(context, ref),
+            ),
           ],
         );
       },
@@ -673,19 +674,17 @@ class _StartPageState extends ConsumerState<StartPage> {
           AppShortcut.openLocal.label(l),
           ref.read(tabsProvider.notifier).openLocal,
         ),
-      action(Icons.add, l.newHost, AppShortcut.newHost.label(l), () async {
-        final library = ref.read(libraryProvider.notifier);
-        if (await showHostEditor(context, ref)) library.refresh();
-      }),
+      action(
+        Icons.add,
+        l.newHost,
+        AppShortcut.newHost.label(l),
+        () => showHostEditor(context, ref),
+      ),
       action(
         Icons.download_outlined,
         Device.installedPrograms ? l.importAnything : l.importFromFile,
         null,
-        () async {
-          final library = ref.read(libraryProvider.notifier);
-          await showImport(context, ref);
-          library.refresh();
-        },
+        () => showImport(context, ref),
       ),
       action(
         Icons.keyboard_command_key,
@@ -951,12 +950,11 @@ class _Favorites extends ConsumerWidget {
       final from = ids.indexOf(id);
       if (from < 0 || to < 0 || to >= ids.length || from == to) return;
       ids.insert(to, ids.removeAt(from));
-      final library = ref.read(libraryProvider.notifier);
+      final changes = ref.read(vaultChangesProvider.notifier);
       await runAction(
         context,
-        () => ref.read(vaelikProvider).orderFavorites(ids: ids),
+        () => changes.write((app) => app.orderFavorites(ids: ids)),
       );
-      library.refresh();
     }
 
     return Column(

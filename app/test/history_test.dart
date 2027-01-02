@@ -13,7 +13,7 @@ import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/history/history.dart';
 import 'package:vaelik/history/line_tracker.dart';
 import 'package:vaelik/history/suggest.dart';
-import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 
 /// A screen of one prompt row: the prompt, what the shell echoed, and

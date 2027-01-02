@@ -7,12 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../core/errors.dart' show showPlainErrorNotice;
+import '../core/visible_text.dart' show visibleName;
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart';
+import '../ui/notices.dart' show showPlainErrorNotice;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart' show monoStyle;
-import 'visible_text.dart' show visibleName;
 
 /// Hands a link to the app for it; tests look at what goes.
 @visibleForTesting

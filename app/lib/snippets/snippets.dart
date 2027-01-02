@@ -6,28 +6,32 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart'
-    show appMessenger, appNavigator, showPlainErrorNotice;
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart' show securityProvider, vaultVisible;
 import '../l10n/l10n.dart';
-import '../security/state.dart' show securityProvider, vaultVisible;
 import '../src/rust/api/snippets.dart';
 import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
-import '../terminal/visible_text.dart';
+import '../core/visible_text.dart';
 import '../tabs/drag.dart' show paneTitle;
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
-import '../ui/announcer.dart' show announce;
+import '../ui/announce.dart' show announce;
 import '../ui/confirm.dart';
+import '../ui/notices.dart'
+    show appMessenger, appNavigator, showPlainErrorNotice;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
 /// The saved snippets, by name.
 class SnippetsNotifier extends Notifier<List<SnippetView>> {
   @override
-  List<SnippetView> build() => ref.read(vaelikProvider).snippetsForExecution();
+  List<SnippetView> build() {
+    ref.listen(vaultChangesProvider, (_, _) => _read());
+    return ref.read(vaelikProvider).snippetsForExecution();
+  }
 
-  void refresh() {
+  void _read() {
     final app = ref.read(vaelikProvider);
     if (vaultOpen(app)) state = app.snippetsForExecution();
   }

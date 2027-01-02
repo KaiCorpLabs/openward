@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'core/errors.dart';
 import 'core/settings.dart';
 import 'security/boundary.dart';
 import 'security/lock_routes.dart';
 import 'l10n/l10n.dart';
+import 'ui/notices.dart';
 import 'ui/themes.dart';
 import 'ui/tokens.dart';
 

@@ -22,6 +22,7 @@ class _Core extends PhoneCore {
   @override
   Future<String> createWorkspace({required WorkspaceSpec spec}) async {
     created.add(spec.name);
+    tellChange();
     return 'new';
   }
 
@@ -32,6 +33,7 @@ class _Core extends PhoneCore {
     required WorkspaceSpec spec,
   }) async {
     replaced.add((id: id, name: spec.name, tabs: spec.tabs.length));
+    tellChange();
     return rev + BigInt.one;
   }
 
@@ -42,6 +44,7 @@ class _Core extends PhoneCore {
     required String name,
   }) async {
     names.add(name);
+    tellChange();
     return rev + BigInt.one;
   }
 }

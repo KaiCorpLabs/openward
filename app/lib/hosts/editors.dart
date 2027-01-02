@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/address.dart';
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
@@ -299,20 +301,16 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
       favorite: _favorite,
       systemCode: _systemCode,
     );
-    final app = ref.read(vaelikProvider);
-    final library = ref.read(libraryProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
       final d = _detail;
-      final String id;
-      if (d == null) {
-        id = await app.createHost(spec: spec);
-      } else {
+      final id = await changes.write((app) async {
+        if (d == null) return app.createHost(spec: spec);
         // What changed meanwhile (connecting learned its system) and
         // what was changed here go together.
         await app.updateHost(id: d.id, rev: d.rev, spec: spec, base: _spec);
-        id = d.id;
-      }
-      library.refresh();
+        return d.id;
+      });
       if (!mounted) return;
       if (connect) {
         final host = ref.read(libraryProvider).host(id);
@@ -533,15 +531,14 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
       parentId: _parent,
       settings: _settings.toSpec(),
     );
-    final library = ref.read(libraryProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
       final d = _detail;
-      if (d == null) {
-        await app.createGroup(spec: spec);
-      } else {
-        await app.updateGroup(id: d.id, rev: d.rev, spec: spec);
-      }
-      library.refresh();
+      await changes.write(
+        (app) => d == null
+            ? app.createGroup(spec: spec)
+            : app.updateGroup(id: d.id, rev: d.rev, spec: spec),
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       final text = isVaultError(e, VaultErrorKind.cycle)

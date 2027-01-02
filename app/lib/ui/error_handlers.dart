@@ -9,11 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../core/errors.dart';
+import '../core/recent_errors.dart';
 import '../l10n/l10n.dart';
-import '../ui/tokens.dart';
-import 'errors.dart';
-import 'recent_errors.dart';
-import 'settings.dart' show Language;
+import 'notices.dart';
+import 'tokens.dart';
 
 /// Every error nothing caught gets said: the asynchronous ones, those of
 /// the framework (building, layout, painting, gestures) and, where a widget

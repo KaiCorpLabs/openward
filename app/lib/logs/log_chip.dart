@@ -7,7 +7,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showErrorDetails;
 import '../core/providers.dart';
 import '../hosts/editors.dart' show showHostEditor;
 import '../l10n/formats.dart';
@@ -16,6 +15,7 @@ import '../settings/settings_page.dart' show SettingsSection, openSettings;
 import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/vault.dart' show HostDetail, OriginKind, VaultError;
 import '../terminal/controller.dart';
+import '../ui/notices.dart' show showErrorDetails;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'log_viewer.dart';

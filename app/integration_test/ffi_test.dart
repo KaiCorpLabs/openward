@@ -32,7 +32,7 @@ import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/src/rust/api/workspaces.dart';
-import 'package:vaelik/terminal/rule_engine.dart';
+import 'package:vaelik/core/rule_engine.dart';
 
 import '../test/address_fake.dart';
 import '../test/core_folder.dart';

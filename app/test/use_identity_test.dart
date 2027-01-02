@@ -102,6 +102,7 @@ class _Core extends LockCore {
     if (failure case final e?) throw e;
     expect(identityId, 'the-id');
     applied.add({...choosers});
+    tellChange();
     return choosers.length;
   }
 }

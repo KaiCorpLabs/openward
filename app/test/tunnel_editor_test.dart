@@ -31,12 +31,14 @@ class _Core extends FakeVaelik {
   Future<void> delete({required String id}) async {
     calls.add('delete $id');
     gone = true;
+    tellChange();
   }
 
   @override
   Future<void> undoDelete({required String id}) async {
     calls.add('undo delete $id');
     gone = false;
+    tellChange();
   }
 
   @override
@@ -75,6 +77,7 @@ class _Core extends FakeVaelik {
     required TunnelSpec spec,
   }) async {
     written = spec;
+    tellChange();
     return rev + BigInt.one;
   }
 }

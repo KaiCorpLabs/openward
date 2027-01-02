@@ -12,19 +12,21 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/keys.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_state.dart' show securityProvider, vaultVisible;
+import '../core/visible_text.dart';
 import '../history/history.dart';
 import '../history/line_tracker.dart';
 import '../history/suggest.dart';
 import '../l10n/l10n.dart';
-import '../security/state.dart' show securityProvider, vaultVisible;
 import '../snippets/palette.dart' show showSnippetPalette;
 import '../snippets/snippets.dart' show snippetsProvider;
 import '../src/rust/api/session.dart';
 import '../tabs/connection_motion.dart' show comebackWords, moshFallbackWords;
-import '../ui/announcer.dart' show announce;
+import '../ui/announce.dart' show announce;
 import '../ui/themes.dart' show hostTerminal;
 import '../ui/tokens.dart';
 import '../window/shortcut_table.dart';
@@ -33,14 +35,12 @@ import 'fling.dart';
 import 'highlight.dart';
 import 'key_bar.dart';
 import 'key_route.dart';
-import 'keys.dart';
 import 'links.dart';
 import 'new_output.dart';
 import 'paste.dart';
 import 'pixel_snap.dart';
 import 'renderer.dart';
 import 'send_target.dart';
-import 'visible_text.dart';
 
 class TerminalPane extends ConsumerStatefulWidget {
   const TerminalPane({

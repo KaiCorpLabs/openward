@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../import/import_dialog.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
@@ -15,6 +16,7 @@ import '../tabs/tabs.dart';
 import '../tunnels/tunnels.dart';
 import '../ui/confirm.dart';
 import '../ui/environment.dart';
+import '../ui/notices.dart';
 import '../ui/undo.dart';
 import 'editor/serial_fields.dart';
 import 'editors.dart';
@@ -40,15 +42,13 @@ bool overSsh(HostView h) => h.protocol == ProtocolKind.ssh;
 /// The actions, for the widget at `context`.
 class HostActions {
   HostActions(this.context, this.ref)
-    : _library = ref.read(libraryProvider.notifier);
+    : _changes = ref.read(vaultChangesProvider.notifier);
 
   final BuildContext context;
   final WidgetRef ref;
 
   /// Taken now: a change can end after the widget that asked for it is gone.
-  final LibraryNotifier _library;
-
-  void refresh() => _library.refresh();
+  final VaultChanges _changes;
 
   void connect(HostView h) => ref.read(tabsProvider.notifier).openHost(h);
 
@@ -62,40 +62,37 @@ class HostActions {
   Future<void> toggleFavorite(HostView h) async {
     await runAction(
       context,
-      () => ref
-          .read(vaelikProvider)
-          .setFavorite(id: h.id, favorite: h.favorite == null),
+      () => _changes.write(
+        (app) => app.setFavorite(id: h.id, favorite: h.favorite == null),
+      ),
     );
-    refresh();
   }
 
   Future<void> editHost({String? id, String? groupId}) async {
-    if (await showHostEditor(context, ref, id: id, groupId: groupId)) {
-      refresh();
-    }
+    await showHostEditor(context, ref, id: id, groupId: groupId);
   }
 
   /// A copy of `h` beside it, without the star, opened in its editor to
   /// tell it apart.
   Future<void> duplicate(HostView h) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     String? copy;
     final ok = await runAction(context, () async {
-      final s = app.host(id: h.id).spec;
-      copy = await app.createHost(
-        spec: HostSpec(
-          label: l.copyOfName(s.label),
-          address: s.address,
-          groupId: s.groupId,
-          tags: s.tags,
-          notes: s.notes,
-          settings: s.settings,
-          systemCode: s.systemCode,
-        ),
-      );
+      copy = await _changes.write((app) {
+        final s = app.host(id: h.id).spec;
+        return app.createHost(
+          spec: HostSpec(
+            label: l.copyOfName(s.label),
+            address: s.address,
+            groupId: s.groupId,
+            tags: s.tags,
+            notes: s.notes,
+            settings: s.settings,
+            systemCode: s.systemCode,
+          ),
+        );
+      });
     });
-    refresh();
     if (ok && copy != null && context.mounted) await editHost(id: copy);
   }
 
@@ -103,21 +100,19 @@ class HostActions {
   /// there; the notice takes it back to where it was.
   Future<void> moveToGroup(HostView h, String? groupId) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final group = groupId == null
         ? l.hostsNoGroup
         : ref.read(libraryProvider).group(groupId)?.name ?? '';
-    final ok = await runAction(context, () => _putInGroup(app, h.id, groupId));
-    refresh();
+    Future<void> put(String? groupId) =>
+        _changes.write((app) => _putInGroup(app, h.id, groupId));
+    final ok = await runAction(context, () => put(groupId));
     if (!ok || messenger == null) return;
-    showUndoNotice(messenger, l.movedToGroup(h.label, group), () async {
-      try {
-        await _putInGroup(app, h.id, h.groupId);
-      } finally {
-        refresh();
-      }
-    });
+    showUndoNotice(
+      messenger,
+      l.movedToGroup(h.label, group),
+      () => put(h.groupId),
+    );
   }
 
   /// Everything else of the host stays as it is at that moment.
@@ -146,15 +141,10 @@ class HostActions {
   }
 
   Future<void> editGroup({String? id, String? parentId}) async {
-    if (await showGroupEditor(context, ref, id: id, parentId: parentId)) {
-      refresh();
-    }
+    await showGroupEditor(context, ref, id: id, parentId: parentId);
   }
 
-  Future<void> import() async {
-    await showImport(context, ref);
-    refresh();
-  }
+  Future<void> import() => showImport(context, ref);
 
   /// Asks first, saying what goes with it, and can be undone from the
   /// notice; a host others jump through stays.
@@ -173,32 +163,19 @@ class HostActions {
       actionKey: const ValueKey('host.delete.confirm'),
     );
     if (!ok) return;
-    void refreshAll() {
-      refresh();
-      board.refresh();
-    }
-
     try {
-      await app.delete(id: id);
+      await _changes.write((app) => app.delete(id: id));
     } catch (e) {
-      refreshAll();
       final why = isVaultError(e, VaultErrorKind.inUse)
           ? l.hostInUse(name)
           : l.deleteFailed(errorReason(l, e));
       if (!messenger.mounted) return showLateError(why, e);
       return showErrorNotice(messenger, why, e);
     }
-    refreshAll();
     showUndoNotice(
       messenger,
       group ? l.groupDeleted(name) : l.hostDeleted(name),
-      () async {
-        try {
-          await app.undoDelete(id: id);
-        } finally {
-          refreshAll();
-        }
-      },
+      () => _changes.write((app) => app.undoDelete(id: id)),
       // The core forgets what was deleted.
       untilLock: true,
     );
@@ -243,7 +220,7 @@ class HostActions {
     final messenger = ScaffoldMessenger.of(context);
     String text;
     try {
-      if (await app.readOsRelease(id: h.id)) {
+      if (await _changes.write((app) => app.readOsRelease(id: h.id))) {
         final s = app.host(id: h.id).system;
         text = systemKnown(s?.code)
             ? l.systemTold(
@@ -255,10 +232,8 @@ class HostActions {
         text = l.systemOnNextConnection(h.label);
       }
     } catch (e) {
-      refresh();
       return showErrorNotice(messenger, saveErrorText(l, e), e);
     }
-    refresh();
     showAnswerNotice(messenger, text);
   }
 

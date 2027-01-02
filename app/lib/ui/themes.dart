@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../core/settings.dart';
-import '../terminal/palette.dart';
-import '../terminal/schemes.dart';
+import '../core/palette.dart';
+import '../core/schemes.dart';
 import 'focus_ring.dart';
 import '../core/platform.dart' show touchFirst;
 import 'tokens.dart';

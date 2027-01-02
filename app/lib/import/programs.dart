@@ -6,12 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/ssh_files.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart';
 import '../keys/keys.dart';
 import '../l10n/l10n.dart';
-import '../security/state.dart';
-import '../snippets/snippets.dart';
 import '../src/rust/api/programs.dart';
-import '../tunnels/tunnels.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'program_preview.dart';
@@ -58,7 +59,7 @@ Future<void> importFromProgram(
     await showReadFailure(context, failure!);
     return;
   }
-  final app = container.read(vaelikProvider);
+  final changes = container.read(vaultChangesProvider.notifier);
   ProgramReport? report;
   var groupName = '';
   // What it read (keys and passphrases too) goes once this is done,
@@ -66,7 +67,9 @@ Future<void> importFromProgram(
   try {
     Future<void>? running;
     Future<void> bring(ProgramChoice choice) async {
-      report = await app.importProgramSelection(data: data, choice: choice);
+      report = await changes.write(
+        (app) => app.importProgramSelection(data: data, choice: choice),
+      );
       groupName = choice.groupName;
     }
 
@@ -88,9 +91,6 @@ Future<void> importFromProgram(
   }
   final done = report;
   if (done == null) return;
-  container.read(libraryProvider.notifier).refresh();
-  container.read(snippetsProvider.notifier).refresh();
-  container.read(tunnelBoardProvider).refresh();
   final users = await _usersOf(container, done.savedKeys);
   if (!context.mounted) return;
   await showProgramReport(context, preview, done, groupName, keyUsers: users);
@@ -107,9 +107,7 @@ Future<Map<String, List<String>>> _usersOf(
   if (saved.isEmpty || !vaultOpen(container.read(vaelikProvider))) {
     return const {};
   }
-  if (container.read(keysProvider.exists)) {
-    container.read(keysProvider.notifier).refresh();
-  }
+  container.read(sshFilesProvider.notifier).changed();
   try {
     return {
       for (final k in await container.read(keysProvider.future))

@@ -365,8 +365,7 @@ void main() {
     await focus(tester, find.text('db-1'));
     await focus(tester, find.text('web-1'));
     await core.setFavorite(id: 'web', favorite: false);
-    ref.read(libraryProvider.notifier).refresh();
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
     expect(key('sidebar.host.web-1'), findsNothing);
     await press(tester, LogicalKeyboardKey.enter);
     expect(core.calls, isEmpty);

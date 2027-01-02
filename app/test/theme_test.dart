@@ -3,9 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/palette.dart';
+import 'package:vaelik/core/schemes.dart';
 import 'package:vaelik/core/settings.dart';
-import 'package:vaelik/terminal/palette.dart';
-import 'package:vaelik/terminal/schemes.dart';
 import 'package:vaelik/ui/environment.dart';
 import 'package:vaelik/ui/themes.dart';
 import 'package:vaelik/ui/tokens.dart';

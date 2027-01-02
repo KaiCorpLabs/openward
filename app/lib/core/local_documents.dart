@@ -5,10 +5,10 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../security/state.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/local_data.dart';
 import 'providers.dart';
+import 'vault_state.dart';
 export '../src/rust/api/local_data.dart' show LocalDocument;
 
 abstract interface class LocalDocuments {

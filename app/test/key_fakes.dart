@@ -6,8 +6,8 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show appMessenger;
 import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/keys/keys.dart' show isStoredKey;
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/security/boundary.dart';
 import 'package:vaelik/security/lock_routes.dart';
@@ -17,6 +17,7 @@ import 'package:vaelik/src/rust/api/security.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/notices.dart' show appMessenger;
 import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
@@ -131,8 +132,15 @@ class Core extends FakeVaelik {
     return done;
   }
 
-  void _replace(String path, SshKey by) =>
-      saved = [for (final k in saved) k.path == path ? by : k];
+  void _replace(String path, SshKey by) {
+    saved = [for (final k in saved) k.path == path ? by : k];
+    _tell(path);
+  }
+
+  /// Those of `~/.ssh` are files: the vault has nothing to say of them.
+  void _tell(String path) {
+    if (isStoredKey(path)) tellChange();
+  }
 
   /// What a new key waits for.
   Completer<void>? making;
@@ -148,6 +156,7 @@ class Core extends FakeVaelik {
       if (refuse case final f?) return SshKeyResult(failure: f);
       final key = sshKey(path, name, encrypted: passphrase != null);
       saved = [...saved, key];
+      _tell(path);
       return SshKeyResult(key: key);
     });
   }
@@ -220,6 +229,7 @@ class Core extends FakeVaelik {
           if (!removeSource || k.path != path) k,
         stored,
       ];
+      _tell(storedPath);
       return SshKeyResult(key: stored);
     });
   }
@@ -234,6 +244,7 @@ class Core extends FakeVaelik {
     String? passphrase,
   }) async {
     calls.add('vault file $name $path');
+    if (refuse == null) tellChange();
     return _result(name);
   }
 
@@ -263,6 +274,7 @@ class Core extends FakeVaelik {
         for (final k in saved)
           if (k.path != path) k,
       ];
+      _tell(path);
       return null;
     });
   }
@@ -281,8 +293,10 @@ class Core extends FakeVaelik {
   }
 
   @override
-  Future<void> forgetCredential({required String id}) async =>
-      calls.add('forget $id');
+  Future<void> forgetCredential({required String id}) async {
+    calls.add('forget $id');
+    tellChange();
+  }
 
   @override
   Future<List<SavedCredential>> savedCredentials() async => const [

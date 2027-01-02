@@ -10,13 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/errors.dart';
-import '../core/providers.dart';
+import '../core/vault_changes.dart';
+import '../core/visible_text.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../terminal/controller.dart';
-import '../terminal/visible_text.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -700,7 +701,7 @@ Future<void> showHostKeyChanged(
   final f = c.closed?.failure;
   if (f == null || f.kind != FailureKind.hostKeyChanged) return;
   final l = context.l10n;
-  final app = ref.read(vaelikProvider);
+  final changes = ref.read(vaultChangesProvider.notifier);
   final bool? trusted;
   reviewingHostKey.value = true;
   try {
@@ -713,11 +714,13 @@ Future<void> showHostKeyChanged(
   }
   if (trusted != true) return;
   try {
-    await app.trustHostKey(
-      host: f.host,
-      port: f.port,
-      key: f.key,
-      previousKeys: f.previous.map((p) => p.key).toList(),
+    await changes.write(
+      (app) => app.trustHostKey(
+        host: f.host,
+        port: f.port,
+        key: f.key,
+        previousKeys: f.previous.map((p) => p.key).toList(),
+      ),
     );
   } catch (e) {
     if (context.mounted) {

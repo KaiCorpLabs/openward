@@ -3,8 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/palette.dart';
 import '../core/platform.dart' show touchFirst;
-import '../terminal/palette.dart';
 
 /// The colors of the interface: one layer of a theme. Widgets take colors
 /// from here (through [OwTheme]), never as literals.

@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
 import '../tabs/tabs.dart';
-import '../terminal/keys.dart';
+import '../core/keys.dart';
 import '../ui/list_focus.dart' show revealRow;
 import '../ui/tokens.dart';
 import '../ui/page.dart';
@@ -19,7 +19,6 @@ Future<void> showSnippetPalette(BuildContext context) async {
   // What it says is where it goes, whatever pane is active at the end.
   final targets = snippetTargetsNow(context, ref, snippetTargets(ref));
   if (targets.isEmpty) return;
-  ref.read(snippetsProvider.notifier).refresh();
   final picked = await showDialog<(SnippetView, bool)>(
     context: context,
     barrierColor: Colors.transparent,

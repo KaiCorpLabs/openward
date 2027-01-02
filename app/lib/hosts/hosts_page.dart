@@ -11,6 +11,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/keys.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
@@ -21,7 +22,6 @@ import '../src/rust/api/vault.dart';
 import '../tabs/drag.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
-import '../terminal/keys.dart';
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/focus_ring.dart';

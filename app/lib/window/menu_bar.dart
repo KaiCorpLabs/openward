@@ -9,11 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_state.dart';
 import '../history/history.dart';
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../palette/command_palette.dart';
-import '../security/state.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' as guard;
 import '../tabs/tab_strip.dart' show renameTab;
@@ -96,10 +96,7 @@ class OwMenuBar extends ConsumerWidget {
       unawaited(ref.read(vaelikProvider).lockVault());
     }
 
-    Future<void> newHost() async {
-      final library = ref.read(libraryProvider.notifier);
-      if (await showHostEditor(context, ref)) library.refresh();
-    }
+    Future<void> newHost() => showHostEditor(context, ref);
 
     final commandPalette =
         onCommandPalette ?? () => showCommandPalette(context, ref);

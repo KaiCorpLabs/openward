@@ -5,15 +5,14 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/errors.dart' show appMessenger, appNavigator, reportUncaught;
 import '../core/local_documents.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_state.dart' show vaultVisible;
 import '../history/history.dart' show historyPlace;
 import '../home/recent.dart';
 import '../l10n/l10n.dart';
-import '../security/state.dart' show vaultVisible;
 import '../sftp/sftp_controller.dart';
 import '../sftp/transfers.dart';
 import '../snippets/snippets.dart'
@@ -28,7 +27,8 @@ import '../snippets/snippets.dart'
 import '../src/rust/api/app.dart' show Vaelik;
 import '../src/rust/api/vault.dart';
 import '../terminal/controller.dart';
-import '../terminal/visible_text.dart' show visibleName;
+import '../core/visible_text.dart' show visibleName;
+import '../ui/notices.dart' show appMessenger, appNavigator, reportUncaught;
 import 'panes.dart';
 
 export 'panes.dart' show DropSide, Pane, PaneNode, PaneSplit, Panes, paneNames;

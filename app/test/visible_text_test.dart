@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/terminal/visible_text.dart';
+import 'package:vaelik/core/visible_text.dart';
 
 void main() {
   /// What a terminal would obey without showing, shown before it is sent.

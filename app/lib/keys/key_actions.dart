@@ -11,10 +11,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/errors.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
-import '../identities/identities.dart' show baseName, identitiesChanged;
+import '../core/ssh_files.dart';
+import '../core/vault_changes.dart';
+import '../identities/identities.dart' show baseName;
 import '../l10n/l10n.dart';
 import '../src/rust/api/keychain.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'keys.dart';
@@ -106,9 +109,8 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
 Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
-  final app = ref.read(vaelikProvider);
-  final keys = ref.read(keysProvider.notifier);
-  final settings = identitiesChanged(ref);
+  final changes = ref.read(vaultChangesProvider.notifier);
+  final files = ref.read(sshFilesProvider.notifier);
   final stored = isStoredKey(k.path);
   final who = k.usedBy.join(', ');
   final sure = await confirmDestructive(
@@ -129,16 +131,15 @@ Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   if (!sure) return;
   (String, Object)? failed;
   try {
-    if (await app.deleteKey(path: k.path) case final f?) {
+    if (await changes.write((app) => app.deleteKey(path: k.path))
+        case final f?) {
       failed = (keyFailureText(l, f, k.name, stored: stored), f);
     }
   } catch (e) {
     failed = (keyThrownText(l, e, l.deleteFailed(errorReason(l, e))), e);
   }
   // After a failure too, as in a rename: it may be gone.
-  keys.refresh();
-  // Whoever had it among their keys has changed too.
-  if (stored) settings();
+  files.changed();
   if (failed case (final text, final e)?) {
     return showErrorNotice(messenger, text, e);
   }
@@ -180,14 +181,14 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
     final name = _name.text.trim();
     if (name == widget.k.name) return Navigator.pop(context);
     // By the time it ends the dialog may be gone, and its `ref` with it.
-    final keys = ref.read(keysProvider.notifier);
-    final library = ref.read(libraryProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
+    final files = ref.read(sshFilesProvider.notifier);
     setState(() => _busy = true);
     (String, Object)? failed;
     try {
-      final r = await ref
-          .read(vaelikProvider)
-          .renameKey(path: widget.k.path, name: name);
+      final r = await changes.write(
+        (app) => app.renameKey(path: widget.k.path, name: name),
+      );
       if (r.failure case final f?) {
         final stored = isStoredKey(widget.k.path);
         failed = (keyFailureText(l, f, name, stored: stored), f);
@@ -197,8 +198,7 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
     }
     // After a failure too: a vault that locks meanwhile refuses the answer,
     // not the change, which may be made.
-    keys.refresh();
-    library.refresh();
+    files.changed();
     if (!mounted) {
       if (failed case (final text, final e)?) showLateError(text, e);
       return;
@@ -290,24 +290,25 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
       return setState(() => _error = l.passphrasesDiffer);
     }
     // As in the one above: it may end without the dialog.
-    final keys = ref.read(keysProvider.notifier);
+    final changes = ref.read(vaultChangesProvider.notifier);
+    final files = ref.read(sshFilesProvider.notifier);
     setState(() => _busy = true);
     (String, Object)? failed;
     try {
-      final failure = await ref
-          .read(vaelikProvider)
-          .changeKeyPassphrase(
-            path: widget.k.path,
-            old: widget.k.encrypted ? _old.text : null,
-            new_: _new.text.isEmpty ? null : _new.text,
-          );
+      final failure = await changes.write(
+        (app) => app.changeKeyPassphrase(
+          path: widget.k.path,
+          old: widget.k.encrypted ? _old.text : null,
+          new_: _new.text.isEmpty ? null : _new.text,
+        ),
+      );
       if (failure case final f?) {
         failed = (keyFailureText(l, f, widget.k.name), f);
       }
     } catch (e) {
       failed = (keyThrownText(l, e, saveErrorText(l, e)), e);
     }
-    keys.refresh();
+    files.changed();
     if (!mounted) {
       // Locking closes this dialog: the window says it.
       if (failed case (final text, final e)?) showLateError(text, e);
@@ -400,18 +401,20 @@ Future<void> storeKeyInVault(
 ) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
-  final app = ref.read(vaelikProvider);
-  final keys = ref.read(keysProvider.notifier);
+  final changes = ref.read(vaultChangesProvider.notifier);
+  final files = ref.read(sshFilesProvider.notifier);
   final how = await showDialog<_StoreHow>(
     context: context,
     builder: (_) => const _StoreKey(),
   );
   if (how == null) return;
   try {
-    final result = await app.storeKeyFile(
-      path: key.path,
-      removeSource: how.remove,
-      passphrase: how.passphrase,
+    final result = await changes.write(
+      (app) => app.storeKeyFile(
+        path: key.path,
+        removeSource: how.remove,
+        passphrase: how.passphrase,
+      ),
     );
     if (result.failure case final failure?) {
       showErrorNotice(messenger, l.keyFailed, failure);
@@ -419,7 +422,7 @@ Future<void> storeKeyInVault(
   } catch (e) {
     showErrorNotice(messenger, keyThrownText(l, e, saveErrorText(l, e)), e);
   }
-  keys.refresh();
+  files.changed();
 }
 
 typedef _StoreHow = ({String? passphrase, bool remove});

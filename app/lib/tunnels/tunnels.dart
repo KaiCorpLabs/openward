@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/connection.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/tunnels.dart';
@@ -12,11 +13,11 @@ import '../tabs/connection_panels.dart';
 import '../tabs/prompt_card.dart';
 
 /// The saved tunnels and how they stand: asked again when the core says a
-/// tunnel changed.
+/// tunnel changed, and with the vault.
 class TunnelBoard extends ChangeNotifier {
   TunnelBoard(this.app) {
     _changes = app.watchTunnels().listen((_) => _soon());
-    refresh();
+    _read();
   }
 
   final Vaelik app;
@@ -30,12 +31,12 @@ class TunnelBoard extends ChangeNotifier {
   void _soon() {
     _pending ??= Timer(const Duration(milliseconds: 50), () {
       _pending = null;
-      refresh();
+      _read();
     });
   }
 
   /// Asks again now.
-  void refresh() {
+  void _read() {
     if (_disposed || !vaultOpen(app)) return;
     final next = app.tunnels();
     if (!_same(next, tunnels)) {
@@ -63,7 +64,7 @@ class TunnelBoard extends ChangeNotifier {
 
   void close(String id) {
     app.closeTunnel(id: id);
-    refresh();
+    _read();
   }
 
   @override
@@ -88,7 +89,10 @@ String listenText(TunnelView t) {
 
 final tunnelBoardProvider = Provider<TunnelBoard>((ref) {
   final board = TunnelBoard(ref.watch(vaelikProvider));
-  ref.onDispose(board.dispose);
+  ref
+    ..onDispose(board.dispose)
+    // Deleting a host takes its tunnels with it.
+    ..listen(vaultChangesProvider, (_, _) => board._read());
   return board;
 });
 
@@ -141,10 +145,10 @@ Future<void> openTunnel(
 
   c.addListener(onChange);
   c.start();
-  board.refresh();
+  board._read();
   await done.future;
   c.removeListener(onChange);
-  board.refresh();
+  board._read();
   // Let the dialog see the end before the controller goes.
   await Future<void>.delayed(const Duration(milliseconds: 100));
   c.dispose();

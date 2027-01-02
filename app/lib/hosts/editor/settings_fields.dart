@@ -18,7 +18,7 @@ import '../../src/rust/api/vault.dart';
 import '../../settings/appearance_page.dart' show themeName;
 import '../../snippets/snippets.dart' show asksNothing, snippetsProvider;
 import '../../src/rust/api/snippets.dart' show SnippetView;
-import '../../terminal/schemes.dart';
+import '../../core/schemes.dart';
 import '../../ui/list_focus.dart' show revealRow;
 import '../../ui/themes.dart';
 import '../../ui/tokens.dart';
@@ -562,7 +562,8 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     if (!result.hasValue) {
       return result.hasError
           ? TextButton(
-              onPressed: () => ref.read(identitiesProvider.notifier).refresh(),
+              onPressed: () =>
+                  ref.read(identitiesProvider.notifier).readFiles(),
               child: Text(l.retry),
             )
           : const LinearProgressIndicator();

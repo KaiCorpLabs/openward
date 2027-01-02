@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/errors.dart' show appNavigator;
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/hosts/host_actions.dart';
@@ -15,6 +14,7 @@ import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tunnels/tunnels.dart';
 import 'package:vaelik/ui/environment.dart' show envPresets;
+import 'package:vaelik/ui/notices.dart' show appNavigator;
 
 import 'lock_fakes.dart';
 import 'phone.dart';

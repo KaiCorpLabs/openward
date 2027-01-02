@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/vault.dart';
-import 'connection.dart' show hostsChanged;
 import 'match.dart';
+import 'vault_changes.dart';
 
 /// The core, opened in `main` (or by a test) and injected with an override.
 final vaelikProvider = Provider<Vaelik>(
@@ -83,36 +83,19 @@ class Library {
 }
 
 class LibraryNotifier extends Notifier<Library> {
-  /// The core told of a change that has not been read.
-  bool _behind = false;
-
   @override
   Library build() {
-    // The core changed hosts by itself (a connection told their system).
-    hostsChanged.addListener(refresh);
-    ref.onDispose(() => hostsChanged.removeListener(refresh));
+    ref.listen(vaultChangesProvider, (_, _) => _read());
     return _load();
   }
 
   Library _load() {
     final app = ref.read(vaelikProvider);
-    _behind = false;
     return Library(hosts: app.hosts(), groups: app.groups());
   }
 
-  /// After anything that changes the vault.
-  void refresh() {
+  void _read() {
     if (vaultOpen(ref.read(vaelikProvider))) state = _load();
-  }
-
-  /// The core told of a change: [catchUp] will read it.
-  void changed() => _behind = true;
-
-  /// Reads what changed, unless it was read since the core told of it. It
-  /// tells before it answers, so who refreshes after a change of its own
-  /// has it already: the read holds the interface, and grows with the vault.
-  void catchUp() {
-    if (_behind) refresh();
   }
 }
 

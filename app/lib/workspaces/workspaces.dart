@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart' show ProtocolKind;
 import '../src/rust/api/workspaces.dart';
@@ -15,9 +16,12 @@ import '../terminal/controller.dart';
 /// Every workspace, by name.
 class WorkspacesNotifier extends Notifier<List<WorkspaceView>> {
   @override
-  List<WorkspaceView> build() => ref.read(vaelikProvider).workspaces();
+  List<WorkspaceView> build() {
+    ref.listen(vaultChangesProvider, (_, _) => _read());
+    return ref.read(vaelikProvider).workspaces();
+  }
 
-  void refresh() {
+  void _read() {
     final app = ref.read(vaelikProvider);
     if (vaultOpen(app)) state = app.workspaces();
   }

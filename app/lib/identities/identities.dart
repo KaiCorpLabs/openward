@@ -1,9 +1,10 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
+import '../core/ssh_files.dart';
+import '../core/vault_changes.dart';
 import '../keys/keys.dart' show isStoredKey;
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
@@ -11,16 +12,19 @@ import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
 import '../ui/widgets.dart';
 
-/// The identities, with their keys as this machine has them. Loaded again
-/// with the library, whose hosts they count.
+/// The identities, with their keys as this machine has them. They count the
+/// hosts that use them: any change to the vault may be theirs.
 class IdentitiesNotifier extends AsyncNotifier<List<IdentityView>> {
   @override
   Future<List<IdentityView>> build() {
-    ref.watch(libraryProvider);
+    ref.listen(vaultChangesProvider, (_, _) => readFiles());
+    ref.listen(sshFilesProvider, (_, _) => readFiles());
     return ref.read(vaelikProvider).identities();
   }
 
-  void refresh() {
+  /// Also for a page that opens, or that tries again: they may have changed
+  /// outside this app.
+  void readFiles() {
     if (vaultOpen(ref.read(vaelikProvider))) ref.invalidateSelf();
   }
 }
@@ -32,19 +36,6 @@ final identitiesProvider =
 
 IdentityView? identityById(List<IdentityView> all, String id) =>
     all.where((i) => i.id == id).firstOrNull;
-
-/// After an identity, or who uses one, changed: hosts show its user.
-///
-/// Asked for before the change and called after it: by then the widget that
-/// made it may be gone, and its `ref` with it.
-VoidCallback identitiesChanged(WidgetRef ref) {
-  final library = ref.read(libraryProvider.notifier);
-  final identities = ref.read(identitiesProvider.notifier);
-  return () {
-    library.refresh();
-    identities.refresh();
-  };
-}
 
 /// `/Users/ana/.ssh/deploy` as `~/.ssh/deploy`, and on Windows
 /// `C:\Users\ana\.ssh\deploy` (or with `/`) too. The core reads `~/` on

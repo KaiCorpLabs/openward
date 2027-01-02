@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/address.dart';
-import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/tabs/close_guard.dart' as guard;
@@ -491,8 +490,10 @@ void main() {
     expect(same(tabs.openLocal), 'local');
 
     // Its host was deleted meanwhile.
-    app.hostList = [];
-    container.read(libraryProvider.notifier).refresh();
+    app
+      ..hostList = []
+      ..tellChange();
+    await tester.pump(const Duration(milliseconds: 40));
     expect(same(() => tabs.openHost(hostView('web'))), 'local');
   });
 

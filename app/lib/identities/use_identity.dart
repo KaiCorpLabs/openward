@@ -3,12 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/identities.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
-import 'identities.dart';
 
 /// Picks the groups and hosts that use `identity`, saying what changes
 /// for each host before anything is saved.
@@ -63,15 +64,14 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
 
   Future<void> _apply() async {
     final l = context.l10n;
-    final changed = identitiesChanged(ref);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
-      await ref
-          .read(vaelikProvider)
-          .useIdentity(
-            identityId: widget.identity.id,
-            choosers: [..._choosers],
-          );
-      changed();
+      await changes.write(
+        (app) => app.useIdentity(
+          identityId: widget.identity.id,
+          choosers: [..._choosers],
+        ),
+      );
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);

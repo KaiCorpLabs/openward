@@ -2,8 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/announcer.dart';
+import 'package:vaelik/core/errors.dart' show fileErrorText;
 import 'package:vaelik/l10n/app_localizations.dart';
-import 'package:vaelik/sftp/dialogs.dart' show fileErrorText;
 import 'package:vaelik/src/rust/api/logs.dart' show LogStop;
 import 'package:vaelik/sftp/transfers.dart';
 import 'package:vaelik/src/rust/api/session.dart';
@@ -13,8 +14,6 @@ import 'package:vaelik/src/rust/frb_generated.dart';
 import 'package:vaelik/tabs/messages.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/controller.dart' show Phase;
-import 'package:vaelik/tunnels/tunnels.dart';
-import 'package:vaelik/ui/announcer.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
@@ -483,8 +482,8 @@ void main() {
     await show(tester);
     Future<void> turns(TunnelStateKind state) async {
       core.tunnelList = [tunnel(TunnelKind.local, state: state)];
-      ref.read(tunnelBoardProvider).refresh();
-      await tester.pump();
+      core.tunnelEvents.add(true);
+      await tester.pump(const Duration(milliseconds: 60));
     }
 
     said(tester);

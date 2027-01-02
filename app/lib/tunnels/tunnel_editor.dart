@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/address.dart' show parsePort;
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../hosts/editor/pickers.dart';
 import '../hosts/editors.dart';
 import '../hosts/host_actions.dart' show overSsh;
 import '../l10n/l10n.dart';
 import '../src/rust/api/tunnels.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/undo.dart';
 import '../ui/widgets.dart';
@@ -186,18 +188,15 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       setState(() => _error = problem);
       return;
     }
-    final app = ref.read(vaelikProvider);
+    final changes = ref.read(vaultChangesProvider.notifier);
     final board = ref.read(tunnelBoardProvider);
     final old = widget.tunnel;
     try {
-      final String id;
-      if (old == null) {
-        id = await app.createTunnel(spec: _spec());
-      } else {
+      final id = await changes.write((app) async {
+        if (old == null) return app.createTunnel(spec: _spec());
         await app.updateTunnel(id: old.id, rev: old.rev, spec: _spec());
-        id = old.id;
-      }
-      board.refresh();
+        return old.id;
+      });
       if (!mounted) return;
       Navigator.pop(context, true);
       final saved = board.byId(id);
@@ -219,11 +218,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     final t = widget.tunnel;
     if (t == null) return;
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
-    final board = ref.read(tunnelBoardProvider);
+    final changes = ref.read(vaultChangesProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await app.delete(id: t.id);
+      await changes.write((app) => app.delete(id: t.id));
     } catch (e) {
       final text = l.deleteFailed(errorReason(l, e));
       if (!mounted) return showLateError(text, e);
@@ -232,18 +230,11 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         _cause = e;
       });
     }
-    board.refresh();
     if (mounted) Navigator.pop(context, true);
     showUndoNotice(
       messenger,
       l.tunnelDeleted(t.spec.label),
-      () async {
-        try {
-          await app.undoDelete(id: t.id);
-        } finally {
-          board.refresh();
-        }
-      },
+      () => changes.write((app) => app.undoDelete(id: t.id)),
       // The core forgets what was deleted.
       untilLock: true,
     );

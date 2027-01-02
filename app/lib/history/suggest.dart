@@ -3,7 +3,7 @@
 // common commands). Nothing leaves the device. An AI source would be one
 // more [SuggestionSource] (phase 3, ADR-008).
 
-import '../terminal/visible_text.dart';
+import '../core/visible_text.dart';
 
 /// Commands typed everywhere: what can be suggested before a host has any
 /// history.

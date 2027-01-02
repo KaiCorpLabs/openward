@@ -53,6 +53,7 @@ class _Core extends LockCore {
     HostSpec? base,
   }) async {
     kept = spec;
+    tellChange();
     return BigInt.two;
   }
 }

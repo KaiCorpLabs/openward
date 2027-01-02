@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_changes.dart';
 import '../hosts/editors.dart';
 import '../keys/key_dialogs.dart' show showImportKeyDialog;
 import '../l10n/l10n.dart';
@@ -14,6 +15,7 @@ import '../keys/key_picker.dart';
 import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -138,7 +140,6 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
 
   Future<void> _save() async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     // Typed and not added: it is meant to go too.
     _addTyped();
     _cause = null;
@@ -148,17 +149,14 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
     if (_agent == AgentKind.socket && _socket.text.trim().isEmpty) {
       return setState(() => _error = l.missingSocket);
     }
-    final changed = identitiesChanged(ref);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
       final old = _old;
-      final String id;
-      if (old == null) {
-        id = await app.createIdentity(spec: _spec());
-      } else {
+      final id = await changes.write((app) async {
+        if (old == null) return app.createIdentity(spec: _spec());
         await app.updateIdentity(id: old.id, rev: old.rev, spec: _spec());
-        id = old.id;
-      }
-      changed();
+        return old.id;
+      });
       widget.onSaved(id);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -184,9 +182,9 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
       actionKey: const ValueKey('identity.delete.confirm'),
     );
     if (!sure || !mounted) return;
-    final changed = identitiesChanged(ref);
+    final changes = ref.read(vaultChangesProvider.notifier);
     try {
-      await ref.read(vaelikProvider).delete(id: old.id);
+      await changes.write((app) => app.delete(id: old.id));
     } catch (e) {
       final text = l.deleteFailed(errorReason(l, e));
       if (!mounted) return showLateError(text, e);
@@ -195,7 +193,6 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
         _cause = e;
       });
     }
-    changed();
     if (mounted) Navigator.pop(context, true);
   }
 

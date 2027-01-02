@@ -31,7 +31,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:vaelik/app.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/core/rust_init.dart';
-import 'package:vaelik/core/errors.dart' show appNavigator;
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/history/history.dart';
 import 'package:vaelik/identities/identities.dart';
@@ -57,7 +56,7 @@ import 'package:vaelik/tabs/tab_strip.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/terminal_pane.dart';
 import 'package:vaelik/terminal/controller.dart';
-import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/terminal/renderer.dart';
 import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/snippets/run_on_hosts.dart';
@@ -67,6 +66,7 @@ import 'package:vaelik/sftp/transfers.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/tunnels/tunnels.dart';
 import 'package:vaelik/ui/environment.dart';
+import 'package:vaelik/ui/notices.dart' show appNavigator;
 import 'package:vaelik/ui/tokens.dart';
 import 'package:vaelik/welcome/whats_new.dart';
 import 'package:vaelik/window/sidebar_state.dart';
@@ -1634,7 +1634,8 @@ done
         autostart: false,
       ),
     );
-    final board = container.read(tunnelBoardProvider)..refresh();
+    final board = container.read(tunnelBoardProvider);
+    await tester.pump(const Duration(milliseconds: 100));
     await _menu(tester, field('hosts.row.web'), 'Eliminar…');
     expect(find.text('Desaparece de la lista, con su túnel.'), findsOneWidget);
     await tester.tap(field('host.delete.confirm'));
@@ -3979,7 +3980,7 @@ Host db
         autostart: true,
       ),
     );
-    board.refresh();
+    await tester.pump(const Duration(milliseconds: 100));
     await _connect(tester, 'bastion');
     final term = container.read(tabsProvider).currentSession!;
     await _until(tester, () => term.phase == Phase.connected, 'the shell');
@@ -4522,8 +4523,7 @@ Host db
         ),
       ),
     );
-    container.read(libraryProvider.notifier).refresh();
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(field('key.upload.id_ed25519'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Subir id_ed25519 a un servidor'), findsOneWidget);
@@ -4558,7 +4558,7 @@ Host db
         ),
       ),
     );
-    container.read(libraryProvider.notifier).refresh();
+    await tester.pump(const Duration(milliseconds: 100));
     container
         .read(tabsProvider.notifier)
         .openHost(app.hosts().firstWhere((h) => h.label == 'con-la-nueva'));

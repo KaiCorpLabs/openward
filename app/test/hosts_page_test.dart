@@ -42,6 +42,7 @@ class _Core extends LockCore {
             favorite: favorite ? 0 : null,
           ),
     ];
+    tellChange();
   }
 
   /// The editor reads it first; like this, it does not open.
@@ -308,8 +309,8 @@ void main() {
         for (final h in core.hostList)
           if (h.id != 'db') h,
       ];
-      ref.read(libraryProvider.notifier).refresh();
-      await tester.pump();
+      core.tellChange();
+      await tester.pump(const Duration(milliseconds: 40));
       expect(rows(tester), ['web', 'lab']);
       await endPhone(tester);
     });

@@ -12,9 +12,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/connection.dart' show Phase;
+import '../core/keys.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/vault_state.dart';
 import '../history/history.dart';
 import '../history/replay.dart';
 import '../home/recent.dart';
@@ -25,7 +27,6 @@ import '../import/import_dialog.dart';
 import '../keys/key_dialogs.dart';
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
-import '../security/state.dart';
 import '../snippets/palette.dart';
 import '../snippets/snippets.dart';
 import '../src/rust/api/security.dart' show VaultPhase;
@@ -34,7 +35,6 @@ import '../tabs/close_guard.dart' as guard;
 import '../tabs/drag.dart' show paneTitle;
 import '../tabs/tab_strip.dart' show pageIcon, renameTab, tabTitle;
 import '../tabs/tabs.dart';
-import '../terminal/keys.dart';
 import '../ui/list_focus.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -109,8 +109,6 @@ class _Entry {
 /// Opens the palette over the window whose `context` and `ref` are given:
 /// what it picks runs there, once the palette is gone.
 Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
-  ref.read(snippetsProvider.notifier).refresh();
-  ref.read(workspacesProvider.notifier).refresh();
   final picked = await showDialog<(_Entry, bool)>(
     context: context,
     barrierColor: context.ow.colors.scrim,
@@ -344,11 +342,13 @@ class _PaletteState extends ConsumerState<_Palette> {
           Icons.cable,
           () => showSerialOpen(window, home),
         ),
-      action('newHost', l.newHost, Icons.add, () async {
-        if (await showHostEditor(window, home)) {
-          home.read(libraryProvider.notifier).refresh();
-        }
-      }, shortcut: AppShortcut.newHost),
+      action(
+        'newHost',
+        l.newHost,
+        Icons.add,
+        () => showHostEditor(window, home),
+        shortcut: AppShortcut.newHost,
+      ),
       action(
         'sidebar',
         l.toggleSidebar,

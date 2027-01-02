@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/address.dart';
 import '../core/connection.dart';
+import '../core/palette.dart';
 import '../core/settings.dart' show Settings;
 import '../history/line_tracker.dart';
 import '../src/rust/api/logs.dart' show LogStop;
@@ -13,7 +14,6 @@ import '../src/rust/api/session.dart';
 import 'frame.dart';
 import 'highlight.dart';
 import 'key_bar.dart' show KeyBarTarget;
-import 'palette.dart';
 import 'renderer.dart';
 
 export '../core/connection.dart' show ConnectionController, Phase, TmuxState;

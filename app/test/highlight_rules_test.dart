@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/highlight_rules.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/settings/highlight_rules.dart';

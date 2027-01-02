@@ -4,8 +4,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vaelik/core/rule_engine.dart';
 import 'package:vaelik/src/rust/api/highlight.dart';
-import 'package:vaelik/terminal/rule_engine.dart';
 
 class DartRules implements RuleEngine {
   /// The rows of each call.

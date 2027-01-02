@@ -7,20 +7,21 @@ import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
+import '../core/vault_changes.dart';
+import '../core/vault_state.dart';
 import '../history/history.dart';
 import '../home/recent.dart';
 import '../keys/key_actions.dart' show revealFolder, revealLabel;
-import '../keys/keys.dart';
 import '../l10n/l10n.dart';
 import '../logs/logs.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/quarantine.dart';
 import '../tabs/tabs.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../window/chrome.dart';
-import 'state.dart';
 import 'unlock.dart' show owOf;
 
 /// What did not open with the vault and the core set aside: read when it
@@ -59,7 +60,7 @@ class QuarantineNotifier extends Notifier<List<QuarantineView>> {
     final history = ref.read(historyProvider.notifier)..hold();
     final recent = ref.read(recentProvider.notifier)..hold();
     try {
-      final left = await change(ref.read(vaelikProvider));
+      final left = await ref.read(vaultChangesProvider.notifier).write(change);
       if (_visible) state = left;
     } catch (_) {
       // Part of it may be done.
@@ -70,8 +71,6 @@ class QuarantineNotifier extends Notifier<List<QuarantineView>> {
         history.reload();
         recent.reload();
         if (_visible) {
-          ref.read(libraryProvider.notifier).refresh();
-          ref.invalidate(keysProvider);
           ref.invalidate(logsProvider);
           ref.read(tabsProvider.notifier).restoreSshSessions();
         }

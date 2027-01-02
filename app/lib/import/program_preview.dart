@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../core/errors.dart';
+import '../core/visible_text.dart';
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/programs.dart';
-import '../terminal/visible_text.dart';
+import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'preview_tree.dart';

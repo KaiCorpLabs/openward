@@ -7,16 +7,16 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart';
+import '../core/errors.dart' show fileErrorText;
 import '../core/platform.dart';
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
-import '../terminal/visible_text.dart' show visibleName;
+import '../core/visible_text.dart' show visibleName;
+import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
-import 'dialogs.dart';
 import 'format.dart';
 import 'transfers.dart';
 

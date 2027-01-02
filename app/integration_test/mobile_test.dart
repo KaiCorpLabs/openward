@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vaelik/app.dart';
+import 'package:vaelik/core/keys.dart';
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/core/rust_init.dart';
@@ -34,7 +35,6 @@ import 'package:vaelik/src/rust/api/vault.dart';
 import 'package:vaelik/tabs/tab_strip.dart';
 import 'package:vaelik/tabs/tabs.dart';
 import 'package:vaelik/terminal/key_bar.dart';
-import 'package:vaelik/terminal/keys.dart';
 import 'package:vaelik/ui/tokens.dart';
 import 'package:vaelik/welcome/whats_new.dart';
 

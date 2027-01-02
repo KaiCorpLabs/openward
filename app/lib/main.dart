@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'core/error_handlers.dart';
 import 'core/fonts.dart';
 import 'core/rust_init.dart';
 import 'sftp/remote_edit.dart';
 import 'src/rust/api/app.dart';
 import 'startup.dart';
+import 'ui/error_handlers.dart';
 import 'ui/focus_ring.dart';
 
 void main() {

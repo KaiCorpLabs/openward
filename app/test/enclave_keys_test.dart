@@ -59,6 +59,7 @@ class Core extends FakeVaelik {
       );
     }
     saved = [key];
+    tellChange();
     return const SshKeyResult(key: key);
   }
 }

@@ -4,14 +4,14 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart' show showAnswerNotice, showPlainErrorNotice;
+import '../core/palette.dart';
+import '../core/schemes.dart';
 import '../core/settings.dart';
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
-import '../terminal/palette.dart';
 import '../terminal/scheme_import.dart';
-import '../terminal/schemes.dart';
 import '../ui/confirm.dart';
+import '../ui/notices.dart' show showAnswerNotice, showPlainErrorNotice;
 import '../ui/page.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';

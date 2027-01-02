@@ -38,9 +38,14 @@ class _Core extends LockCore {
   ];
 
   @override
-  Future<ImportReport> importSshConfig({String? file, List<String>? only}) {
+  Future<ImportReport> importSshConfig({
+    String? file,
+    List<String>? only,
+  }) async {
     asked.add(only);
-    return report.future;
+    final came = await report.future;
+    tellChange();
+    return came;
   }
 }
 
