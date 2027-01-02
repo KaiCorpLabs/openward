@@ -69,8 +69,21 @@ class CheckPackageTests(unittest.TestCase):
         self.assertEqual((code, opened), (1, False))
         self.assertIn('asks for GLIBCXX_3.4.100', error)
 
+    def test_jammy_boundary_and_build_image(self):
+        build = SCRIPT.with_name('Containerfile').read_text()
+        image = next(row.split('=', 1)[1] for row in SCRIPT.read_text().splitlines()
+                     if row.startswith('MIN_IMAGE='))
+        self.assertTrue(image.startswith('docker.io/library/ubuntu:22.04@sha256:'))
+        self.assertIn('FROM ' + image, build.splitlines())
+        code, opened, _, error = self.check('GLIBC_2.35', 'GLIBCXX_3.4.30')
+        self.assertEqual((code, opened), (0, True), error)
+        for args in [('GLIBC_2.36', 'GLIBCXX_3.4.30'), ('GLIBC_2.35', 'GLIBCXX_3.4.31')]:
+            with self.subTest(args=args):
+                self.assertEqual(self.check(*args)[:2], (1, False))
+
     def test_packed_relocations_ask_for_glibc_2_36(self):
-        _, _, out, _ = self.check(glibc='GLIBC_ABI_DT_RELR')
+        code, opened, out, _ = self.check(glibc='GLIBC_ABI_DT_RELR')
+        self.assertEqual((code, opened), (1, False))
         self.assertIn('needs glibc 2.36 ', out)
 
     def test_reading_nothing_is_not_passing(self):

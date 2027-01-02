@@ -12,9 +12,9 @@ set -euo pipefail
 
 # The oldest system supported: these three change together. The versions are
 # what the image's libc6 and libstdc++6 give.
-MIN_IMAGE=docker.io/library/ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
-MIN_GLIBC=2.39
-MIN_GLIBCXX=3.4.33
+MIN_IMAGE=docker.io/library/ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+MIN_GLIBC=2.35
+MIN_GLIBCXX=3.4.30
 
 fail() {
   echo "::error title=Linux package::$1" >&2
