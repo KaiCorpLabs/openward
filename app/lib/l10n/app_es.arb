@@ -5527,7 +5527,7 @@
     }
   },
   "warnHostChain": "Los saltos entre hosts de Termius no se han traído: añádelos a mano en cada host.",
-  "warnIncludeTooDeep": "Include anidado demasiado hondo{at}.",
+  "warnIncludeTooDeep": "Include anidado demasiado hondo, o en bucle{at}.",
   "@warnIncludeTooDeep": {
     "placeholders": {
       "at": {

@@ -623,6 +623,42 @@ mod windows_tests {
         console.to_the_end();
         assert!(console.pty.exit_code().is_some());
     }
+
+    /// The program is told of a change of size, not only the console.
+    #[test]
+    fn a_program_sees_the_new_size() {
+        let console = Console::start("cmd.exe", &["/k", "echo ready"]);
+        let deadline = Instant::now() + PATIENCE;
+        let wait = |until: Instant, seen: &dyn Fn(&str) -> bool| {
+            while !seen(&console.said()) {
+                if Instant::now() >= until {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            true
+        };
+        let ready = wait(deadline, &|said| said.contains("ready"));
+        assert!(ready, "{:?}", console.said());
+        console.pty.resize(137, 41).unwrap();
+        // The words of `mode` are in the language of Windows, its numbers are
+        // not. In what moves the cursor, one is followed by `;` or a letter.
+        let told = |said: &str| {
+            said.match_indices("137")
+                .any(|(at, n)| said[at + n.len()..].starts_with([' ', '\r', '\n', '\x1b']))
+        };
+        // The console takes the size and what is typed by different ways: one
+        // typed later may come first, so it is asked again.
+        loop {
+            console.pty.write(b"mode con\r").unwrap();
+            if wait(Instant::now() + Duration::from_secs(2), &told) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{:?}", console.said());
+        }
+        console.pty.kill();
+        console.to_the_end();
+    }
 }
 
 #[cfg(all(test, unix))]

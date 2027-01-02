@@ -872,7 +872,7 @@ class _Logs extends ConsumerWidget {
               final logs = ref.read(logsProvider.notifier);
               await runAction(context, () async {
                 await app.deleteAllLogs();
-              });
+              }, failed: (l, e) => l.deleteFailed(errorReason(l, e)));
               logs.refresh();
             },
             icon: const Icon(Icons.delete_outline, size: 16),

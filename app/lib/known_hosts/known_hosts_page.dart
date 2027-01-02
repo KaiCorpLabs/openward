@@ -153,11 +153,13 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
       await _load();
       if (mounted) setState(() => _error = null);
     } catch (e) {
-      final text = isVaultError(e, VaultErrorKind.fileChanged)
-          ? l.knownHostsFileChanged
-          : saveErrorText(l, e);
+      final stale = isVaultError(e, VaultErrorKind.fileChanged);
+      final text = stale ? l.knownHostsFileChanged : saveErrorText(l, e);
       if (!mounted) return showLateError(text, e);
       setState(() => _error = text);
+      // It asks to look again: at the file as it is now, or the same line
+      // would be refused each time.
+      if (stale) await _load();
     }
   }
 

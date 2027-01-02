@@ -161,7 +161,8 @@ jobs:
           sudo mount -t vfat -o "loop,umask=000,uid=$(id -u)" "$disk.img" "$disk"
           echo "VAELIK_FAT_DIR=$disk" >> "$GITHUB_ENV"
       # vaelik-app's connection tests run against the S2 servers; without
-      # them (macOS, Windows) they skip. mosh-client for its Mosh cases.
+      # them (macOS, Windows) they skip, and say so. mosh-client for its
+      # Mosh cases.
       - name: Start SSH test servers
         if: runner.os == 'Linux'
         env:
@@ -172,6 +173,12 @@ jobs:
           echo '::1 localhost' | sudo tee -a /etc/hosts
           python3 -c 'import socket; assert socket.getaddrinfo("localhost", 22)[0][4][0] == "::1"'
           S2_FAT="$VAELIK_FAT_DIR" spikes/s2-ssh/servers/up.sh
+      # The containers need Linux. On Windows, its own OpenSSH: a shell, SFTP
+      # and a tunnel against what a Windows server has.
+      - name: Start the system's SSH server
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/scripts/windows-sshd.ps1
       - name: Test
         working-directory: core
         env:
@@ -181,9 +188,19 @@ jobs:
           VAELIK_REQUIRE_SERVERS: ${{ runner.os == 'Linux' && '1' || '' }}
           # And one that needs the disk without permissions.
           VAELIK_REQUIRE_FAT: ${{ runner.os == 'Linux' && '1' || '' }}
+          # And, on Windows, one that needs its sshd.
+          VAELIK_REQUIRE_SYSTEM_SSHD: ${{ runner.os == 'Windows' && '1' || '' }}
         run: |
-          cargo test --locked --workspace
+          # The tests that did nothing, in the run's summary.
+          ../.github/scripts/count-skipped.sh cargo test --locked --workspace
           cargo test --locked -p vaelik-term --features alacritty
+      - name: What the system's SSH server says of a failure
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-WinEvent -LogName 'OpenSSH/Operational' -MaxEvents 200 -ErrorAction SilentlyContinue |
+            Sort-Object RecordId | Format-Table -Wrap TimeCreated, Message
+          exit 0
       - name: Encrypted vault index and KDF measurements
         working-directory: core
         run: |
@@ -450,8 +467,10 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then
             flutter test integration_test/ffi_test.dart -d macos
-            flutter test integration_test/ui_test.dart -d macos --plain-name "focus: the sidebar folds"
-            flutter test integration_test/ui_test.dart -d macos --plain-name "window shortcuts with nothing focused"
+            # Whole: the cases that need the SSH servers are skipped, and the
+            # log and the run's summary say which.
+            ../.github/scripts/run_itest.py integration_test/ui_test.dart -d macos \
+              --dart-define=VAELIK_SHOTS="$VAELIK_SHOTS"
             flutter test integration_test/a11y_test.dart -d macos --dart-define=VAELIK_SHOTS="$VAELIK_SHOTS"
           elif [[ "$RUNNER_OS" == Windows ]]; then
             flutter test integration_test/ffi_test.dart -d windows

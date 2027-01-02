@@ -152,7 +152,7 @@ fn a_latin1_comment_does_not_stop_the_file() {
 }
 
 #[test]
-fn an_include_loop_stops_at_the_depth_limit() {
+fn an_include_loop_stops_at_once() {
     let (_dir, paths) = home("Include config\nHost a\n", &[]);
     let config = load(&paths);
     assert!(

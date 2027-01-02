@@ -8,10 +8,41 @@ use crate::events::Failure;
 
 mod gaps;
 mod kept;
+mod sealed;
 mod waits;
 
 fn open(dir: &Path) -> Arc<Logs> {
     Logs::open(dir, Config::default()).unwrap()
+}
+
+/// What an encrypted vault gives to open its recordings.
+fn master() -> LocalKey {
+    LocalKey::from_secret(Zeroizing::new([7; 32]))
+}
+
+/// The logs of an encrypted vault, unlocked. As the app does: they open
+/// locked, and what is there is read once there is a key.
+fn open_sealed(dir: &Path) -> Arc<Logs> {
+    let files = protected::Files::new(dir, true);
+    let logs = Logs::open_protected(dir, Config::default(), Arc::clone(&files)).unwrap();
+    logs.unlock_private(|| files.bind(master()));
+    logs
+}
+
+type Open = fn(&Path) -> Arc<Logs>;
+
+/// Runs `test` with the logs in the clear and with the encrypted ones, both
+/// even if the first fails, and says which did.
+fn in_both(mut test: impl FnMut(Open)) {
+    let stores: [(&str, Open); 2] = [("in the clear", open), ("encrypted", open_sealed)];
+    let mut failed = Vec::new();
+    for (store, open) in stores {
+        let run = std::panic::AssertUnwindSafe(|| test(open));
+        if std::panic::catch_unwind(run).is_err() {
+            failed.push(store);
+        }
+    }
+    assert!(failed.is_empty(), "it failed with the logs {failed:?}");
 }
 
 fn begin(record: bool) -> Begin {
@@ -245,62 +276,64 @@ fn until(what: &str, mut ok: impl FnMut() -> bool) {
 
 #[test]
 fn a_session_records_what_came_out_and_reads_back() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().join("logs");
-    let logs = open(&dir);
-    let session = logs.begin(begin(true)).unwrap();
-    let id = session.id();
-    assert_eq!(logs.entry(&id).unwrap().end, End::Open);
-    session.output("ops@web-1:~$ ".as_bytes());
-    session.command("  ls -la ");
-    session.output(b"ls -la\r\n");
-    // A character cut between two reads.
-    session.output(&"total 8 ñ\r\n".as_bytes()[..9]);
-    session.output(&"total 8 ñ\r\n".as_bytes()[9..]);
-    session.resize(100, 30);
-    session.finish(End::Closed);
+    in_both(|open| {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("logs");
+        let logs = open(&dir);
+        let session = logs.begin(begin(true)).unwrap();
+        let id = session.id();
+        assert_eq!(logs.entry(&id).unwrap().end, End::Open);
+        session.output("ops@web-1:~$ ".as_bytes());
+        session.command("  ls -la ");
+        session.output(b"ls -la\r\n");
+        // A character cut between two reads.
+        session.output(&"total 8 ñ\r\n".as_bytes()[..9]);
+        session.output(&"total 8 ñ\r\n".as_bytes()[9..]);
+        session.resize(100, 30);
+        session.finish(End::Closed);
 
-    let entry = logs.entry(&id).unwrap();
-    assert_eq!(entry.end, End::Closed);
-    assert!(entry.recorded && entry.bytes > 0);
-    assert_eq!(entry.commands, 1);
-    assert_eq!(entry.label, "web-1");
-    assert!(entry.ended_ms.unwrap() >= entry.started_ms);
+        let entry = logs.entry(&id).unwrap();
+        assert_eq!(entry.end, End::Closed);
+        assert!(entry.recorded && entry.bytes > 0);
+        assert_eq!(entry.commands, 1);
+        assert_eq!(entry.label, "web-1");
+        assert!(entry.ended_ms.unwrap() >= entry.started_ms);
 
-    let rec = logs.read(&id).unwrap();
-    assert!(rec.complete);
-    assert_eq!((rec.header.width, rec.header.height), (80, 24));
-    assert_eq!(rec.header.title, "web-1");
-    assert_eq!(outputs(&rec), "ops@web-1:~$ ls -la\r\ntotal 8 ñ\r\n");
-    assert_eq!(markers(&rec), ["$ ls -la"]);
-    assert!(rec.events.iter().any(|(_, e)| *e == Event::Resize(100, 30)));
-    let text: Vec<String> = logs
-        .text(&id)
-        .unwrap()
-        .into_iter()
-        .map(|(_, l)| l)
-        .collect();
-    assert_eq!(text, ["ops@web-1:~$ ls -la", "total 8 ñ"]);
+        let rec = logs.read(&id).unwrap();
+        assert!(rec.complete);
+        assert_eq!((rec.header.width, rec.header.height), (80, 24));
+        assert_eq!(rec.header.title, "web-1");
+        assert_eq!(outputs(&rec), "ops@web-1:~$ ls -la\r\ntotal 8 ñ\r\n");
+        assert_eq!(markers(&rec), ["$ ls -la"]);
+        assert!(rec.events.iter().any(|(_, e)| *e == Event::Resize(100, 30)));
+        let text: Vec<String> = logs
+            .text(&id)
+            .unwrap()
+            .into_iter()
+            .map(|(_, l)| l)
+            .collect();
+        assert_eq!(text, ["ops@web-1:~$ ls -la", "total 8 ñ"]);
 
-    // On disk, readable by its owner only.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        for ext in ["json", "cast.gz", "txt.gz"] {
-            let mode = fs::metadata(dir.join(format!("{id}.{ext}")))
-                .unwrap()
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o600, "{ext}");
+        // On disk, readable by its owner only.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for ext in ["json", "cast.gz", "txt.gz"] {
+                let mode = fs::metadata(dir.join(format!("{id}.{ext}")))
+                    .unwrap()
+                    .permissions()
+                    .mode();
+                assert_eq!(mode & 0o777, 0o600, "{ext}");
+            }
+            let mode = fs::metadata(&dir).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700);
         }
-        let mode = fs::metadata(&dir).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o700);
-    }
 
-    // And again after a restart.
-    drop(logs);
-    let again = open(&dir);
-    assert_eq!(again.entry(&id), Some(entry));
+        // And again after a restart.
+        drop(logs);
+        let again = open(&dir);
+        assert_eq!(again.entry(&id), Some(entry));
+    });
 }
 
 #[test]
@@ -558,86 +591,90 @@ fn deleting_leaves_sessions_going_on() {
 
 #[test]
 fn search_finds_lines_ignoring_case_newest_first() {
-    let dir = tempfile::tempdir().unwrap();
-    let logs = open(dir.path());
-    let first = logs.begin(begin(true)).unwrap();
-    first.output(b"$ curl -s localhost:8081/health\r\nok\r\n");
-    first.finish(End::Closed);
-    // Newer by the clock.
-    std::thread::sleep(Duration::from_millis(5));
-    let second = logs.begin(begin(true)).unwrap();
-    second.output(b"LISTEN 0 100 127.0.0.1:8081\r\n");
-    for i in 0..30 {
-        second.output(format!("line {i} port 8081\r\n").as_bytes());
-    }
-    second.output(b"\x1b[?1049hvim: 8081\x1b[?1049l");
-    second.finish(End::Closed);
-    let mut found = Vec::new();
-    logs.search(logs.begin_search(), "  PORT 8081 ", |f| {
-        found.push(f);
-        true
-    });
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].entry.id, second.id());
-    assert_eq!(found[0].total, 30);
-    assert_eq!(found[0].hits.len(), HITS_SHOWN);
-    assert_eq!(found[0].hits[0].line, "line 0 port 8081");
+    in_both(|open| {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = open(dir.path());
+        let first = logs.begin(begin(true)).unwrap();
+        first.output(b"$ curl -s localhost:8081/health\r\nok\r\n");
+        first.finish(End::Closed);
+        // Newer by the clock.
+        std::thread::sleep(Duration::from_millis(5));
+        let second = logs.begin(begin(true)).unwrap();
+        second.output(b"LISTEN 0 100 127.0.0.1:8081\r\n");
+        for i in 0..30 {
+            second.output(format!("line {i} port 8081\r\n").as_bytes());
+        }
+        second.output(b"\x1b[?1049hvim: 8081\x1b[?1049l");
+        second.finish(End::Closed);
+        let mut found = Vec::new();
+        logs.search(logs.begin_search(), "  PORT 8081 ", |f| {
+            found.push(f);
+            true
+        });
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].entry.id, second.id());
+        assert_eq!(found[0].total, 30);
+        assert_eq!(found[0].hits.len(), HITS_SHOWN);
+        assert_eq!(found[0].hits[0].line, "line 0 port 8081");
 
-    let mut ids = Vec::new();
-    logs.search(logs.begin_search(), "8081", |f| {
-        ids.push(f.entry.id.clone());
-        true
+        let mut ids = Vec::new();
+        logs.search(logs.begin_search(), "8081", |f| {
+            ids.push(f.entry.id.clone());
+            true
+        });
+        assert_eq!(ids, [second.id(), first.id()]);
+        // Stopping after the first.
+        let mut n = 0;
+        logs.search(logs.begin_search(), "8081", |_| {
+            n += 1;
+            false
+        });
+        assert_eq!(n, 1);
     });
-    assert_eq!(ids, [second.id(), first.id()]);
-    // Stopping after the first.
-    let mut n = 0;
-    logs.search(logs.begin_search(), "8081", |_| {
-        n += 1;
-        false
-    });
-    assert_eq!(n, 1);
 }
 
 #[test]
 fn exports_are_asciicast_and_plain_text() {
-    let dir = tempfile::tempdir().unwrap();
-    let logs = open(dir.path());
-    let s = logs.begin(begin(true)).unwrap();
-    s.output(b"$ ");
-    s.command("sudo nginx -t");
-    s.output(b"sudo nginx -t\r\nsyntax is ok\r\ntest is successful\r\n$ ");
-    std::thread::sleep(Duration::from_millis(30));
-    s.command("sudo systemctl reload nginx");
-    s.output(b"sudo systemctl reload nginx\r\n$ ");
-    s.finish(End::Closed);
-    let id = s.id();
+    in_both(|open| {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = open(dir.path());
+        let s = logs.begin(begin(true)).unwrap();
+        s.output(b"$ ");
+        s.command("sudo nginx -t");
+        s.output(b"sudo nginx -t\r\nsyntax is ok\r\ntest is successful\r\n$ ");
+        std::thread::sleep(Duration::from_millis(30));
+        s.command("sudo systemctl reload nginx");
+        s.output(b"sudo systemctl reload nginx\r\n$ ");
+        s.finish(End::Closed);
+        let id = s.id();
 
-    let cast_file = dir.path().join("out.cast");
-    logs.export_cast(&id, &cast_file).unwrap();
-    let exported = cast::read(BufReader::new(File::open(&cast_file).unwrap())).unwrap();
-    assert_eq!(exported, logs.read(&id).unwrap());
+        let cast_file = dir.path().join("out.cast");
+        logs.export_cast(&id, &cast_file).unwrap();
+        let exported = cast::read(BufReader::new(File::open(&cast_file).unwrap())).unwrap();
+        assert_eq!(exported, logs.read(&id).unwrap());
 
-    let text_file = dir.path().join("out.txt");
-    logs.export_text(&id, &text_file).unwrap();
-    assert_eq!(
-        fs::read_to_string(&text_file).unwrap(),
-        "$ sudo nginx -t\nsyntax is ok\ntest is successful\n$ sudo systemctl reload nginx\n$\n"
-    );
+        let text_file = dir.path().join("out.txt");
+        logs.export_text(&id, &text_file).unwrap();
+        assert_eq!(
+            fs::read_to_string(&text_file).unwrap(),
+            "$ sudo nginx -t\nsyntax is ok\ntest is successful\n$ sudo systemctl reload nginx\n$\n"
+        );
 
-    for (index, text) in [
-        "$ sudo nginx -t\nsyntax is ok\ntest is successful\n",
-        "$ sudo systemctl reload nginx\n",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let copied = logs.command_text(&id, index).unwrap();
-        assert_eq!(copied.as_deref(), Some(text));
-        logs.export_command(&id, index, &text_file).unwrap();
-        assert_eq!(fs::read_to_string(&text_file).unwrap(), text);
-    }
-    assert!(logs.command_text(&id, 2).is_err());
-    assert!(logs.export_command(&id, 2, &text_file).is_err());
+        for (index, text) in [
+            "$ sudo nginx -t\nsyntax is ok\ntest is successful\n",
+            "$ sudo systemctl reload nginx\n",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let copied = logs.command_text(&id, index).unwrap();
+            assert_eq!(copied.as_deref(), Some(text));
+            logs.export_command(&id, index, &text_file).unwrap();
+            assert_eq!(fs::read_to_string(&text_file).unwrap(), text);
+        }
+        assert!(logs.command_text(&id, 2).is_err());
+        assert!(logs.export_command(&id, 2, &text_file).is_err());
+    });
 }
 
 /// What a recording with these events has.
@@ -1435,48 +1472,50 @@ fn writer_stages() {
 
 #[test]
 fn a_preview_has_the_last_lines_and_the_markers() {
-    let dir = tempfile::tempdir().unwrap();
-    let logs = open(dir.path());
-    let s = logs.begin(begin(true)).unwrap();
-    for i in 0..10 {
-        s.output(format!("línea {i}\r\n").as_bytes());
-    }
-    s.command("df -h");
-    s.output(b"/dev/sdb1 95% \"lleno\"\r\n");
-    assert!(s.pause(true, None));
-    s.finish(End::Lost);
-    let id = s.id();
+    in_both(|open| {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = open(dir.path());
+        let s = logs.begin(begin(true)).unwrap();
+        for i in 0..10 {
+            s.output(format!("línea {i}\r\n").as_bytes());
+        }
+        s.command("df -h");
+        s.output(b"/dev/sdb1 95% \"lleno\"\r\n");
+        assert!(s.pause(true, None));
+        s.finish(End::Lost);
+        let id = s.id();
 
-    let p = logs.preview(&id, 3).unwrap();
-    let lines: Vec<&str> = p.lines.iter().map(|(_, l)| l.as_str()).collect();
-    assert_eq!(lines, ["línea 8", "línea 9", "/dev/sdb1 95% \"lleno\""]);
-    let labels: Vec<&str> = p.markers.iter().map(|(_, l)| l.as_str()).collect();
-    assert_eq!(labels, ["$ df -h", "pause"]);
-    assert_eq!(logs.markers(&id).unwrap(), p.markers);
+        let p = logs.preview(&id, 3).unwrap();
+        let lines: Vec<&str> = p.lines.iter().map(|(_, l)| l.as_str()).collect();
+        assert_eq!(lines, ["línea 8", "línea 9", "/dev/sdb1 95% \"lleno\""]);
+        let labels: Vec<&str> = p.markers.iter().map(|(_, l)| l.as_str()).collect();
+        assert_eq!(labels, ["$ df -h", "pause"]);
+        assert_eq!(logs.markers(&id).unwrap(), p.markers);
 
-    assert!(
-        logs.plain_text(&id)
+        assert!(
+            logs.plain_text(&id)
+                .unwrap()
+                .starts_with("línea 0\nlínea 1\n")
+        );
+
+        // Around a moment: the lines before it and from it on.
+        let s = logs.begin(begin(true)).unwrap();
+        s.output(b"uno\r\ndos\r\n");
+        std::thread::sleep(Duration::from_millis(50));
+        s.output(b"tres\r\ncuatro\r\ncinco\r\n");
+        s.finish(End::Closed);
+        let text = logs.text(&s.id()).unwrap();
+        let around: Vec<String> = logs
+            .lines_around(&s.id(), text[2].0, 1, 2)
             .unwrap()
-            .starts_with("línea 0\nlínea 1\n")
-    );
+            .into_iter()
+            .map(|(_, l)| l)
+            .collect();
+        assert_eq!(around, ["dos", "tres", "cuatro"]);
 
-    // Around a moment: the lines before it and from it on.
-    let s = logs.begin(begin(true)).unwrap();
-    s.output(b"uno\r\ndos\r\n");
-    std::thread::sleep(Duration::from_millis(50));
-    s.output(b"tres\r\ncuatro\r\ncinco\r\n");
-    s.finish(End::Closed);
-    let text = logs.text(&s.id()).unwrap();
-    let around: Vec<String> = logs
-        .lines_around(&s.id(), text[2].0, 1, 2)
-        .unwrap()
-        .into_iter()
-        .map(|(_, l)| l)
-        .collect();
-    assert_eq!(around, ["dos", "tres", "cuatro"]);
-
-    // An entry alone has nothing to show.
-    let alone = logs.begin(begin(false)).unwrap();
-    alone.finish(End::Closed);
-    assert!(logs.preview(&alone.id(), 3).is_err());
+        // An entry alone has nothing to show.
+        let alone = logs.begin(begin(false)).unwrap();
+        alone.finish(End::Closed);
+        assert!(logs.preview(&alone.id(), 3).is_err());
+    });
 }

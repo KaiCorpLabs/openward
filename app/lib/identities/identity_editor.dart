@@ -185,7 +185,16 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
     );
     if (!sure || !mounted) return;
     final changed = identitiesChanged(ref);
-    await ref.read(vaelikProvider).delete(id: old.id);
+    try {
+      await ref.read(vaelikProvider).delete(id: old.id);
+    } catch (e) {
+      final text = l.deleteFailed(errorReason(l, e));
+      if (!mounted) return showLateError(text, e);
+      return setState(() {
+        _error = text;
+        _cause = e;
+      });
+    }
     changed();
     if (mounted) Navigator.pop(context, true);
   }

@@ -170,22 +170,41 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
   }
 
   Future<void> _save() async {
+    // Enter reaches here while the button waits.
+    if (_busy) return;
     final l = context.l10n;
     final name = _name.text.trim();
     if (name == widget.k.name) return Navigator.pop(context);
+    // By the time it ends the dialog may be gone, and its `ref` with it.
+    final keys = ref.read(keysProvider.notifier);
+    final library = ref.read(libraryProvider.notifier);
     setState(() => _busy = true);
-    final r = await ref
-        .read(vaelikProvider)
-        .renameKey(path: widget.k.path, name: name);
-    if (!mounted) return;
-    if (r.failure case final f?) {
+    (String, Object)? failed;
+    try {
+      final r = await ref
+          .read(vaelikProvider)
+          .renameKey(path: widget.k.path, name: name);
+      if (r.failure case final f?) {
+        final stored = isStoredKey(widget.k.path);
+        failed = (keyFailureText(l, f, name, stored: stored), f);
+      }
+    } catch (e) {
+      failed = (saveErrorText(l, e), e);
+    }
+    // After a failure too: a vault that locks meanwhile refuses the answer,
+    // not the change, which may be made.
+    keys.refresh();
+    library.refresh();
+    if (!mounted) {
+      if (failed case (final text, final e)?) showLateError(text, e);
+      return;
+    }
+    if (failed case (final text, _)?) {
       return setState(() {
         _busy = false;
-        _error = keyFailureText(l, f, name, stored: isStoredKey(widget.k.path));
+        _error = text;
       });
     }
-    ref.read(keysProvider.notifier).refresh();
-    ref.read(libraryProvider.notifier).refresh();
     Navigator.pop(context);
   }
 
@@ -266,6 +285,8 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
     if (_new.text != _again.text) {
       return setState(() => _error = l.passphrasesDiffer);
     }
+    // As in the one above: it may end without the dialog.
+    final keys = ref.read(keysProvider.notifier);
     setState(() => _busy = true);
     final failure = await ref
         .read(vaelikProvider)
@@ -274,6 +295,7 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
           old: widget.k.encrypted ? _old.text : null,
           new_: _new.text.isEmpty ? null : _new.text,
         );
+    if (failure == null) keys.refresh();
     if (!mounted) return;
     if (failure != null) {
       return setState(() {
@@ -282,7 +304,6 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
       });
     }
     final messenger = ScaffoldMessenger.of(context);
-    ref.read(keysProvider.notifier).refresh();
     Navigator.pop(context);
     showAnswerNotice(messenger, l.keyPassphraseChanged(widget.k.name));
   }
@@ -355,6 +376,7 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
   }
 }
 
+/// A copy of the key's file in the vault; the file goes only if asked.
 Future<void> storeKeyInVault(
   BuildContext context,
   WidgetRef ref,
@@ -364,58 +386,93 @@ Future<void> storeKeyInVault(
   final messenger = ScaffoldMessenger.of(context);
   final app = ref.read(vaelikProvider);
   final keys = ref.read(keysProvider.notifier);
-  final phrase = TextEditingController();
-  bool remove = false;
+  final how = await showDialog<_StoreHow>(
+    context: context,
+    builder: (_) => const _StoreKey(),
+  );
+  if (how == null) return;
   try {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: Text(l.vaultStoreKey),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(l.vaultMoveKeyExplain),
-              TextField(
-                controller: phrase,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(labelText: l.vaultImportPassphrase),
-              ),
-              CheckboxListTile(
-                value: remove,
-                title: Text(l.vaultRemoveSource),
-                onChanged: (v) => setState(() => remove = v ?? false),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(l.vaultCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(l.vaultStoreKey),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (sure != true) return;
     final result = await app.storeKeyFile(
       path: key.path,
-      removeSource: remove,
-      passphrase: phrase.text.isEmpty ? null : phrase.text,
+      removeSource: how.remove,
+      passphrase: how.passphrase,
     );
-    keys.refresh();
-    if (result.failure case final failure? when messenger.mounted) {
+    if (result.failure case final failure?) {
       showErrorNotice(messenger, l.keyFailed, failure);
     }
-  } finally {
-    phrase.clear();
-    phrase.dispose();
+  } catch (e) {
+    showErrorNotice(messenger, saveErrorText(l, e), e);
+  }
+  keys.refresh();
+}
+
+typedef _StoreHow = ({String? passphrase, bool remove});
+
+/// Its field's text lives as long as the dialog, which is still drawn while
+/// it closes.
+class _StoreKey extends StatefulWidget {
+  const _StoreKey();
+
+  @override
+  State<_StoreKey> createState() => _StoreKeyState();
+}
+
+class _StoreKeyState extends State<_StoreKey> {
+  final _phrase = TextEditingController();
+  bool _remove = false;
+
+  @override
+  void dispose() {
+    _phrase.clear();
+    _phrase.dispose();
+    super.dispose();
+  }
+
+  void _store() {
+    final _StoreHow how = (
+      passphrase: _phrase.text.isEmpty ? null : _phrase.text,
+      remove: _remove,
+    );
+    Navigator.pop(context, how);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return AlertDialog(
+      title: Text(l.vaultStoreKey),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l.vaultMoveKeyExplain),
+          TextField(
+            key: const ValueKey('key.store.passphrase'),
+            controller: _phrase,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(labelText: l.vaultImportPassphrase),
+          ),
+          CheckboxListTile(
+            key: const ValueKey('key.store.remove'),
+            value: _remove,
+            title: Text(l.vaultRemoveSource),
+            onChanged: (v) => setState(() => _remove = v ?? false),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.vaultCancel),
+        ),
+        FilledButton(
+          key: const ValueKey('key.store.save'),
+          onPressed: _store,
+          child: Text(l.vaultStoreKey),
+        ),
+      ],
+    );
   }
 }

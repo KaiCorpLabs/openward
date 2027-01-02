@@ -25,6 +25,7 @@ ciborium = "0.2"
 
 [dev-dependencies]
 ciborium = "0.2"
+proptest = { version = "1", default-features = false, features = ["std"] }
 tempfile = "3"
 # What a write allocates (tests/extra_work.rs).
 vaelik-measure = { path = "../vaelik-measure" }

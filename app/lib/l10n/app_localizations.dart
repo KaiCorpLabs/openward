@@ -11020,7 +11020,7 @@ abstract class AppLocalizations {
   /// No description provided for @warnIncludeTooDeep.
   ///
   /// In es, this message translates to:
-  /// **'Include anidado demasiado hondo{at}.'**
+  /// **'Include anidado demasiado hondo, o en bucle{at}.'**
   String warnIncludeTooDeep(String at);
 
   /// No description provided for @warnIncomplete.

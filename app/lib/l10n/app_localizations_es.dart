@@ -7305,7 +7305,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String warnIncludeTooDeep(String at) {
-    return 'Include anidado demasiado hondo$at.';
+    return 'Include anidado demasiado hondo, o en bucle$at.';
   }
 
   @override

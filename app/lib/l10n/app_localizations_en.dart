@@ -7284,7 +7284,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnIncludeTooDeep(String at) {
-    return 'Include nested too deep$at.';
+    return 'Include nested too deep, or in a loop$at.';
   }
 
   @override
