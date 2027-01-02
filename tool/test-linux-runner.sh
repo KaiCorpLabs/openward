@@ -14,3 +14,9 @@ trap 'rm -rf "$out"' EXIT
   "$runner/session_lock.cc" "$runner/session_lock_test.cc" \
   $(pkg-config --cflags --libs gio-2.0) -o "$out/session_lock_test"
 "$out/session_lock_test"
+
+# shellcheck disable=SC2046
+"${CXX:-c++}" -std=c++14 -Wall -Werror -g \
+  "$runner/window_state.cc" "$runner/window_state_test.cc" \
+  $(pkg-config --cflags --libs glib-2.0) -o "$out/window_state_test"
+"$out/window_state_test"

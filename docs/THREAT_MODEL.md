@@ -104,6 +104,7 @@ En la carpeta de datos de la app (en macOS, `~/Library/Application Support/com.h
 | `recent.json` | Las conexiones: a dónde, etiqueta y cuándo | 0600, carpeta 0700 | VKLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 (D0-2) |
 | `logs/` (`.json`, `.cast.gz`, `.txt.gz`) | Cada sesión (quién, a dónde, cuándo) y, si se graba, lo que se vio | 0700 y 0600 | Metadatos VKLD1 y flujos VKLF1, clave por sesión | Implementado D6 (D0-2); legado en claro hasta activar |
 | `settings.json` | Aspecto, reglas de resaltado y el programa de «Abrir con…»; no nombra hosts | 0644 | En claro | Igual |
+| `window.ini`, solo en Linux (en Windows, el registro: `HKCU\Software\Hesperia Labs\Vaelik`) | El tamaño de la ventana y si estaba maximizada; en Windows, también dónde estaba. Lo escribe la ventana, no el núcleo | 0600; en Windows, los del usuario | No existía | En claro |
 | `~/.ssh/<clave>` | Las claves que genera o importa la app; las de una llave FIDO2 solo dicen qué llave usar | 0600 (`.pub` 0644) | Cifradas si tienen frase de paso | Opción explícita de archivo o Secret cifrado con referencia opaca (D6) |
 | `~/.ssh/known_hosts` | Se lee al conectar. Solo se escribe al olvidar una línea, con una copia en `known_hosts.old` | Los que tenía | — | Igual |
 | `<temporal>/vaelik-open-*` | Copias de archivos remotos abiertos aquí («Abrir», «Abrir con…») | 0700; la copia, sin bit de ejecución y con la marca de origen | En claro. Se borran al cerrar la pestaña, y las que queden, al arrancar otra vez ([AM-6](#9-hallazgos-de-d0)) | Igual |

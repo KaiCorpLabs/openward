@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Vaelik
+GenericName=SSH Client
+GenericName[es]=Cliente SSH
+Comment=SSH client with SFTP, tunnels and persistent terminals
+Comment[es]=Cliente SSH con SFTP, túneles y terminales persistentes
+Exec=vaelik
+Icon=com.hesperialabs.vaelik
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupNotify=true
+StartupWMClass=com.hesperialabs.vaelik

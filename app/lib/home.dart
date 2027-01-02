@@ -99,6 +99,7 @@ class _HomeState extends ConsumerState<Home> {
         if (!tabs.leaving && !await guard.confirmQuit(context)) {
           return AppExitResponse.cancel;
         }
+        unawaited(tellWindowLeaving());
         // Now or never: once this says so, the process just ends.
         history.flush();
         await tabs.leaveApp();

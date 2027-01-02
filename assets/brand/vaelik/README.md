@@ -55,7 +55,7 @@ fvm flutter test --no-pub tool/make_icons.dart
 |---|---|---|
 | macOS | `macos/Runner/Assets.xcassets/AppIcon.appiconset/` | Placa de 824 en un lienzo de 1024, con radio 185 y sombra desde 64 px |
 | Windows | `windows/runner/resources/app_icon.ico` | La misma placa, de 16 a 256 px |
-| Linux | `linux/vaelik.png` | La misma placa, a 512 px |
+| Linux | `linux/vaelik.png`, `linux/icons/hicolor` | La misma placa, a 512 px, y a 48, 128 y 256 px para el menú de aplicaciones |
 | iOS | `ios/Runner/Assets.xcassets/AppIcon.appiconset/` | A sangre y sin canal alfa; iOS redondea las esquinas |
 | Android | `android/app/src/main/res/mipmap-*` | Icono adaptativo: el símbolo dentro del círculo seguro de 33 dp de radio, sobre grafito, y su versión de un color |
 | Android, notificaciones | `android/app/src/main/res/drawable-*/ic_stat_vaelik.png` | La silueta pequeña, en blanco |

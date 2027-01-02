@@ -6,7 +6,9 @@
 #
 # The architecture is the machine's (x86_64, or aarch64 on Apple silicon);
 # ARCH=x86_64 on another asks for an emulated container, which works but
-# takes long. Unsigned, a tar.gz of Flutter's bundle: run `vaelik` in it.
+# takes long. Unsigned, a tar.gz of Flutter's bundle: run `vaelik` in it, or
+# `install.sh` to have it in the menu. tool/linux/check-package.sh opens it on
+# a clean system.
 # Downloads, the first time, what the image needs (Flutter, Rust, Zig) and
 # Ghostty's sources; both stay in the image and in a volume for the next.
 set -euo pipefail
@@ -66,6 +68,7 @@ git ls-files -z --cached --others --exclude-standard | tar --null -T - -czf "$tm
     core/crates/vaelik-ghostty/build-libghostty.sh
     cd app && flutter pub get --enforce-lockfile && flutter build linux --release
     bundle="$(ls -d build/linux/*/release/bundle)"
+    tool/linux/add-installer.sh "$bundle"
     tar -czf /io/out.tgz -C "$(dirname "$bundle")" --transform "s,^bundle,Vaelik," bundle'
 mkdir -p app/build
 out="app/build/Vaelik-$name-linux-$arch.tar.gz"

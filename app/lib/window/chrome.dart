@@ -32,6 +32,18 @@ Future<void> _call(String method) async {
   }
 }
 
+/// Tells the native window that the app is quitting, and that nothing stops
+/// it. On Linux and Windows, opening Vaelik again brings this window to the
+/// front; from here on it opens another once this one is gone, which may take
+/// as long as what is still to be written.
+Future<void> tellWindowLeaving() async {
+  try {
+    await const MethodChannel('vaelik/security').invokeMethod<void>('leaving');
+  } on MissingPluginException {
+    // The other systems have a single instance of their own.
+  }
+}
+
 /// Whether the window fills the screen: the window buttons are hidden
 /// then, and the top bar needs no room for them.
 class FullScreenNotifier extends Notifier<bool> {

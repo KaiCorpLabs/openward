@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
@@ -28,6 +29,19 @@ class _Counts extends FakeVaelik {
     writes.add(kind);
     super.writeLocalDocument(kind: kind, json: json);
   }
+}
+
+/// Keeps what the native window is told.
+List<String> _told(WidgetTester tester) {
+  final told = <String>[];
+  const channel = MethodChannel('vaelik/security');
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    told.add(call.method);
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  return told;
 }
 
 void main() {
@@ -232,6 +246,7 @@ void main() {
     });
 
     testWidgets('asked again meanwhile, it does not ask', (tester) async {
+      final told = _told(tester);
       final core = PhoneCore()..hostList = [phoneHost('h', 'web-1')];
       final ref = phoneContainer(core);
       Device.debugMobile = false;
@@ -244,8 +259,10 @@ void main() {
       final first = tester.binding.handleRequestAppExit();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      expect(told, isNot(contains('leaving')), reason: 'not answered yet');
       await tester.tap(find.widgetWithText(FilledButton, es.quit));
       await tester.pump(const Duration(milliseconds: 300));
+      expect(told, contains('leaving'), reason: 'before it is done');
       final second = tester.binding.handleRequestAppExit();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(es.quitTitle), findsNothing);
@@ -259,6 +276,7 @@ void main() {
     testWidgets('that is taken back leaves everything as it was', (
       tester,
     ) async {
+      final told = _told(tester);
       final core = PhoneCore()..hostList = [phoneHost('h', 'web-1')];
       final ref = phoneContainer(core);
       Device.debugMobile = false;
@@ -273,6 +291,7 @@ void main() {
       await tester.tap(find.widgetWithText(OutlinedButton, es.cancel));
       await tester.pump(const Duration(milliseconds: 300));
       expect(await answer, AppExitResponse.cancel);
+      expect(told, isNot(contains('leaving')));
       expect(core.sessions.single.detached, isFalse);
       expect(ref.read(recentProvider).connections.single.ended, isNull);
       ref.read(tabsProvider.notifier).close(0);

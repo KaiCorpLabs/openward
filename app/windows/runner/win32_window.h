@@ -7,17 +7,13 @@
 #include <memory>
 #include <string>
 
+#include "window_fit.h"
+
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
 // rendering and input handling
 class Win32Window {
  public:
-  struct Point {
-    unsigned int x;
-    unsigned int y;
-    Point(unsigned int x, unsigned int y) : x(x), y(y) {}
-  };
-
   struct Size {
     unsigned int width;
     unsigned int height;
@@ -28,15 +24,16 @@ class Win32Window {
   Win32Window();
   virtual ~Win32Window();
 
-  // Creates a win32 window with |title| that is positioned and sized using
-  // |origin| and |size|. New windows are created on the default monitor. Window
-  // sizes are specified to the OS in physical pixels, hence to ensure a
-  // consistent size this function will scale the inputted width and height as
-  // as appropriate for the default monitor. The window is invisible until
-  // |Show| is called. Returns true if the window was created successfully.
-  bool Create(const std::wstring& title, const Point& origin, const Size& size);
+  // Creates a win32 window with |title|. With |remember|, where the last one
+  // was left, fitted to the screens there are now, and from then on it keeps
+  // where it is put. Without it, or with nothing stored that can be used, of
+  // |size| (logical pixels, scaled here) in the middle of the main monitor.
+  // The window is invisible until |Show| is called. Returns true if the window
+  // was created successfully.
+  bool Create(const std::wstring& title, const Size& size, bool remember);
 
-  // Show the current window. Returns true if the window was successfully shown.
+  // Show the current window, maximized if it was left so. Returns true if the
+  // window was successfully shown.
   bool Show();
 
   // Release OS resources associated with window.
@@ -90,7 +87,19 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  // Keeps where the window is, for the next start.
+  void SavePlacement();
+
   bool quit_on_close_ = false;
+
+  // Whether to keep where it is put, and whether it is on screen yet: what
+  // happens to it before is not the person's doing.
+  bool remember_ = false;
+  bool shown_ = false;
+
+  // Where it is when not maximized, and whether it is.
+  window_fit::Frame frame_ = {};
+  bool maximized_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

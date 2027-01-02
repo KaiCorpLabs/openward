@@ -404,7 +404,11 @@ jobs:
           flutter test test/
       - name: Linux runner tests
         if: runner.os == 'Linux'
-        run: tool/test-linux-runner.sh
+        run: |
+          tool/test-linux-runner.sh
+          # Of the Windows runner, what needs no Windows.
+          c++ -std=c++17 -Wall -Wextra -Werror app/windows/runner/window_fit_test.cc -o "$RUNNER_TEMP/window_fit_test"
+          "$RUNNER_TEMP/window_fit_test"
       - name: Locked Cargokit bootstrap regressions
         run: |
           dart app/rust_builder/cargokit/bootstrap_test.dart
@@ -529,6 +533,14 @@ jobs:
           path: app/build/Vaelik-*
           retention-days: 14
           if-no-files-found: error
+      # The release build, as people open it: the tests above run it in debug,
+      # where there may be more than one. Not on each PR: it opens the app six
+      # times, and what it looks at seldom changes.
+      - name: One window, inside the screen
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        timeout-minutes: 10
+        shell: pwsh
+        run: .github/scripts/windows-window.ps1
       # Once uploaded, so that a package that grew can be looked into.
       - name: Size against the budget
         run: python3 .github/scripts/check_size.py "$RUNNER_OS"
