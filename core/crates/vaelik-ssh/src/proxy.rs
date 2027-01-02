@@ -5,11 +5,12 @@
 
 use std::net::IpAddr;
 
-use anyhow::{Context, bail};
 use data_encoding::BASE64;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use zeroize::Zeroizing;
+
+use crate::Error;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProxyKind {
@@ -50,33 +51,32 @@ impl Proxy {
     }
 }
 
-/// The proxy wants a user and password, or refused the ones given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ProxyAuthRequired;
-
-impl std::fmt::Display for ProxyAuthRequired {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "the proxy asks for a user and password")
-    }
-}
-
-impl std::error::Error for ProxyAuthRequired {}
-
-/// A stream to `host:port` through `proxy`.
-pub async fn connect(proxy: &Proxy, host: &str, port: u16) -> anyhow::Result<TcpStream> {
+/// A stream to `host:port` through `proxy`. Fails with
+/// [`Error::ProxyAuthRequired`] when it wants a password it was not given.
+pub async fn connect(proxy: &Proxy, host: &str, port: u16) -> Result<TcpStream, Error> {
     // An HTTP proxy gets it as it is written: a line break in an imported
     // address would add to the request that carries the password.
     if host.is_empty() || host.contains(|c: char| c.is_whitespace() || c.is_control()) {
-        bail!("the host's address has spaces or line breaks in it, or is empty");
+        return Err(Error::Other(
+            "the host's address has spaces or line breaks in it, or is empty".into(),
+        ));
     }
     let mut stream = crate::net::connect(&proxy.host, proxy.port)
         .await
-        .with_context(|| format!("proxy {}", proxy.address()))?;
+        .map_err(|source| Error::IoWhile {
+            doing: format!("proxy {}", proxy.address()),
+            source,
+        })?;
     match proxy.kind {
         ProxyKind::Http => http_connect(&mut stream, proxy, host, port).await?,
         ProxyKind::Socks5 => socks5_connect(&mut stream, proxy, host, port).await?,
     }
     Ok(stream)
+}
+
+/// What came of asking `proxy`, with its address.
+fn said(proxy: &Proxy, what: &str) -> Error {
+    Error::Other(format!("proxy {}: {what}", proxy.address()))
 }
 
 fn credentials(proxy: &Proxy) -> Option<(&str, &str)> {
@@ -102,7 +102,7 @@ async fn http_connect(
     proxy: &Proxy,
     host: &str,
     port: u16,
-) -> anyhow::Result<()> {
+) -> Result<(), Error> {
     let authority = if host.contains(':') {
         format!("[{host}]:{port}")
     } else {
@@ -128,12 +128,12 @@ async fn http_connect(
     let mut head = Vec::with_capacity(256);
     while !head.ends_with(b"\r\n\r\n") {
         if head.len() > 16 * 1024 {
-            bail!("proxy {}: answer too long", proxy.address());
+            return Err(said(proxy, "answer too long"));
         }
-        let byte = stream
-            .read_u8()
-            .await
-            .with_context(|| format!("proxy {}: closed before answering", proxy.address()))?;
+        let byte = stream.read_u8().await.map_err(|source| Error::IoWhile {
+            doing: format!("proxy {}: closed before answering", proxy.address()),
+            source,
+        })?;
         head.push(byte);
     }
     let head = String::from_utf8_lossy(&head);
@@ -142,11 +142,11 @@ async fn http_connect(
         .split_whitespace()
         .nth(1)
         .and_then(|c| c.parse().ok())
-        .with_context(|| format!("proxy {}: not HTTP ({status_line})", proxy.address()))?;
+        .ok_or_else(|| said(proxy, &format!("not HTTP ({status_line})")))?;
     match code {
         200..=299 => Ok(()),
-        407 => Err(ProxyAuthRequired.into()),
-        _ => bail!("proxy {}: {status_line}", proxy.address()),
+        407 => Err(Error::ProxyAuthRequired),
+        _ => Err(said(proxy, status_line)),
     }
 }
 
@@ -155,7 +155,7 @@ async fn socks5_connect(
     proxy: &Proxy,
     host: &str,
     port: u16,
-) -> anyhow::Result<()> {
+) -> Result<(), Error> {
     let creds = credentials(proxy);
     // No authentication, and user/password when there is one to offer.
     let greeting: &[u8] = if creds.is_some() {
@@ -167,14 +167,14 @@ async fn socks5_connect(
     let mut choice = [0u8; 2];
     stream.read_exact(&mut choice).await?;
     if choice[0] != 5 {
-        bail!("proxy {}: not SOCKS5", proxy.address());
+        return Err(said(proxy, "not SOCKS5"));
     }
     match choice[1] {
         0 => {}
         2 => {
-            let (user, password) = creds.ok_or(ProxyAuthRequired)?;
+            let (user, password) = creds.ok_or(Error::ProxyAuthRequired)?;
             if user.len() > 255 || password.len() > 255 {
-                bail!("proxy user or password too long");
+                return Err(Error::Other("proxy user or password too long".into()));
             }
             let auth = secret(&[
                 &[1, user.len() as u8],
@@ -186,11 +186,11 @@ async fn socks5_connect(
             let mut status = [0u8; 2];
             stream.read_exact(&mut status).await?;
             if status[1] != 0 {
-                return Err(ProxyAuthRequired.into());
+                return Err(Error::ProxyAuthRequired);
             }
         }
         // None of ours: it wants a way to authenticate we did not offer.
-        _ => return Err(ProxyAuthRequired.into()),
+        _ => return Err(Error::ProxyAuthRequired),
     }
 
     // CONNECT, by name when it is one: the proxy resolves it.
@@ -206,7 +206,7 @@ async fn socks5_connect(
         }
         Err(_) => {
             if host.len() > 255 {
-                bail!("host name too long for SOCKS5");
+                return Err(Error::Other("host name too long for SOCKS5".into()));
             }
             request.push(3);
             request.push(host.len() as u8);
@@ -227,14 +227,14 @@ async fn socks5_connect(
             6 => "TTL expired",
             _ => "general failure",
         };
-        bail!("proxy {}: {why}", proxy.address());
+        return Err(said(proxy, why));
     }
     // The bound address, which nobody needs.
     let skip = match reply[3] {
         1 => 4,
         4 => 16,
         3 => usize::from(stream.read_u8().await?),
-        _ => bail!("proxy {}: bad reply", proxy.address()),
+        _ => return Err(said(proxy, "bad reply")),
     };
     let mut rest = vec![0u8; skip + 2];
     stream.read_exact(&mut rest).await?;

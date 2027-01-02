@@ -244,13 +244,14 @@ pub fn delete(session: &VaultSession, backend: &dyn Backend, path: &Path) -> Res
         .delete_secret(&reference(path).ok_or(KeyError::NotAKey)?)
         .map_err(|_| KeyError::NotAKey)
 }
+/// What signs with `d`, blocking meanwhile, while `gate` stays at `epoch`.
 pub fn signer(
     backend: Arc<dyn Backend>,
     d: Descriptor,
     gate: Arc<AccessGate>,
     epoch: u64,
-) -> vaelik_ssh::client::SignFn {
-    Arc::new(move |data| sign(&*backend, &d, &gate, epoch, data).map_err(anyhow::Error::new))
+) -> impl Fn(&[u8]) -> Result<Vec<u8>, Error> + Send + Sync + 'static {
+    move |data: &[u8]| sign(&*backend, &d, &gate, epoch, data)
 }
 
 #[cfg(test)]

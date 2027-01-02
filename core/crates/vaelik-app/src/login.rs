@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
-use vaelik_ssh::client::{NoMoreSessions, Session};
+use vaelik_ssh::client::Session;
 
 use crate::connect::{self, Ctx, Got, lock};
 use crate::events::{Answer, Asked, Connected, Event, EventSink, Failure, NetCause, Prompt, Stage};
@@ -689,8 +689,8 @@ impl Visit {
 
     /// The server did not let it in, for `error`. Whether another connection
     /// is worth trying: not if this one was new and nobody got in.
-    pub fn was_refused(&self, error: &anyhow::Error) -> bool {
-        if !error.is::<NoMoreSessions>() {
+    pub fn was_refused(&self, error: &vaelik_ssh::Error) -> bool {
+        if !matches!(error, vaelik_ssh::Error::NoMoreSessions) {
             return false;
         }
         let (open, waiting) = self.seat.refused();

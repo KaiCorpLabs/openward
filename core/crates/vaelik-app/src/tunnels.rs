@@ -26,7 +26,7 @@ use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, OwnedMutexGuard, watch};
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
-use vaelik_ssh::forward::{NotReached, RemoteForward, accept_telling};
+use vaelik_ssh::forward::{RemoteForward, SocksError, accept_telling};
 use vaelik_ssh::russh;
 use vaelik_vault::Vault;
 use vaelik_vault::proto::{ForwardKind, ItemId, PortForward};
@@ -197,10 +197,12 @@ fn cannot_listen(e: &std::io::Error, address: &str, port: u16) -> TunnelError {
 
 /// Why the server does not listen on `port`, asked to: only its no is about
 /// the port. Without an answer, waiting for the port to be free is no use.
-fn not_listening(e: &anyhow::Error, port: u16) -> TunnelError {
-    match e.downcast_ref::<russh::Error>() {
-        Some(russh::Error::RequestDenied) => TunnelError::PortInUse { port, remote: true },
-        _ => TunnelError::Other(format!("{e:#}")),
+fn not_listening(e: &vaelik_ssh::Error, port: u16) -> TunnelError {
+    match e {
+        vaelik_ssh::Error::Ssh(russh::Error::RequestDenied) => {
+            TunnelError::PortInUse { port, remote: true }
+        }
+        _ => TunnelError::Other(e.full()),
     }
 }
 
@@ -1216,11 +1218,10 @@ async fn local_connection(
 /// another was going: it does not clear what was refused.
 async fn socks_connection(socket: TcpStream, live: Arc<Live>, counted: Counted) {
     let served = vaelik_ssh::forward::socks5(socket, live.target()).await;
-    if let Err(e) = served
-        && let Some(NotReached { host, port, error }) = e.downcast_ref::<NotReached>()
-        && let Some(why) = RefusedWhy::of(error)
+    if let Err(SocksError::NotReached { host, port, error }) = served
+        && let Some(why) = RefusedWhy::of(&error)
     {
-        counted.refuse(why, destination(host, *port));
+        counted.refuse(why, destination(&host, port));
     }
 }
 
@@ -1756,16 +1757,13 @@ mod tests {
     #[test]
     fn a_server_that_does_not_listen_and_one_that_does_not_say() {
         let port = 8080;
-        let denied = anyhow::Error::from(russh::Error::RequestDenied);
+        let denied = vaelik_ssh::Error::from(russh::Error::RequestDenied);
         assert_eq!(
             not_listening(&denied, port),
             TunnelError::PortInUse { port, remote: true }
         );
-        let silent = vaelik_ssh::client::NoAnswer(Duration::from_secs(7));
-        for e in [
-            anyhow::Error::from(silent),
-            anyhow::Error::from(russh::Error::Inconsistent),
-        ] {
+        let silent = vaelik_ssh::Error::NoAnswer(Duration::from_secs(7));
+        for e in [silent, vaelik_ssh::Error::from(russh::Error::Inconsistent)] {
             let error = not_listening(&e, port);
             assert!(matches!(error, TunnelError::Other(_)), "{error:?}");
         }

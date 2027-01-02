@@ -627,7 +627,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_compressed_server_key_obeys_the_same_pin_and_revocation_over_ssh() {
-        use crate::client::{self, Hop, Options, Target, UntrustedHost};
+        use crate::Error;
+        use crate::client::{self, Hop, Options, Target};
         use russh::keys::{
             PrivateKey,
             ssh_key::{EcdsaCurve, private::EcdsaKeypair},
@@ -700,11 +701,9 @@ mod tests {
                 if revoked {
                     let error = result.err().expect("a revoked encoding must not connect");
                     assert!(
-                        matches!(
-                            error.downcast_ref::<UntrustedHost>(),
-                            Some(UntrustedHost(Verdict::Revoked))
-                        ),
-                        "{error:#}"
+                        matches!(error, Error::UntrustedHost(Verdict::Revoked)),
+                        "{}",
+                        error.full()
                     );
                 } else {
                     let session = result.unwrap();

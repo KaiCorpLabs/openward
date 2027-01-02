@@ -73,7 +73,6 @@ use login::{Logins, NoRoom, Visit};
 use terminal::Exit;
 use tunnels::Tunnels;
 use vaelik_sftp::{Request, Transfers};
-use vaelik_ssh::client::{NoAnswer, NoMoreSessions};
 
 /// Scrollback lines when settings say nothing.
 pub const DEFAULT_SCROLLBACK: usize = 10_000;
@@ -1214,7 +1213,7 @@ enum Probe {
     /// no `sh`, or takes its time to let anyone in.
     Odd,
     /// It lets no more sessions in on this connection.
-    NoRoom(anyhow::Error),
+    NoRoom(vaelik_ssh::Error),
     /// The connection went away.
     Gone,
 }
@@ -1251,7 +1250,7 @@ async fn tmux_state(live: &Live, session: &str) -> Probe {
             told @ Probe::Told(_) => return told,
             unclear => unclear,
         },
-        Ok(Err(e)) if e.is::<NoMoreSessions>() => return Probe::NoRoom(e),
+        Ok(Err(e @ vaelik_ssh::Error::NoMoreSessions)) => return Probe::NoRoom(e),
         Ok(Err(_)) => Probe::Odd,
         Err(_) => Probe::Late,
     };
@@ -1428,7 +1427,7 @@ async fn mosh_session(
             }
         },
         Ok(Err(e)) if visit.was_refused(&e) || visit.is_hung_up().await => return Err(NoRoom),
-        Ok(Err(e)) => return over_ssh(visit, MoshFallback::Other(format!("{e:#}"))).await,
+        Ok(Err(e)) => return over_ssh(visit, MoshFallback::Other(e.full())).await,
         Err(_) => {
             let silent = no_answer(mosh::SERVER_START);
             return over_ssh(visit, MoshFallback::Other(silent)).await;
@@ -1551,8 +1550,8 @@ async fn shell(
         // It may not be busy, but one that says nothing to one session more.
         if matches!(checked, Probe::Late)
             && visit.has_others()
-            && let Ok(Err(e)) = tokio::time::timeout(LETS_IN, target.lets_in()).await
-            && e.is::<NoMoreSessions>()
+            && let Ok(Err(e @ vaelik_ssh::Error::NoMoreSessions)) =
+                tokio::time::timeout(LETS_IN, target.lets_in()).await
         {
             checked = Probe::NoRoom(e);
         }
@@ -1609,7 +1608,7 @@ async fn shell(
             // The terminal, and what runs on it.
             channel.is_let_in(2).await?;
         }
-        anyhow::Ok(channel)
+        Ok::<_, vaelik_ssh::Error>(channel)
     };
     // Nobody watches the connection yet, and a server that went silent
     // would keep this waiting.
@@ -1639,10 +1638,10 @@ async fn shell(
                     lost()
                 };
             }
-            let failure = if e.is::<NoAnswer>() {
+            let failure = if matches!(e, vaelik_ssh::Error::NoAnswer(_)) {
                 Failure::network(target_hop.label.clone(), &e)
             } else {
-                Failure::Other(format!("opening the shell: {e:#}"))
+                Failure::Other(format!("opening the shell: {}", e.full()))
             };
             return Ok((Exit::default(), Some(failure), false));
         }
@@ -1821,7 +1820,7 @@ mod tests {
             assert_eq!(after(status), Persistence::Unknown, "{status:?}");
         }
         assert_eq!(Probe::Late.persistence(), Persistence::Unknown);
-        let full = Probe::NoRoom(anyhow::anyhow!("no more sessions"));
+        let full = Probe::NoRoom(vaelik_ssh::Error::NoMoreSessions);
         assert_eq!(full.persistence(), Persistence::Unknown);
     }
 

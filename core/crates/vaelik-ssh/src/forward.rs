@@ -325,23 +325,32 @@ impl Incoming {
 /// How long a SOCKS5 client has to say where it is going.
 const HANDSHAKE: Duration = Duration::from_secs(10);
 
-/// The server did not open the way to where a SOCKS5 client was going. Where
-/// that is stays out of its words: they may end up in a log.
+/// Why a SOCKS5 client was not served to the end.
 #[derive(Debug, thiserror::Error)]
-#[error("the server did not connect the SOCKS5 client: {error}")]
-pub struct NotReached {
-    pub host: String,
-    pub port: u16,
-    pub error: russh::Error,
+pub enum SocksError {
+    /// The server did not open the way to where it was going. Where that is
+    /// stays out of its words: they may end up in a log.
+    #[error("the server did not connect the SOCKS5 client: {error}")]
+    NotReached {
+        host: String,
+        port: u16,
+        error: russh::Error,
+    },
+    /// It asked for what is not served, or said nothing in time.
+    #[error("{0}")]
+    Client(&'static str),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
 }
 
 /// Serves one SOCKS5 client (no authentication, CONNECT only) whose
-/// connection leaves from the SSH server. Fails with [`NotReached`], once
-/// the client was told, when the server does not open it.
-pub async fn socks5(mut socket: TcpStream, session: &Session) -> anyhow::Result<()> {
+/// connection leaves from the SSH server. Fails with
+/// [`SocksError::NotReached`], once the client was told, when the server does
+/// not open it.
+pub async fn socks5(mut socket: TcpStream, session: &Session) -> Result<(), SocksError> {
     let (host, port) = tokio::time::timeout(HANDSHAKE, socks5_request(&mut socket))
         .await
-        .map_err(|_| anyhow::anyhow!("SOCKS5 client said nothing"))??;
+        .map_err(|_| SocksError::Client("SOCKS5 client said nothing"))??;
     match session
         .handle
         .channel_open_direct_tcpip(host.clone(), u32::from(port), "127.0.0.1", 0)
@@ -355,7 +364,7 @@ pub async fn socks5(mut socket: TcpStream, session: &Session) -> anyhow::Result<
         // General failure: the server refused or could not connect.
         Err(error) => {
             let _ = socket.write_all(&reply(1)).await;
-            return Err(NotReached { host, port, error }.into());
+            return Err(SocksError::NotReached { host, port, error });
         }
     }
     Ok(())
@@ -368,7 +377,7 @@ fn reply(code: u8) -> [u8; 10] {
 
 /// The greeting and the CONNECT request: where the client is going. What
 /// SOCKS5 lets it say no to gets its answer before the error.
-async fn socks5_request<S>(socket: &mut S) -> anyhow::Result<(String, u16)>
+async fn socks5_request<S>(socket: &mut S) -> Result<(String, u16), SocksError>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -376,13 +385,13 @@ where
     let mut head = [0u8; 2];
     socket.read_exact(&mut head).await?;
     if head[0] != 5 {
-        bail!("not SOCKS5");
+        return Err(SocksError::Client("not SOCKS5"));
     }
     let mut methods = vec![0u8; usize::from(head[1])];
     socket.read_exact(&mut methods).await?;
     if !methods.contains(&0) {
         socket.write_all(&[5, 0xFF]).await?;
-        bail!("client wants authentication");
+        return Err(SocksError::Client("client wants authentication"));
     }
     socket.write_all(&[5, 0]).await?;
 
@@ -391,11 +400,11 @@ where
     socket.read_exact(&mut req).await?;
     if req[0] != 5 {
         socket.write_all(&reply(1)).await?;
-        bail!("not SOCKS5");
+        return Err(SocksError::Client("not SOCKS5"));
     }
     if req[1] != 1 {
         socket.write_all(&reply(7)).await?;
-        bail!("only CONNECT is supported");
+        return Err(SocksError::Client("only CONNECT is supported"));
     }
     let host = match req[3] {
         1 => {
@@ -411,7 +420,7 @@ where
                 Ok(name) if !name.is_empty() => name,
                 _ => {
                     socket.write_all(&reply(4)).await?;
-                    bail!("bad host name");
+                    return Err(SocksError::Client("bad host name"));
                 }
             }
         }
@@ -422,7 +431,7 @@ where
         }
         _ => {
             socket.write_all(&reply(8)).await?;
-            bail!("bad address type");
+            return Err(SocksError::Client("bad address type"));
         }
     };
     let port = socket.read_u16().await?;
@@ -455,7 +464,7 @@ mod tests {
     use super::*;
 
     /// What a client sending `sent` hears back, and where it goes.
-    async fn request(sent: &[u8]) -> (Vec<u8>, anyhow::Result<(String, u16)>) {
+    async fn request(sent: &[u8]) -> (Vec<u8>, Result<(String, u16), SocksError>) {
         let (mut ours, mut theirs) = tokio::io::duplex(1024);
         theirs.write_all(sent).await.unwrap();
         theirs.shutdown().await.unwrap();

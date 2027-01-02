@@ -24,7 +24,6 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use vaelik_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
-use vaelik_ssh::client::NoSftp;
 
 use crate::alive::Timing;
 use crate::connect::{self, Ctx, For, lock};
@@ -490,7 +489,7 @@ async fn open(visit: &Visit, label: &str) -> Result<Result<Arc<Remote>, Failure>
     let (live, label) = (visit.live(), label.to_owned());
     let stream = match live.target().sftp().await {
         Ok(stream) => stream,
-        Err(e) if e.is::<NoSftp>() => {
+        Err(vaelik_ssh::Error::NoSftp) => {
             // Cut as it was asked, it says nothing of its SFTP. One that
             // does not answer to being asked has said that it has none.
             let cut = live.answers().await == Some(false);
