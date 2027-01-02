@@ -17,7 +17,7 @@ import '../window/shortcuts.dart' show keysFor;
 
 /// The edition of the news [showWhatsNew] tells, seen once per person. A new
 /// one goes last in [_editions] too, and its entries first in [newsItems].
-const newsVersion = '0.5.0-beta.1';
+const newsVersion = '0.5.0-beta.1.1';
 
 /// Every edition there has been, oldest first, as `seenNews` keeps it: who
 /// skipped some sees all that came after theirs. A release without news has
@@ -47,6 +47,7 @@ const _editions = [
   '0.4.0-beta.8',
   '0.4.0-beta.9',
   '0.4.0-beta.10',
+  '0.5.0-beta.1',
   newsVersion,
 ];
 
@@ -95,19 +96,21 @@ class NewsItem {
 
 /// Every entry, the newest first.
 @visibleForTesting
-List<NewsItem> newsItems(AppLocalizations l, {bool vigia = false}) => [
+List<NewsItem> newsItems(AppLocalizations l) => [
+  NewsItem(
+    '0.5.0-beta.1.1',
+    Icons.space_dashboard_outlined,
+    l.vigiaNewsTitle,
+    l.vigiaNewsBody,
+    here: !Device.mobile,
+  ),
   NewsItem(
     '0.5.0-beta.1',
     Icons.badge_outlined,
     l.newsNameTitle,
     l.newsNameBody,
   ),
-  NewsItem(
-    '0.5.0-beta.1',
-    Icons.auto_awesome,
-    vigia ? l.vigiaNewsTitle : l.newsLogoTitle,
-    vigia ? l.vigiaNewsBody : l.newsLogoBody,
-  ),
+  NewsItem('0.5.0-beta.1', Icons.auto_awesome, l.newsLogoTitle, l.newsLogoBody),
   // A phone has no `~/.ssh` of its own.
   NewsItem(
     '0.4.0-beta.10',
@@ -484,11 +487,11 @@ class _WhatsNewState extends State<_WhatsNew> {
     final l = context.l10n;
     final desktop = Vigia.of(context);
     final items = [
-      for (final item in newsItems(l, vigia: desktop))
+      for (final item in newsItems(l))
         if (item.here) item,
     ];
     final fresh = items.where(_fresh).toList();
-    // On desktop present this release (migration first) and put previous
+    // On desktop present this release and put previous
     // editions behind an explicit history action, even after a long gap.
     final first = !desktop && fresh.isNotEmpty
         ? fresh

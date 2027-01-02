@@ -92,7 +92,7 @@ void main() {
       expect(inTopDialog(find.text(build)), findsOneWidget);
       expect(inTopDialog(find.byType(VaelikSignature)), findsOneWidget);
       expect(find.text(l.vigiaNewsTitle), findsOneWidget);
-      expect(find.text(l.newsNameTitle), findsOneWidget);
+      expect(find.text(l.newsNameTitle), findsNothing);
       expect(
         find.descendant(
           of: vigiaKey('news.start'),
@@ -103,6 +103,7 @@ void main() {
       expect(vigiaKey('news.all'), findsOneWidget);
       if (capture) await captureVigia(tester, 'novedades');
       await open('news.all');
+      expect(find.text(l.newsNameTitle), findsOneWidget);
       expect(vigiaKey('news.all'), findsNothing);
       await open('news.start');
       expect(vigiaKey('about.report'), findsOneWidget);

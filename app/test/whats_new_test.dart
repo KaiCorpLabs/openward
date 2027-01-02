@@ -67,7 +67,10 @@ void main() {
     (tester) async {
       final container = await _open(tester, '0.4.0-beta.8');
       final (titles, marked) = _shown(tester);
-      expect(titles, _of({'0.4.0-beta.9', '0.4.0-beta.10', '0.5.0-beta.1'}));
+      expect(
+        titles,
+        _of(newsEditions.skip(newsEditions.indexOf('0.4.0-beta.9')).toSet()),
+      );
       expect(titles, contains(_l.newsNoWaitTitle));
       expect(titles, contains(_l.newsTunnelRoomTitle));
       expect(titles, contains(_l.newsNameTitle));
