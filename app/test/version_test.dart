@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +13,7 @@ void main() {
     ).firstMatch(pubspec)!.group(1);
     expect(appVersion, version);
     expect(
-      pubspec.split('\n'),
+      const LineSplitter().convert(pubspec),
       contains('version: $appVersion+$manifestBuild'),
     );
   });
