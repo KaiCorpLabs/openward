@@ -40,7 +40,7 @@ abstract final class Device {
   /// open a remote file with, Finder or Explorer. Phones run none.
   static bool get runsPrograms => !mobile;
 
-  /// An agent of the system (`SSH_AUTH_SOCK`, Pageant, 1Password).
+  /// An agent of the system (`SSH_AUTH_SOCK`, the one of OpenSSH in Windows).
   static bool get systemAgent => !mobile;
 
   /// A folder of this device the user browses (SFTP's left pane, `~/.ssh`,

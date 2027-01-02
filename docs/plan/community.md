@@ -50,7 +50,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
 **Lo que ya está:**
 - hosts y grupos con herencia, etiquetas, entornos y el sistema de cada servidor;
 - identidades, claves (generar, importar e instalar en el servidor) y known hosts;
-- pestañas, paneles, broadcast y workspaces;
+- pestañas, paneles, difusión y workspaces;
 - SFTP de doble panel con permisos y archivos ocultos;
 - túneles L/R/D, saltos, proxy HTTP/SOCKS5, ProxyCommand, agent forwarding, variables de entorno e intercambio de claves poscuántico;
 - snippets con variables, terminal local, paleta, historial, conexión viva con tmux persistente y registros de sesión;
@@ -261,7 +261,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
   - si el prompt pide un secreto, o la pantalla no muestra lo tecleado (no hay eco);
   - si la línea se editó con flechas o Tab;
   - si el shell ya sugiere tras el cursor (fish, zsh-autosuggestions);
-  - con el historial apagado o mientras se hace broadcast;
+  - con el historial apagado o mientras se usa la difusión;
   - para una línea que empieza con espacio.
 - **La IA:** una `SuggestionSource` más cuando llegue (fase 3).
 - **Pruebas:**

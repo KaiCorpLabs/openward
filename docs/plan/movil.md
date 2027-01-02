@@ -76,7 +76,7 @@
 | SFTP | Sí | Sí | Un lado cada vez; los archivos entran y salen por el selector del sistema |
 | Snippets, historial, paleta, workspaces, known hosts, identidades | Sí | Sí | |
 | Registros de sesión y visor | Sí | Sí | Exportar pasa por el selector del sistema |
-| Paneles divididos y broadcast | Sí | Sí | Sin arrastrar paneles: se dividen desde los menús |
+| Paneles divididos y difusión | Sí | Sí | Sin arrastrar paneles: se dividen desde los menús |
 | Vault cifrado, kit y copias | Sí | Sí | #69 probó el cifrado con el llavero, antes llamado «Más tarde». La [configuración actual](../../spec/vault-onboarding-v1.md) permite también continuar sin cifrar. |
 | Desbloqueo biométrico | BiometricPrompt | Face ID / Touch ID | Sin probar en dispositivo (el emulador no tiene huella enrolada) |
 | Claves en hardware para SSH | No (Keystore pendiente) | Secure Enclave (sin probar en dispositivo) | ARCHITECTURE §3.5 |

@@ -1,6 +1,6 @@
 # vaelik-ghostty
 
-`libghostty-vt` detrás de `vaelik_term::TermEngine`: el motor de terminal de Vaelik, elegido en el [ADR-002](../../../docs/adr/ADR-002-motor-de-terminal.md) tras el [spike S1](../../../docs/spikes/S1-terminal-resultados.md). Es el único crate del núcleo con `unsafe` (FFI), como excepción auditada (ARCHITECTURE §3.2).
+`libghostty-vt` detrás de `vaelik_term::TermEngine`: el motor de terminal de Vaelik, elegido en el [ADR-002](../../../docs/adr/ADR-002-motor-de-terminal.md) tras el [spike S1](../../../docs/spikes/S1-terminal-resultados.md). Es uno de los pocos crates del núcleo con `unsafe`, por la FFI ([la lista](../../../docs/ARCHITECTURE.md#32-crates-del-núcleo-corecrates)).
 
 ## Compilar
 
