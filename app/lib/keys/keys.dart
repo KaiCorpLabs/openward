@@ -10,12 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/connection.dart';
+import '../core/errors.dart' show isVaultError;
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/keychain.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/sftp.dart';
+import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../tabs/messages.dart' show securityKeyReason;
 
 /// The private keys in `~/.ssh`, by name.
@@ -51,6 +53,12 @@ Future<String?> readKeyFile(String path) async {
     await file.close();
   }
 }
+
+/// What to say when the core threw instead of answering. One that finds the
+/// vault locked as it ends refuses the answer, not the change, which may be
+/// made: «could not» would be untrue. [otherwise] is for the rest.
+String keyThrownText(AppLocalizations l, Object e, String otherwise) =>
+    isVaultError(e, VaultErrorKind.locked) ? l.keyLockedMeanwhile : otherwise;
 
 /// Why a key could not be made or brought in, in words. `stored`: in the
 /// vault, where a name is not a file's.

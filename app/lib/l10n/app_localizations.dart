@@ -2725,6 +2725,12 @@ abstract class AppLocalizations {
   /// **'Escribe el salto como usuario@host:puerto.'**
   String get jumpInvalid;
 
+  /// No description provided for @keyLockedMeanwhile.
+  ///
+  /// In es, this message translates to:
+  /// **'El vault se ha bloqueado antes de confirmarlo. Mira la lista de claves: puede que el cambio esté hecho.'**
+  String get keyLockedMeanwhile;
+
   /// No description provided for @keyMenu.
   ///
   /// In es, this message translates to:
@@ -5112,6 +5118,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Dejar de guardar'**
   String get logUnsave;
+
+  /// No description provided for @logUnsaveDeleted.
+  ///
+  /// In es, this message translates to:
+  /// **'El registro se ha borrado: pasaba de los límites de Ajustes.'**
+  String get logUnsaveDeleted;
+
+  /// No description provided for @logUnsaveDeletesAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Dejar de guardar y borrar'**
+  String get logUnsaveDeletesAction;
+
+  /// No description provided for @logUnsaveDeletesBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Pasa de los límites de Ajustes: si dejas de guardarlo, se borra ahora. No se puede deshacer.'**
+  String get logUnsaveDeletesBody;
 
   /// No description provided for @logViewerEmpty.
   ///
@@ -11020,7 +11044,7 @@ abstract class AppLocalizations {
   /// No description provided for @warnIncludeTooDeep.
   ///
   /// In es, this message translates to:
-  /// **'Include anidado demasiado hondo, o en bucle{at}.'**
+  /// **'Include anidado demasiado hondo, en bucle o con demasiados archivos{at}.'**
   String warnIncludeTooDeep(String at);
 
   /// No description provided for @warnIncomplete.

@@ -706,6 +706,30 @@ class _Logs extends ConsumerWidget {
     if (context.mounted) ref.read(logsProvider.notifier).refresh();
   }
 
+  /// Asks, forgets it with [clear], and says so if it may still be on disk.
+  Future<void> _forget(
+    BuildContext context,
+    Future<void> Function() clear, {
+    required String title,
+    required String body,
+  }) async {
+    // The page may be gone by the answer: a lock takes it, not the question.
+    final root = Navigator.of(context, rootNavigator: true).context;
+    final sure = await confirmAction(
+      context,
+      title: title,
+      body: body,
+      action: context.l10n.clearAction,
+      danger: true,
+    );
+    if (!sure || !root.mounted) return;
+    await runAction(
+      root,
+      clear,
+      failed: (l, e) => l.deleteFailed(errorReason(l, e)),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
@@ -891,17 +915,12 @@ class _Logs extends ConsumerWidget {
                 key: const ValueKey('settings.clearHistory'),
                 onPressed: history.isEmpty
                     ? null
-                    : () async {
-                        final history = ref.read(historyProvider.notifier);
-                        final sure = await confirmAction(
-                          context,
-                          title: l.clearHistoryTitle,
-                          body: l.clearHistoryBody,
-                          action: l.clearAction,
-                          danger: true,
-                        );
-                        if (sure) history.clear();
-                      },
+                    : () => _forget(
+                        context,
+                        ref.read(historyProvider.notifier).clear,
+                        title: l.clearHistoryTitle,
+                        body: l.clearHistoryBody,
+                      ),
                 child: Text(l.clearHistory(history.length)),
               ),
               const SizedBox(width: 8),
@@ -924,17 +943,12 @@ class _Logs extends ConsumerWidget {
                 key: const ValueKey('settings.clearRecent'),
                 onPressed: recent.isEmpty
                     ? null
-                    : () async {
-                        final recent = ref.read(recentProvider.notifier);
-                        final sure = await confirmAction(
-                          context,
-                          title: l.clearRecentTitle,
-                          body: l.clearRecentBody,
-                          action: l.clearAction,
-                          danger: true,
-                        );
-                        if (sure) recent.clear();
-                      },
+                    : () => _forget(
+                        context,
+                        ref.read(recentProvider.notifier).clear,
+                        title: l.clearRecentTitle,
+                        body: l.clearRecentBody,
+                      ),
                 child: Text(l.clearRecent(recent.length)),
               ),
               const SizedBox(width: 8),

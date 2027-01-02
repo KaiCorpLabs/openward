@@ -37,6 +37,54 @@ Widget _labelled(BuildContext context, String text, Widget field) {
   );
 }
 
+/// What came of making a key or bringing one in: the key, or why there is
+/// none, in words, and the failure behind them, for «Detalles».
+typedef _Outcome = ({SshKey? key, String? error, Object? cause});
+
+/// Waits for [making] and has the page read the keys again. What the core
+/// throws counts as a failure too: a vault that locks meanwhile refuses the
+/// answer, not the key, which may be made. With the dialog gone by then
+/// (locking closes those with a passphrase), the window says what failed.
+Future<_Outcome> _outcome(
+  WidgetRef ref,
+  AppLocalizations l,
+  Future<SshKeyResult> making,
+  String name, {
+  bool stored = false,
+}) async {
+  final context = ref.context;
+  final keys = ref.read(keysProvider.notifier);
+  _Outcome outcome;
+  try {
+    final r = await making;
+    final f = r.failure;
+    outcome = (
+      key: r.key,
+      error: f == null ? null : keyFailureText(l, f, name, stored: stored),
+      cause: f,
+    );
+  } catch (e) {
+    outcome = (
+      key: null,
+      error: keyThrownText(l, e, saveErrorText(l, e)),
+      cause: e,
+    );
+  }
+  keys.refresh();
+  if (outcome case (key: _, :final error?, :final cause?)
+      when !context.mounted) {
+    showLateError(error, cause);
+  }
+  return outcome;
+}
+
+/// The failure, if it has more to tell than its words.
+Object? _detailsOf(Object? cause) => switch (cause) {
+  SshKeyFailure(kind: SshKeyFailureKind.io || SshKeyFailureKind.make) => cause,
+  SshKeyFailure() => null,
+  _ => cause,
+};
+
 /// "Nueva clave": the key made, or null.
 Future<SshKey?> showNewKeyDialog(BuildContext context) async {
   try {
@@ -80,16 +128,8 @@ class _NewKeyState extends ConsumerState<_NewKey> {
   bool _busy = false;
   String? _error;
 
-  /// The core's failure behind [_error], for «Detalles».
-  SshKeyFailure? _cause;
-
-  SshKeyFailure? get _details => switch (_cause) {
-    final f?
-        when f.kind == SshKeyFailureKind.io ||
-            f.kind == SshKeyFailureKind.make =>
-      f,
-    _ => null,
-  };
+  /// The failure behind [_error], for «Detalles».
+  Object? _cause;
 
   @override
   void dispose() {
@@ -108,120 +148,63 @@ class _NewKeyState extends ConsumerState<_NewKey> {
     enclaveKey: _enclave,
   );
 
-  /// On a security key: it waits for the touch.
-  Future<void> _makeOnKey() async {
-    final l = context.l10n;
-    final name = _name.text.trim();
-    // The key would refuse it: say so before anyone has to touch it.
-    if (_verify && _pin.text.isEmpty) {
-      setState(() {
-        _error = l.securityKeyPinMissing;
-        _cause = null;
-      });
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-      _cause = null;
-    });
-    final r = await ref
-        .read(vaelikProvider)
-        .generateSecurityKey(
-          name: name,
-          kind: _type == SshKeyType.ecdsa
-              ? SecurityKeyType.ecdsa
-              : SecurityKeyType.ed25519,
-          comment: _comment.text.trim(),
-          pin: _pin.text.isEmpty ? null : _pin.text,
-          verify: _verify,
-        );
-    if (!mounted) return;
-    _pin.clear();
-    if (r.failure != null) {
-      setState(() {
-        _busy = false;
-        _error = keyFailureText(l, r.failure!, name);
-        _cause = r.failure;
-      });
-      return;
-    }
-    ref.read(keysProvider.notifier).refresh();
-    Navigator.pop(context, r.key);
-  }
-
-  Future<void> _makeEnclave() async {
-    final l = context.l10n;
-    setState(() {
-      _busy = true;
-      _error = null;
-      _cause = null;
-    });
-    try {
-      final result = await ref
-          .read(vaelikProvider)
-          .generateEnclaveKey(
-            name: _name.text.trim(),
-            comment: _comment.text.trim(),
-          );
-      if (!mounted) return;
-      if (result.failure case final failure?) {
-        setState(() {
-          _busy = false;
-          _error = keyFailureText(l, failure, _name.text.trim());
-          _cause = failure;
-        });
-        return;
-      }
-      ref.read(keysProvider.notifier).refresh();
-      Navigator.pop(context, result.key);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = l.keyFailed;
-      });
-      await showErrorDetails(context, e);
-    }
-  }
-
   Future<void> _make() async {
-    if (_enclave) return _makeEnclave();
-    if (_onKey) return _makeOnKey();
     final l = context.l10n;
+    final app = ref.read(vaelikProvider);
     final name = _name.text.trim();
-    if (_passphrase.text != _again.text) {
-      setState(() {
-        _error = l.passphrasesDiffer;
-        _cause = null;
-      });
-      return;
-    }
+    final comment = _comment.text.trim();
+    final wrong = _onKey
+        // The key would refuse it: say so before anyone has to touch it.
+        ? (_verify && _pin.text.isEmpty ? l.securityKeyPinMissing : null)
+        : (!_enclave && _passphrase.text != _again.text
+              ? l.passphrasesDiffer
+              : null);
     setState(() {
-      _busy = true;
-      _error = null;
+      _busy = wrong == null;
+      _error = wrong;
       _cause = null;
     });
-    final app = ref.read(vaelikProvider);
-    final make = _inVault ? app.generateVaultKey : app.generateKey;
-    final r = await make(
-      name: name,
-      kind: _type,
-      comment: _comment.text.trim(),
-      passphrase: _passphrase.text.isEmpty ? null : _passphrase.text,
+    if (wrong != null) return;
+    final Future<SshKeyResult> making;
+    if (_enclave) {
+      making = app.generateEnclaveKey(name: name, comment: comment);
+    } else if (_onKey) {
+      // It waits for the touch.
+      making = app.generateSecurityKey(
+        name: name,
+        kind: _type == SshKeyType.ecdsa
+            ? SecurityKeyType.ecdsa
+            : SecurityKeyType.ed25519,
+        comment: comment,
+        pin: _pin.text.isEmpty ? null : _pin.text,
+        verify: _verify,
+      );
+    } else {
+      making = (_inVault ? app.generateVaultKey : app.generateKey)(
+        name: name,
+        kind: _type,
+        comment: comment,
+        passphrase: _passphrase.text.isEmpty ? null : _passphrase.text,
+      );
+    }
+    final r = await _outcome(
+      ref,
+      l,
+      making,
+      name,
+      stored: _enclave || _inVault,
     );
     if (!mounted) return;
+    _pin.clear();
     _passphrase.clear();
     _again.clear();
-    if (r.failure != null) {
-      setState(() {
+    if (r.error != null) {
+      return setState(() {
         _busy = false;
-        _error = keyFailureText(l, r.failure!, name);
-        _cause = r.failure;
+        _error = r.error;
+        _cause = r.cause;
       });
-      return;
     }
-    ref.read(keysProvider.notifier).refresh();
     Navigator.pop(context, r.key);
   }
 
@@ -454,7 +437,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, style: TextStyle(color: c.danger)),
-              if (_details case final e?)
+              if (_detailsOf(_cause) case final e?)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: DetailsButton(e),
@@ -506,16 +489,8 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
   bool _busy = false;
   String? _error;
 
-  /// The core's failure behind [_error], for «Detalles».
-  SshKeyFailure? _cause;
-
-  SshKeyFailure? get _details => switch (_cause) {
-    final f?
-        when f.kind == SshKeyFailureKind.io ||
-            f.kind == SshKeyFailureKind.make =>
-      f,
-    _ => null,
-  };
+  /// The failure behind [_error], for «Detalles».
+  Object? _cause;
 
   @override
   void dispose() {
@@ -582,30 +557,25 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
     });
     final app = ref.read(vaelikProvider);
     final phrase = _unlockPhrase.text.isEmpty ? null : _unlockPhrase.text;
-    final r = _inVault
-        ? _file != null
-              ? await app.importVaultKeyFile(
-                  name: name,
-                  path: _file!.path,
-                  passphrase: phrase,
-                )
-              : await app.importVaultKey(
-                  name: name,
-                  text: _text.text,
-                  passphrase: phrase,
-                )
-        : await app.importKey(name: name, text: _text.text);
-    if (mounted) _unlockPhrase.clear();
+    final making = !_inVault
+        ? app.importKey(name: name, text: _text.text)
+        : _file != null
+        ? app.importVaultKeyFile(
+            name: name,
+            path: _file!.path,
+            passphrase: phrase,
+          )
+        : app.importVaultKey(name: name, text: _text.text, passphrase: phrase);
+    final r = await _outcome(ref, l, making, name, stored: _inVault);
     if (!mounted) return;
-    if (r.failure != null) {
-      setState(() {
+    _unlockPhrase.clear();
+    if (r.error != null) {
+      return setState(() {
         _busy = false;
-        _error = keyFailureText(l, r.failure!, name, stored: _inVault);
-        _cause = r.failure;
+        _error = r.error;
+        _cause = r.cause;
       });
-      return;
     }
-    ref.read(keysProvider.notifier).refresh();
     Navigator.pop(context, r.key);
   }
 
@@ -731,7 +701,7 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, style: TextStyle(color: c.danger)),
-              if (_details case final e?)
+              if (_detailsOf(_cause) case final e?)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: DetailsButton(e),

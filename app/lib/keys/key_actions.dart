@@ -127,16 +127,20 @@ Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
     actionKey: const ValueKey('key.delete.confirm'),
   );
   if (!sure) return;
-  final failure = await app.deleteKey(path: k.path);
+  (String, Object)? failed;
+  try {
+    if (await app.deleteKey(path: k.path) case final f?) {
+      failed = (keyFailureText(l, f, k.name, stored: stored), f);
+    }
+  } catch (e) {
+    failed = (keyThrownText(l, e, l.deleteFailed(errorReason(l, e))), e);
+  }
+  // After a failure too, as in a rename: it may be gone.
   keys.refresh();
   // Whoever had it among their keys has changed too.
   if (stored) settings();
-  if (failure != null) {
-    return showErrorNotice(
-      messenger,
-      keyFailureText(l, failure, k.name, stored: stored),
-      failure,
-    );
+  if (failed case (final text, final e)?) {
+    return showErrorNotice(messenger, text, e);
   }
   showAnswerNotice(messenger, l.keyDeleted(k.name));
 }
@@ -189,7 +193,7 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
         failed = (keyFailureText(l, f, name, stored: stored), f);
       }
     } catch (e) {
-      failed = (saveErrorText(l, e), e);
+      failed = (keyThrownText(l, e, saveErrorText(l, e)), e);
     }
     // After a failure too: a vault that locks meanwhile refuses the answer,
     // not the change, which may be made.
@@ -288,19 +292,31 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
     // As in the one above: it may end without the dialog.
     final keys = ref.read(keysProvider.notifier);
     setState(() => _busy = true);
-    final failure = await ref
-        .read(vaelikProvider)
-        .changeKeyPassphrase(
-          path: widget.k.path,
-          old: widget.k.encrypted ? _old.text : null,
-          new_: _new.text.isEmpty ? null : _new.text,
-        );
-    if (failure == null) keys.refresh();
-    if (!mounted) return;
-    if (failure != null) {
+    (String, Object)? failed;
+    try {
+      final failure = await ref
+          .read(vaelikProvider)
+          .changeKeyPassphrase(
+            path: widget.k.path,
+            old: widget.k.encrypted ? _old.text : null,
+            new_: _new.text.isEmpty ? null : _new.text,
+          );
+      if (failure case final f?) {
+        failed = (keyFailureText(l, f, widget.k.name), f);
+      }
+    } catch (e) {
+      failed = (keyThrownText(l, e, saveErrorText(l, e)), e);
+    }
+    keys.refresh();
+    if (!mounted) {
+      // Locking closes this dialog: the window says it.
+      if (failed case (final text, final e)?) showLateError(text, e);
+      return;
+    }
+    if (failed case (final text, _)?) {
       return setState(() {
         _busy = false;
-        _error = keyFailureText(l, failure, widget.k.name);
+        _error = text;
       });
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -401,7 +417,7 @@ Future<void> storeKeyInVault(
       showErrorNotice(messenger, l.keyFailed, failure);
     }
   } catch (e) {
-    showErrorNotice(messenger, saveErrorText(l, e), e);
+    showErrorNotice(messenger, keyThrownText(l, e, saveErrorText(l, e)), e);
   }
   keys.refresh();
 }

@@ -40,6 +40,20 @@ Finder _saidOfName(String text) => find.descendant(
   matching: find.textContaining(text),
 );
 
+/// Locks, opens it again, and only then lets what waits for [wait] end.
+Future<void> _lockAndFinish(
+  WidgetTester t,
+  Core core,
+  Completer<void> wait,
+) async {
+  await core.lockVault();
+  await frames(t);
+  await core.unlockVault(password: '');
+  await frames(t);
+  wait.complete();
+  await frames(t);
+}
+
 void main() {
   group('rename', () {
     testWidgets('the core gets the key and its name, and the page has it', (
@@ -127,7 +141,7 @@ void main() {
             await frames(t);
           }
 
-          expect(_saidOfName('Could not save: Vault locked'), findsOneWidget);
+          expect(_saidOfName(lockedMeanwhile), findsOneWidget);
           expect(enabled(t, 'key.rename.save'), isTrue);
           expect(find.text('~/.ssh/deploy'), findsOneWidget);
           await t.pumpWidget(const SizedBox());
@@ -242,6 +256,31 @@ void main() {
     });
   });
 
+  testWidgets('the vault locks while it changes the passphrase: it is said', (
+    t,
+  ) async {
+    final core = await _open(t, 'Change the passphrase…', locks: true);
+    final wait = core.changing = Completer();
+    await t.enterText(keyed('key.passphrase.new'), 'new phrase');
+    await t.enterText(keyed('key.passphrase.again'), 'new phrase');
+    await t.tap(keyed('key.passphrase.save'));
+    await t.pump();
+    await _lockAndFinish(t, core, wait);
+    expect(find.text(lockedMeanwhile), findsOneWidget);
+    expect(find.text('No passphrase'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the vault locks while it deletes: it is said', (t) async {
+    final core = await _open(t, 'Delete…', locks: true);
+    final wait = core.deleting = Completer();
+    await _tap(t, 'key.delete.confirm');
+    await _lockAndFinish(t, core, wait);
+    expect(find.text(lockedMeanwhile), findsOneWidget);
+    expect(find.text('~/.ssh/id_demo'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   group('store in the vault', () {
     const action = 'Store in vault';
 
@@ -260,6 +299,18 @@ void main() {
       final core = await _open(t, action);
       await _tap(t, 'key.store.save');
       expect(core.calls, ['store ~/.ssh/id_demo remove:false passphrase:null']);
+      // Both are listed, with one name: each row is its own.
+      expect(t.takeException(), isNull);
+      expect(find.text('~/.ssh/id_demo'), findsOneWidget);
+      expect(find.text('Private key in vault'), findsOneWidget);
+      expect(keyed('key.id_demo'), findsOneWidget);
+      await _tap(t, 'key.menu.id_demo $storedPath');
+      await t.tap(find.text('Delete…'));
+      await t.pumpAndSettle();
+      await _tap(t, 'key.delete.confirm');
+      expect(core.calls.last, 'delete $storedPath');
+      expect(find.text('~/.ssh/id_demo'), findsOneWidget);
+      expect(find.text('Private key in vault'), findsNothing);
     });
 
     testWidgets('asked, the file goes and the page has the stored one', (
@@ -287,7 +338,7 @@ void main() {
       await frames(t);
       wait.complete();
       await frames(t);
-      expect(find.text('Could not save: Vault locked'), findsOneWidget);
+      expect(find.text(lockedMeanwhile), findsOneWidget);
       expect(find.text('Private key in vault'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });

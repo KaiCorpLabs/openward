@@ -218,6 +218,54 @@ void main() {
       expect(find.text('“id_ecdsa” saved.'), findsOneWidget);
     });
 
+    for (final where in ['inVault', 'enclave']) {
+      for (final (kind, said) in [
+        (SshKeyFailureKind.exists, 'stored key named deploy already'),
+        (SshKeyFailureKind.badName, 'it cannot be empty or that long'),
+      ]) {
+        testWidgets('$where: ${kind.name} is not said of ~/.ssh', (t) async {
+          final core = await open(t)
+            ..refuse = SshKeyFailure(kind: kind, message: 'x');
+          await t.tap(keyed('newKey.$where'));
+          await t.pumpAndSettle();
+          await t.enterText(keyed('newKey.name'), 'deploy');
+          await t.pump();
+          await make(t);
+          expect(core.calls, hasLength(1));
+          Finder inDialog(String text) => find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.textContaining(text),
+          );
+          expect(inDialog(said), findsOneWidget);
+          expect(inDialog('~/.ssh'), findsNothing);
+          expect(inDialog('key file'), findsNothing);
+          expect(enabled(t, 'newKey.make'), isTrue);
+        });
+      }
+    }
+
+    testWidgets('the vault locks while it is made: it is said', (t) async {
+      final core = Core();
+      await pump(t, core, const KeysPage(), locks: true);
+      await t.tap(keyed('keys.new'));
+      await t.pumpAndSettle();
+      await t.tap(keyed('newKey.inVault'));
+      await t.pumpAndSettle();
+      final wait = core.making = Completer();
+      await t.tap(keyed('newKey.make'));
+      await t.pump();
+      await core.lockVault();
+      await frames(t);
+      await core.unlockVault(password: '');
+      await frames(t);
+      wait.complete();
+      await frames(t);
+      expect(find.text(lockedMeanwhile), findsOneWidget);
+      // It was made all the same, and the page has it.
+      expect(keyed('key.id_ed25519'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a taken name is not offered, and is said if typed', (t) async {
       final core = await open(t, saved: [sshKey('~/.ssh/id_rsa', 'id_rsa')]);
       await t.tap(find.text('RSA 4096'));
@@ -245,6 +293,27 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(keyed('key.work'), findsOneWidget);
     });
+  });
+
+  testWidgets('the vault locks while a key comes in: it is said', (t) async {
+    final core = Core();
+    await pump(t, core, const KeysPage(), locks: true);
+    await t.tap(keyed('keys.import'));
+    await t.pumpAndSettle();
+    final wait = core.importing = Completer();
+    await t.enterText(keyed('importKey.text'), 'key text');
+    await t.enterText(keyed('importKey.name'), 'deploy');
+    await t.pump();
+    await t.tap(keyed('importKey.save'));
+    await t.pump();
+    await core.lockVault();
+    await frames(t);
+    await core.unlockVault(password: '');
+    await frames(t);
+    wait.complete();
+    await frames(t);
+    expect(find.text(lockedMeanwhile), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   group('install (UI-140)', () {

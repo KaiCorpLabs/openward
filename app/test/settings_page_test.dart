@@ -21,6 +21,32 @@ import 'phone.dart';
 class _Core extends LockCore {
   bool deleteAllFails = false;
 
+  /// What is on disk stays as it is, and whoever waits for it is told: with
+  /// [refuses], when it is asked for.
+  bool diskFails = false;
+  bool refuses = false;
+  static const _readOnly = VaultError(
+    kind: VaultErrorKind.storage,
+    message: 'read-only',
+  );
+
+  @override
+  void writeLocalDocument({required LocalDocument kind, required String json}) {
+    if (refuses) throw _readOnly;
+    if (!diskFails) super.writeLocalDocument(kind: kind, json: json);
+  }
+
+  @override
+  void eraseLocalDocument({required LocalDocument kind}) {
+    if (refuses) throw _readOnly;
+    if (!diskFails) super.eraseLocalDocument(kind: kind);
+  }
+
+  @override
+  Future<void> flushLocalDocument({required LocalDocument kind}) async {
+    if (diskFails) throw _readOnly;
+  }
+
   /// All but those going on, as the core does.
   @override
   Future<int> deleteAllLogs() async {
@@ -298,5 +324,58 @@ void main() {
     expect(kept()['actions'], {'settings': 3});
     expect(tester.widget<TextButton>(clear).onPressed, isNull);
     await endPhone(tester);
+  });
+
+  group('what is not forgotten on disk is said, and stays in the list:', () {
+    for (final (kind, button, document) in [
+      (
+        LocalDocument.history,
+        'settings.clearHistory',
+        {
+          'version': 1,
+          'commands': [
+            {'command': 'uptime', 'where': 'local', 'label': '', 'at': 1},
+          ],
+        },
+      ),
+      (
+        LocalDocument.recent,
+        'settings.clearRecent',
+        {
+          'version': 1,
+          'connections': [
+            {'where': 'host:web', 'label': 'web-1', 'at': 1},
+          ],
+        },
+      ),
+    ]) {
+      for (final atOnce in [true, false]) {
+        testWidgets('${kind.name}, told ${atOnce ? 'at once' : 'later'}', (
+          tester,
+        ) async {
+          final core = _Core()
+            ..writeLocalDocument(kind: kind, json: jsonEncode(document));
+          await open(tester, core, SettingsSection.logs);
+          core
+            ..refuses = atOnce
+            ..diskFails = !atOnce;
+          await tap(tester, key(button));
+          await tap(tester, find.widgetWithText(FilledButton, l.clearAction));
+          expect(find.text(l.deleteFailed(l.errStorage)), findsOneWidget);
+          expect(core.readLocalDocument(kind: kind), isNotNull);
+          // It can be asked for again.
+          expect(tester.widget<TextButton>(key(button)).onPressed, isNotNull);
+
+          core
+            ..refuses = false
+            ..diskFails = false;
+          await tap(tester, key(button));
+          await tap(tester, find.widgetWithText(FilledButton, l.clearAction));
+          expect(core.readLocalDocument(kind: kind), isNull);
+          expect(tester.widget<TextButton>(key(button)).onPressed, isNull);
+          await endPhone(tester);
+        });
+      }
+    }
   });
 }

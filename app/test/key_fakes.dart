@@ -21,8 +21,14 @@ import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
+/// What is said of a change whose answer a lock refused.
+const lockedMeanwhile =
+    'The vault locked before this was confirmed. Check the list of keys: '
+    'the change may have been made.';
+
 /// What a key kept in the vault is known by.
 const storedPath = 'vault:019a7ed0-c040-73a6-a9ca-cd0680665dce';
+const enclavePath = 'enclave:019a7ed0-c040-73a6-a9ca-cd0680665dce';
 
 SshKey sshKey(
   String path,
@@ -128,7 +134,9 @@ class Core extends FakeVaelik {
   void _replace(String path, SshKey by) =>
       saved = [for (final k in saved) k.path == path ? by : k];
 
-  SshKeyResult _made(
+  /// What a new key waits for.
+  Completer<void>? making;
+  Future<SshKeyResult> _made(
     String where,
     String path,
     String name,
@@ -136,11 +144,19 @@ class Core extends FakeVaelik {
     String? passphrase,
   ) {
     calls.add('make $where $name ${kind.name} $passphrase');
-    if (refuse case final f?) return SshKeyResult(failure: f);
-    final key = sshKey(path, name, encrypted: passphrase != null);
-    saved = [...saved, key];
-    return SshKeyResult(key: key);
+    return _through(making, () {
+      if (refuse case final f?) return SshKeyResult(failure: f);
+      final key = sshKey(path, name, encrypted: passphrase != null);
+      saved = [...saved, key];
+      return SshKeyResult(key: key);
+    });
   }
+
+  @override
+  Future<SshKeyResult> generateEnclaveKey({
+    required String name,
+    required String comment,
+  }) => _made('enclave', enclavePath, name, SshKeyType.ecdsa, null);
 
   @override
   Future<SshKeyResult> generateKey({
@@ -148,7 +164,7 @@ class Core extends FakeVaelik {
     required SshKeyType kind,
     required String comment,
     String? passphrase,
-  }) async => _made('file', '~/.ssh/$name', name, kind, passphrase);
+  }) => _made('file', '~/.ssh/$name', name, kind, passphrase);
 
   @override
   Future<SshKeyResult> generateVaultKey({
@@ -156,7 +172,7 @@ class Core extends FakeVaelik {
     required SshKeyType kind,
     required String comment,
     String? passphrase,
-  }) async => _made('vault', storedPath, name, kind, passphrase);
+  }) => _made('vault', storedPath, name, kind, passphrase);
 
   /// What opens an encrypted key.
   static const phrase = 'current phrase';
@@ -198,8 +214,12 @@ class Core extends FakeVaelik {
         storedPath,
         saved.firstWhere((k) => k.path == path).name,
       );
-      // The file that stays is left out of the list with its copy.
-      if (removeSource) _replace(path, stored);
+      // The files first, as the core lists them.
+      saved = [
+        for (final k in saved)
+          if (!removeSource || k.path != path) k,
+        stored,
+      ];
       return SshKeyResult(key: stored);
     });
   }
@@ -218,13 +238,9 @@ class Core extends FakeVaelik {
   }
 
   @override
-  Future<SshKeyResult> importKey({
-    required String name,
-    required String text,
-  }) async {
+  Future<SshKeyResult> importKey({required String name, required String text}) {
     calls.add('text $name');
-    await importing?.future;
-    return _result(name);
+    return _through(importing, () => _result(name));
   }
 
   @override
@@ -237,10 +253,18 @@ class Core extends FakeVaelik {
     return private;
   }
 
+  /// What a deletion waits for.
+  Completer<void>? deleting;
   @override
-  Future<SshKeyFailure?> deleteKey({required String path}) async {
+  Future<SshKeyFailure?> deleteKey({required String path}) {
     calls.add('delete $path');
-    return null;
+    return _through(deleting, () {
+      saved = [
+        for (final k in saved)
+          if (k.path != path) k,
+      ];
+      return null;
+    });
   }
 
   /// What another name waits for.

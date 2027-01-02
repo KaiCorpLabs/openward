@@ -4,7 +4,7 @@
 
 use proptest::prelude::*;
 use vaelik_import::detect::TermiusKey;
-use vaelik_import::ssh_config::{Location, Paths, SshConfig, Warning};
+use vaelik_import::ssh_config::{Location, MAX_INCLUDED, Paths, SshConfig, Warning};
 use vaelik_import::{csv, detect, mobaxterm, putty, securecrt, tabby};
 
 /// Text that looks a little like each format, so the parsers get past
@@ -218,6 +218,51 @@ fn a_long_chain_of_includes_stops_at_the_depth_limit() {
     let config = SshConfig::load(&ssh.join("f0"), &Paths::new(home.path()));
     assert_eq!(reads(&config).len(), 17, "the first and 16 inside");
     assert_eq!(refused(&config), [("f16".to_owned(), 1)]);
+}
+
+/// Nor does a short chain grow without end: each file includes the next one
+/// twice, so 17 files would be read 131071 times.
+#[test]
+fn includes_that_double_stop_at_the_file_limit() {
+    let home = tempfile::tempdir().unwrap();
+    let ssh = home.path().join(".ssh");
+    std::fs::create_dir_all(&ssh).unwrap();
+    for n in 0..16 {
+        let next = n + 1;
+        let text = format!("Include f{next}\nInclude f{next}\nHost h{n}\nMatch user x\n");
+        std::fs::write(ssh.join(format!("f{n}")), text).unwrap();
+    }
+    std::fs::write(ssh.join("f16"), "Match user x\n").unwrap();
+    let config = SshConfig::load(&ssh.join("f0"), &Paths::new(home.path()));
+    assert_eq!(
+        reads(&config).len(),
+        1 + MAX_INCLUDED,
+        "the first and the limit"
+    );
+    assert!(!refused(&config).is_empty());
+    assert_eq!(config.aliases().len(), 16, "the rest of each file counts");
+}
+
+/// A name that is not UTF-8 in a folder that a wildcard covers: the other
+/// files are still read. macOS does not let such a name exist.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn a_wildcard_passes_over_a_name_that_is_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    let folder = paths.ssh_dir.join("config.d");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(paths.user_config(), "Include config.d/*\nHost last\n").unwrap();
+    std::fs::write(folder.join("web"), "Host web\n").unwrap();
+    std::fs::write(folder.join(".hidden"), "Host hidden\n").unwrap();
+    let odd = std::ffi::OsStr::from_bytes(b"m\xe1quina");
+    std::fs::write(folder.join(odd), "Host odd\n").unwrap();
+    let config = SshConfig::load(&paths.user_config(), &paths);
+    assert!(config.aliases().iter().any(|a| a == "web"));
+    assert!(config.aliases().iter().any(|a| a == "last"));
+    assert!(!config.aliases().iter().any(|a| a == "hidden"));
 }
 
 /// Twice in a row is not a loop: `ssh` reads the file each time, and what

@@ -28,6 +28,10 @@ use vaelik_proto::{
 
 /// OpenSSH's limit on nested `Include`s.
 const MAX_DEPTH: usize = 16;
+/// How many files the `Include`s of one configuration may read, each time
+/// counted: a few that include the next one twice double at every level.
+/// Far above a folder with a file per server.
+pub const MAX_INCLUDED: usize = 10_000;
 
 /// Where `~` and relative `Include` paths point.
 #[derive(Clone, Debug)]
@@ -93,8 +97,9 @@ pub enum Warning {
     /// `StrictHostKeyChecking no`: imported as `accept-new`, because a
     /// changed key is never accepted.
     Stricter { at: Location },
-    /// An `Include` past the limit, or of a file that is still being read:
-    /// it would go round until that limit. Once per line.
+    /// An `Include` past the limit of depth or of files ([`MAX_INCLUDED`]),
+    /// or of a file that is still being read: it would go round until that
+    /// limit. Once per line.
     IncludeTooDeep { at: Location },
     Unreadable {
         file: PathBuf,
@@ -218,6 +223,8 @@ pub struct SshConfig {
     unsupported: HashSet<String>,
     /// The files being read, each included by the one before.
     open: Vec<PathBuf>,
+    /// How many files the `Include`s have read.
+    included: usize,
     index: Index,
 }
 
@@ -467,11 +474,11 @@ impl SshConfig {
                     block = Some(self.conds.len() - 1);
                 }
                 "include" => {
-                    if depth >= MAX_DEPTH {
+                    if depth >= MAX_DEPTH || self.included >= MAX_INCLUDED {
                         self.warnings.push(Warning::IncludeTooDeep { at });
                         continue;
                     }
-                    let mut loops = false;
+                    let mut refused = false;
                     for arg in &args {
                         for path in expand_glob(&paths.expand(arg)) {
                             // Two patterns that reach an open file would
@@ -479,13 +486,17 @@ impl SshConfig {
                             // again once closed, it is read again, as `ssh`
                             // does: it may be in another block.
                             if self.open.contains(&real(&path)) {
-                                loops = true;
+                                refused = true;
+                            } else if self.included >= MAX_INCLUDED {
+                                refused = true;
+                                break;
                             } else {
+                                self.included += 1;
                                 self.read_file(&path, &conds, depth + 1, paths);
                             }
                         }
                     }
-                    if loops {
+                    if refused {
                         self.warnings.push(Warning::IncludeTooDeep { at });
                     }
                 }
@@ -747,16 +758,37 @@ fn expand_glob(pattern: &Path) -> Vec<PathBuf> {
     let Some(text) = pattern.to_str() else {
         return Vec::new();
     };
+    // A wildcard does not match a leading dot. It is checked here, on what
+    // comes back: asked to do it while it reads a folder, `glob` panics on
+    // a name that is not UTF-8.
     let options = glob::MatchOptions {
+        require_literal_separator: true,
         require_literal_leading_dot: true,
         ..glob::MatchOptions::new()
     };
-    let mut files: Vec<PathBuf> = match glob::glob_with(text, options) {
-        Ok(paths) => paths.flatten().filter(|p| p.is_file()).collect(),
+    let Ok(whole) = glob::Pattern::new(&slashed(text)) else {
+        return Vec::new();
+    };
+    let named = |p: &PathBuf| whole.matches_with(&slashed(&p.to_string_lossy()), options);
+    let mut files: Vec<PathBuf> = match glob::glob(text) {
+        Ok(paths) => paths
+            .flatten()
+            .filter(|p| named(p) && p.is_file())
+            .collect(),
         Err(_) => Vec::new(),
     };
     files.sort();
     files
+}
+
+/// A path's parts with one `/` between them, so a pattern and what it found
+/// compare whatever separators each has.
+fn slashed(path: &str) -> String {
+    let parts = path.split(std::path::is_separator);
+    parts
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// `*` and `?`, over the whole text.

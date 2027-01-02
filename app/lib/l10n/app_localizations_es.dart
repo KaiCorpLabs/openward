@@ -1826,6 +1826,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get jumpInvalid => 'Escribe el salto como usuario@host:puerto.';
 
   @override
+  String get keyLockedMeanwhile =>
+      'El vault se ha bloqueado antes de confirmarlo. Mira la lista de claves: puede que el cambio esté hecho.';
+
+  @override
   String get keyMenu => 'Menú';
 
   @override
@@ -3419,6 +3423,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logUnsave => 'Dejar de guardar';
+
+  @override
+  String get logUnsaveDeleted =>
+      'El registro se ha borrado: pasaba de los límites de Ajustes.';
+
+  @override
+  String get logUnsaveDeletesAction => 'Dejar de guardar y borrar';
+
+  @override
+  String get logUnsaveDeletesBody =>
+      'Pasa de los límites de Ajustes: si dejas de guardarlo, se borra ahora. No se puede deshacer.';
 
   @override
   String get logViewerEmpty => 'Abre un registro desde la página Registros.';
@@ -7305,7 +7320,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String warnIncludeTooDeep(String at) {
-    return 'Include anidado demasiado hondo, o en bucle$at.';
+    return 'Include anidado demasiado hondo, en bucle o con demasiados archivos$at.';
   }
 
   @override

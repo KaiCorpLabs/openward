@@ -84,6 +84,16 @@ class _KeysPageState extends ConsumerState<KeysPage> {
     await showInstallKeyDialog(context, key, line);
   }
 
+  /// What tells each row apart, by the key's path: its name, and its path
+  /// too if one before it has that name (a file and its copy in the vault).
+  static Map<String, String> _rowIds(List<SshKey> keys) {
+    final names = <String>{};
+    return {
+      for (final k in keys)
+        k.path: names.add(k.name) ? k.name : '${k.name} ${k.path}',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
@@ -104,6 +114,8 @@ class _KeysPageState extends ConsumerState<KeysPage> {
               ].any((s) => s.toLowerCase().contains(q)))
                 k,
           ];
+    // Of all of them: what the filter hides does not change a row's.
+    final ids = _rowIds(all);
     return ColoredBox(
       color: c.surface,
       child: ListView(
@@ -183,7 +195,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
                 '',
               ],
               hideBelow: const [null, null, 600, 700, null],
-              rows: [for (final k in shown) _row(context, k)],
+              rows: [for (final k in shown) _row(context, k, ids[k.path]!)],
             ),
         ],
       ),
@@ -193,12 +205,12 @@ class _KeysPageState extends ConsumerState<KeysPage> {
   // The last one, in 320 of width, a button for a finger.
   List<double> get _widths => [1.5, 1.9, 0.9, 1.2, touchFirst ? 0.95 : 0.8];
 
-  Widget _row(BuildContext context, SshKey k) {
+  Widget _row(BuildContext context, SshKey k, String id) {
     final c = context.ow.colors;
     final l = context.l10n;
     final fresh = k.path == _fresh;
     return OwTableRow(
-      key: ValueKey('key.${k.name}'),
+      key: ValueKey('key.$id'),
       color: fresh ? c.accentSoft.withValues(alpha: 0.5) : null,
       widths: _widths,
       cells: [
@@ -306,7 +318,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
           children: [
             if (!k.damaged) ...[
               IconButton(
-                key: ValueKey('key.copy.${k.name}'),
+                key: ValueKey('key.copy.$id'),
                 tooltip: l.copyPublicKey,
                 iconSize: 15,
                 visualDensity: OwSize.density,
@@ -314,7 +326,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
                 onPressed: () => _copy(k),
               ),
               IconButton(
-                key: ValueKey('key.upload.${k.name}'),
+                key: ValueKey('key.upload.$id'),
                 tooltip: l.installKeyAction,
                 iconSize: 15,
                 visualDensity: OwSize.density,
@@ -323,7 +335,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
               ),
             ],
             PopupMenuButton<VoidCallback>(
-              key: ValueKey('key.menu.${k.name}'),
+              key: ValueKey('key.menu.$id'),
               tooltip: l.moreActions,
               iconSize: 15,
               icon: const Icon(Icons.more_horiz),

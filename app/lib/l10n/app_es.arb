@@ -1599,6 +1599,7 @@
   "hostsNoTagMatches": "Ninguna etiqueta coincide.",
   "hostsPickTags": "Filtrar por etiqueta",
   "jumpInvalid": "Escribe el salto como usuario@host:puerto.",
+  "keyLockedMeanwhile": "El vault se ha bloqueado antes de confirmarlo. Mira la lista de claves: puede que el cambio esté hecho.",
   "keyMenu": "Menú",
   "logAddressUnclear": "El registro no deja claro a qué dirección se conectó. Escríbela tú para conectar.",
   "logsHitsInLogs": "{total, plural, =1{1 coincidencia} other{{total} coincidencias}} en {logs, plural, =1{1 registro} other{{logs} registros}}",
@@ -2813,6 +2814,9 @@
     }
   },
   "logUnsave": "Dejar de guardar",
+  "logUnsaveDeleted": "El registro se ha borrado: pasaba de los límites de Ajustes.",
+  "logUnsaveDeletesAction": "Dejar de guardar y borrar",
+  "logUnsaveDeletesBody": "Pasa de los límites de Ajustes: si dejas de guardarlo, se borra ahora. No se puede deshacer.",
   "logViewerEmpty": "Abre un registro desde la página Registros.",
   "logs": "Registros",
   "logsAll": "Todas",
@@ -5527,7 +5531,7 @@
     }
   },
   "warnHostChain": "Los saltos entre hosts de Termius no se han traído: añádelos a mano en cada host.",
-  "warnIncludeTooDeep": "Include anidado demasiado hondo, o en bucle{at}.",
+  "warnIncludeTooDeep": "Include anidado demasiado hondo, en bucle o con demasiados archivos{at}.",
   "@warnIncludeTooDeep": {
     "placeholders": {
       "at": {

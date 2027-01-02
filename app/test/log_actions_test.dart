@@ -49,6 +49,9 @@ class _Core extends LockCore {
   }) async => player;
 
   bool unsaveFails = false;
+
+  /// It is past the limits: taken back, it goes at once.
+  bool prunes = false;
   @override
   Future<void> unsaveLog({required String id}) async {
     if (unsaveFails) {
@@ -57,7 +60,10 @@ class _Core extends LockCore {
         message: 'read-only',
       );
     }
-    logList = [for (final e in logList) e.id == id ? logEntry(id) : e];
+    logList = [
+      for (final e in logList)
+        if (e.id != id) e else if (!prunes) logEntry(id),
+    ];
     logEvents.add(id);
   }
 }
@@ -685,6 +691,119 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('logs.row.a'), findsNothing, reason: 'it is not a saved one');
     expect(key('logs.row.b'), findsOneWidget);
+  });
+
+  group('a saved log that the limits would delete', () {
+    _Core past() => _Core()
+      ..prunes = true
+      ..limits = LogsConfig(
+        recordLocal: false,
+        keepDays: 30,
+        maxBytes: BigInt.one,
+      )
+      ..logList = [logEntry('a', saved: true), logEntry('b', saved: true)];
+
+    testWidgets('asks before it is taken back from its viewer, which goes '
+        'with it', (tester) async {
+      final core = past();
+      final container = await show(tester, core, PageKind.logs);
+      await watch(tester, container, core.logList.first);
+      await tap(tester, 'log.more');
+      await tap(tester, 'log.unsave');
+      expect(find.text(l.logUnsaveDeletesBody), findsOneWidget);
+      await tester.tap(find.text(l.cancel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(core.logList, hasLength(2));
+      expect(key('log.saved'), findsOneWidget);
+
+      await tap(tester, 'log.more');
+      await tap(tester, 'log.unsave');
+      await tap(tester, 'log.unsave.confirm');
+      expect(core.logList.single.id, 'b');
+      expect(viewerOpen(container), isFalse);
+      expect(find.text(l.logUnsaveDeleted), findsNothing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('asks from its row too', (tester) async {
+      final core = past();
+      await show(tester, core, PageKind.logs);
+      await tap(tester, 'logs.more.a');
+      await tap(tester, 'logs.menu.unsave');
+      expect(core.logList, hasLength(2));
+      await tap(tester, 'log.unsave.confirm');
+      await tester.pumpAndSettle();
+      expect(key('logs.row.a'), findsNothing);
+      expect(key('logs.row.b'), findsOneWidget);
+    });
+
+    testWidgets('is said to be gone if nobody could tell before', (
+      tester,
+    ) async {
+      final core = _Core()
+        ..prunes = true
+        ..logList = [logEntry('a', saved: true)];
+      final container = await show(tester, core, PageKind.logs);
+      await watch(tester, container, core.logList.single);
+      await tap(tester, 'log.more');
+      await tap(tester, 'log.unsave');
+      expect(viewerOpen(container), isFalse);
+      expect(find.text(l.logUnsaveDeleted), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  });
+
+  test('what the limits delete once it is not saved, as the core does', () {
+    final now = DateTime(2026, 6, 30);
+    LogEntry log(
+      String id,
+      int daysAgo, {
+      bool saved = false,
+      LogEnd end = LogEnd.closed,
+    }) {
+      final at = now.subtract(Duration(days: daysAgo)).millisecondsSinceEpoch;
+      return LogEntry(
+        id: id,
+        place: LogPlace.local,
+        label: '',
+        address: '',
+        startedMs: at,
+        endedMs: end == LogEnd.open ? null : at,
+        end: end,
+        tmux: false,
+        recorded: true,
+        bytes: BigInt.from(100),
+        commands: 0,
+        saved: saved,
+        note: '',
+      );
+    }
+
+    bool goes(LogEntry e, List<LogEntry> others, {int days = 0, int max = 0}) =>
+        expiresUnsaved(
+          e,
+          [e, ...others],
+          LogsConfig(
+            recordLocal: false,
+            keepDays: days,
+            maxBytes: BigInt.from(max),
+          ),
+          now: now,
+        );
+
+    final kept = log('k', 40, saved: true);
+    expect(goes(kept, const []), isFalse, reason: 'there are no limits');
+    expect(goes(kept, const [], days: 30), isTrue);
+    expect(goes(kept, const [], days: 50), isFalse);
+    // It is the oldest of those that do not fit.
+    expect(goes(kept, [log('n', 1)], max: 100), isTrue);
+    expect(goes(kept, [log('n', 1)], max: 200), isFalse);
+    // An older one goes before it, unless it is saved.
+    expect(goes(kept, [log('o', 50)], max: 100), isFalse);
+    expect(goes(kept, [log('o', 50, saved: true)], max: 100), isTrue);
+    final live = log('l', 40, saved: true, end: LogEnd.open);
+    expect(goes(live, const [], days: 30, max: 1), isFalse);
   });
 
   testWidgets('a recording in full screen opens before its goodbye', (

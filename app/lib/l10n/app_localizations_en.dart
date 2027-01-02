@@ -1826,6 +1826,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jumpInvalid => 'Type the jump as user@host:port.';
 
   @override
+  String get keyLockedMeanwhile =>
+      'The vault locked before this was confirmed. Check the list of keys: the change may have been made.';
+
+  @override
   String get keyMenu => 'Menu';
 
   @override
@@ -3414,6 +3418,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logUnsave => 'Stop keeping';
+
+  @override
+  String get logUnsaveDeleted =>
+      'The log was deleted: it was past the limits in Settings.';
+
+  @override
+  String get logUnsaveDeletesAction => 'Stop keeping and delete';
+
+  @override
+  String get logUnsaveDeletesBody =>
+      'It is past the limits in Settings: if you stop keeping it, it is deleted now. This cannot be undone.';
 
   @override
   String get logViewerEmpty => 'Open a log from the Session logs page.';
@@ -7284,7 +7299,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnIncludeTooDeep(String at) {
-    return 'Include nested too deep, or in a loop$at.';
+    return 'Include nested too deep, in a loop or with too many files$at.';
   }
 
   @override
