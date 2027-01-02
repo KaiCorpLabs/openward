@@ -14,11 +14,10 @@ import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart' show hostAndPort;
-import '../core/providers.dart';
-import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
+import '../core/library.dart';
+import '../hosts/status.dart' show hostStatusText, tabStatus;
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart';
-import '../logs/logs.dart' show logLabel, whenText;
 import '../sftp/queue_view.dart';
 import '../terminal/controller.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
@@ -35,6 +34,7 @@ import 'close_guard.dart' as guard;
 import 'drag.dart';
 import 'messages.dart' show viaText;
 import 'tabs.dart';
+import 'titles.dart';
 
 /// The row of tabs at the top of the window: click to bring to front, drag
 /// to reorder (or onto a terminal, to split it), double-click to rename,
@@ -713,62 +713,6 @@ class _NewTabDrop extends ConsumerWidget {
       },
     );
   }
-}
-
-/// A page's icon, the same in its tab, the rail and the palette.
-IconData pageIcon(PageKind page) => switch (page) {
-  PageKind.hosts => Icons.dns_outlined,
-  PageKind.settings => Icons.settings_outlined,
-  PageKind.tunnels => Icons.swap_horiz,
-  PageKind.identities => Icons.badge_outlined,
-  PageKind.keys => Icons.key_outlined,
-  // Their own: the terminal's is a shell's, the shield the post-quantum
-  // exchange's.
-  PageKind.snippets => Icons.text_snippet_outlined,
-  PageKind.workspaces => Icons.dashboard_outlined,
-  PageKind.knownHosts => Icons.fingerprint,
-  PageKind.logs => Icons.history,
-  PageKind.log => Icons.subject,
-};
-
-/// A tab's name, as its label says.
-String tabTitle(BuildContext context, OpenTab tab) {
-  final l = context.l10n;
-  return switch (tab) {
-    // Split: its panes' names, «web-1 · db-primary».
-    SessionTab(:final panes) when panes.isSplit => () {
-      final names = paneNames(
-        panes,
-        (p) => paneTitle(context, p),
-      ).values.toList();
-      final shown = names.take(3).join(' · ');
-      return names.length > 3 ? '$shown +${names.length - 3}' : shown;
-    }(),
-    SessionTab(:final panes) =>
-      (panes.active.controller ?? panes.controllers.firstOrNull)
-              ?.displayTitle ??
-          l.newPane,
-    SftpTab(:final controller) => l.sftpTabTitle(controller.label),
-    PageTab(:final page) => switch (page) {
-      PageKind.hosts => l.hosts,
-      PageKind.settings => l.settings,
-      PageKind.tunnels => l.tunnels,
-      PageKind.identities => l.identities,
-      PageKind.keys => l.keys,
-      PageKind.snippets => l.snippets,
-      PageKind.workspaces => l.workspaces,
-      PageKind.knownHosts => l.knownHosts,
-      PageKind.logs => l.logs,
-      // The recording it shows: «web-1 · ayer, 18:10».
-      PageKind.log => switch (ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(logViewerProvider)) {
-        final v? => l.logTabTitle(logLabel(l, v.entry), whenText(l, v.entry)),
-        null => l.logTab,
-      },
-    },
-  };
 }
 
 /// A row of a context menu: what it does, and its shortcut.

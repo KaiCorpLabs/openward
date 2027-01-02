@@ -6,8 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart' show parsePort;
 import '../core/errors.dart';
-import '../core/providers.dart';
-import '../core/vault_changes.dart';
+import '../core/library.dart';
 import '../hosts/editor/pickers.dart';
 import '../hosts/editors.dart';
 import '../hosts/host_actions.dart' show overSsh;
@@ -17,8 +16,8 @@ import '../ui/notices.dart';
 import '../ui/tokens.dart';
 import '../ui/undo.dart';
 import '../ui/widgets.dart';
+import 'format.dart';
 import 'tunnels.dart';
-import 'tunnels_page.dart' show needsAdmin;
 
 /// Creates (no `tunnel`) or edits a tunnel in the side panel; `hostId`
 /// picks the host of a new one. True if something was saved.
@@ -106,7 +105,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       TunnelErrorView? problem;
       try {
         problem = await ref
-            .read(vaelikProvider)
+            .read(tunnelsRepositoryProvider)
             .listenProblem(listenAddress: _listenAddress, port: port);
       } catch (_) {
         // Not known: opening it says so.
@@ -188,15 +187,17 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       setState(() => _error = problem);
       return;
     }
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final tunnels = ref.read(tunnelsRepositoryProvider);
     final board = ref.read(tunnelBoardProvider);
     final old = widget.tunnel;
     try {
-      final id = await changes.write((app) async {
-        if (old == null) return app.createTunnel(spec: _spec());
-        await app.updateTunnel(id: old.id, rev: old.rev, spec: _spec());
-        return old.id;
-      });
+      final String id;
+      if (old == null) {
+        id = await tunnels.create(_spec());
+      } else {
+        await tunnels.update(old, _spec());
+        id = old.id;
+      }
       if (!mounted) return;
       Navigator.pop(context, true);
       final saved = board.byId(id);
@@ -218,10 +219,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     final t = widget.tunnel;
     if (t == null) return;
     final l = context.l10n;
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final tunnels = ref.read(tunnelsRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await changes.write((app) => app.delete(id: t.id));
+      await tunnels.delete(t.id);
     } catch (e) {
       final text = l.deleteFailed(errorReason(l, e));
       if (!mounted) return showLateError(text, e);
@@ -234,7 +235,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     showUndoNotice(
       messenger,
       l.tunnelDeleted(t.spec.label),
-      () => changes.write((app) => app.undoDelete(id: t.id)),
+      () => tunnels.undoDelete(t.id),
       // The core forgets what was deleted.
       untilLock: true,
     );

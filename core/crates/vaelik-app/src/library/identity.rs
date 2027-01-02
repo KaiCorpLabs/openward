@@ -321,5 +321,15 @@ mod tests {
             ..stored
         };
         assert_eq!(*vault.identity(id).unwrap(), expected);
+
+        // Nor is it lost by putting an edit over a change of meanwhile.
+        let late = IdentityEdit {
+            user: Some("ops".into()),
+            ..named("deploy")
+        };
+        update_identity(&mut vault, id, rev, late, Some(named("deploy"))).unwrap();
+        let mut expected = expected;
+        expected.settings.user = Some("ops".into());
+        assert_eq!(*vault.identity(id).unwrap(), expected);
     }
 }

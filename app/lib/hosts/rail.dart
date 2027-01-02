@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/providers.dart';
+import '../core/library.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart' show HostView;
-import '../tabs/tab_strip.dart' show tabTitle;
 import '../tabs/tabs.dart';
+import '../tabs/titles.dart';
 import '../terminal/controller.dart';
 import '../tunnels/tunnels.dart';
 import '../ui/environment.dart';
@@ -16,14 +16,8 @@ import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart';
 import '../window/sidebar_state.dart';
 import 'host_actions.dart';
-import 'sidebar.dart'
-    show
-        hostStatus,
-        hostStatusText,
-        libraryEntries,
-        tabBadge,
-        tabHost,
-        tabStatus;
+import 'library_entries.dart';
+import 'status.dart';
 
 /// The sidebar folded to a column of icons. Fixed at the top, the search
 /// and the Hosts page; in the middle, the favorites to launch and a counter

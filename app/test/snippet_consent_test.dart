@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/library.dart';
 import 'package:vaelik/core/vault_state.dart' show securityProvider;
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/snippets/palette.dart';

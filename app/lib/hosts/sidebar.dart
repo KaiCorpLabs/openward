@@ -6,24 +6,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
+import '../core/format.dart';
+import '../core/library.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
 import '../core/settings.dart';
 import '../home/recent.dart';
 import '../l10n/l10n.dart';
-import '../palette/command_palette.dart' show agoText;
 import '../src/rust/api/vault.dart';
 import '../tabs/close_guard.dart' as guard;
-import '../tabs/tab_strip.dart' show pageIcon, tabTitle;
 import '../tabs/tabs.dart';
+import '../tabs/titles.dart';
 import '../terminal/controller.dart';
-import '../identities/identities.dart';
-import '../keys/keys.dart';
-import '../known_hosts/known_hosts_page.dart' show knownHostCountProvider;
-import '../logs/logs.dart' show logsProvider;
-import '../src/rust/api/logs.dart' show LogEnd;
-import '../snippets/snippets.dart';
 import '../tunnels/tunnels.dart';
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
@@ -35,9 +29,10 @@ import '../window/chrome.dart';
 import '../window/shortcut_table.dart';
 import '../window/shortcuts.dart' show withKeys;
 import '../window/sidebar_state.dart';
-import '../workspaces/workspaces.dart';
 import 'editors.dart';
 import 'host_actions.dart';
+import 'library_entries.dart';
+import 'status.dart';
 import '../tabs/drag.dart';
 
 /// What is used every day: the open tabs, the favorites and the recent
@@ -1050,56 +1045,6 @@ class _OpenRow extends ConsumerWidget {
   }
 }
 
-/// The saved host a tab is connected to, if it is one.
-HostView? tabHost(OpenTab tab, Library library) {
-  final id = switch (tab) {
-    SessionTab(:final panes) =>
-      (panes.active.controller ?? panes.controllers.firstOrNull)?.hostId,
-    SftpTab(:final controller) => controller.hostId,
-    PageTab() => null,
-  };
-  return id == null ? null : library.host(id);
-}
-
-/// A tab's mark: its host's system, tinted by its environment; a folder
-/// for its files, the panes' glyph when split, a shell for a local one and
-/// a server's outline for an address not saved.
-Widget tabBadge(
-  OpenTab tab,
-  Library library, {
-  double size = 22,
-  bool tagged = false,
-}) {
-  final host = tabHost(tab, library);
-  final env = host?.environment;
-  return switch (tab) {
-    SftpTab() => SystemBadge(
-      icon: Icons.folder_outlined,
-      env: env,
-      size: size,
-      tagged: tagged,
-    ),
-    SessionTab(:final panes) when panes.isSplit => SystemBadge(
-      icon: Icons.vertical_split_outlined,
-      env: env,
-      size: size,
-      tagged: tagged,
-    ),
-    SessionTab(:final panes) => switch (panes.active.controller ??
-        panes.controllers.firstOrNull) {
-      final c? when c.isLocal => SystemBadge(icon: Icons.terminal, size: size),
-      final c? when c.hostId == null => SystemBadge(code: '?', size: size),
-      _ => SystemBadge(
-        code: host?.system?.code,
-        env: env,
-        size: size,
-        tagged: tagged,
-      ),
-    },
-    PageTab(:final page) => SystemBadge(icon: pageIcon(page), size: size),
-  };
-}
-
 /// Every host, on their page: how many and in how many groups.
 class _HostsEntry extends ConsumerWidget {
   const _HostsEntry();
@@ -1235,67 +1180,6 @@ class _HoveredState extends State<_Hovered> {
   );
 }
 
-/// A host's mark: how its open tabs are doing, if it has any.
-class HostStatusDot extends StatelessWidget {
-  const HostStatusDot(this.sessions, {super.key});
-
-  final List<TerminalController> sessions;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge(sessions),
-      builder: (context, _) {
-        final l = context.l10n;
-        final status = hostStatus(sessions);
-        return Tooltip(
-          message: hostStatusText(l, status),
-          child: StatusDot(status),
-        );
-      },
-    );
-  }
-}
-
-/// The best of a host's sessions. One that is open but gets no answer goes
-/// before one that is still connecting: it may go on, and says more of how
-/// the host is doing.
-Status hostStatus(Iterable<ConnectionController> sessions) {
-  const best = [
-    Status.connected,
-    Status.warning,
-    Status.connecting,
-    Status.failed,
-  ];
-  final all = sessions.map(tabStatus).toSet();
-  return best.where(all.contains).firstOrNull ?? Status.idle;
-}
-
-/// A host's mark, in words.
-String hostStatusText(AppLocalizations l, Status status) => switch (status) {
-  Status.connected => l.statusConnected,
-  Status.warning => l.statusNotAnswering,
-  Status.connecting => l.statusConnecting,
-  Status.failed => l.statusFailed,
-  Status.idle => l.statusIdle,
-};
-
-/// What a tab has connected: its panes' sessions, or its browser's.
-Iterable<ConnectionController> tabConnections(OpenTab tab) => switch (tab) {
-  SessionTab(:final panes) => panes.controllers,
-  SftpTab(:final controller) => [controller],
-  PageTab() => const [],
-};
-
-/// One connection's mark.
-Status tabStatus(ConnectionController c) => switch (c.phase) {
-  Phase.connecting || Phase.reconnecting => Status.connecting,
-  Phase.connected ||
-  Phase.running => c.stalledSince != null ? Status.warning : Status.connected,
-  Phase.closed =>
-    c.closed?.failure != null || c.error != null ? Status.failed : Status.idle,
-};
-
 class _SearchField extends StatelessWidget {
   const _SearchField({
     required this.controller,
@@ -1372,90 +1256,6 @@ class _Empty extends StatelessWidget {
     );
   }
 }
-
-/// A library page: its icon, name and how many things it has.
-typedef LibraryEntry = ({
-  PageKind page,
-  IconData icon,
-  String label,
-  int count,
-  int open,
-});
-
-/// The library's pages and what is in each; tunnels say how many are open.
-/// From a build that listens to the tunnel board.
-List<LibraryEntry> libraryEntries(BuildContext context, WidgetRef ref) {
-  final l = context.l10n;
-  final board = ref.watch(tunnelBoardProvider);
-  final known = ref.watch(knownHostCountProvider).value ?? 0;
-  // Not each command that runs in one.
-  final (logs, recording) = ref.watch(
-    logsProvider.select(
-      (all) => (
-        all.length,
-        all.where((e) => e.end == LogEnd.open && e.recorded).length,
-      ),
-    ),
-  );
-  return [
-    (
-      page: PageKind.tunnels,
-      icon: Icons.swap_horiz,
-      label: l.tunnels,
-      count: board.tunnels.length,
-      open: board.open,
-    ),
-    (
-      page: PageKind.identities,
-      icon: Icons.badge_outlined,
-      label: l.identities,
-      count: ref.watch(identitiesProvider).value?.length ?? 0,
-      open: 0,
-    ),
-    (
-      page: PageKind.keys,
-      icon: Icons.key_outlined,
-      label: l.keys,
-      count: ref.watch(keysProvider).value?.length ?? 0,
-      open: 0,
-    ),
-    (
-      page: PageKind.snippets,
-      icon: pageIcon(PageKind.snippets),
-      label: l.snippets,
-      count: ref.watch(snippetsProvider).length,
-      open: 0,
-    ),
-    (
-      page: PageKind.workspaces,
-      icon: Icons.dashboard_outlined,
-      label: l.workspaces,
-      count: ref.watch(workspacesProvider).length,
-      open: 0,
-    ),
-    (
-      page: PageKind.knownHosts,
-      icon: pageIcon(PageKind.knownHosts),
-      label: l.knownHosts,
-      count: known,
-      open: 0,
-    ),
-    (
-      page: PageKind.logs,
-      icon: pageIcon(PageKind.logs),
-      label: l.logs,
-      count: logs,
-      open: recording,
-    ),
-  ];
-}
-
-/// «Túneles · 3 · 1 abierto»: zeros are noise.
-String libraryEntryText(BuildContext context, LibraryEntry e) => [
-  e.label,
-  if (e.count > 0) '${e.count}',
-  if (e.open > 0) context.l10n.openCount(e.open),
-].join(' · ');
 
 /// What is kept besides hosts, by name, in two columns: tunnels,
 /// identities, keys, snippets, workspaces and trusted host keys, each with

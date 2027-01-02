@@ -62,7 +62,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
 
   Future<void> _copy(SshKey key) async {
     final l = context.l10n;
-    final line = await publicLineOf(ref, key);
+    final line = await ref.read(keysRepositoryProvider).publicLine(key.path);
     if (!mounted) return;
     if (line == null) {
       setState(() => _note = l.noPublicKey(key.name));
@@ -75,7 +75,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
   }
 
   Future<void> _upload(SshKey key) async {
-    final line = await publicLineOf(ref, key);
+    final line = await ref.read(keysRepositoryProvider).publicLine(key.path);
     if (!mounted) return;
     if (line == null) {
       setState(() => _note = context.l10n.noPublicKey(key.name));

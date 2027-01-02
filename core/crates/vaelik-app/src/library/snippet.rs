@@ -27,13 +27,19 @@ impl SnippetEdit {
         }
     }
 
-    /// [`pick`] field by field.
+    /// [`pick`] field by field. What it types and whether that runs at once
+    /// are one: that it may was said of the command on show, not of another.
     fn merge(base: &Self, mine: Self, theirs: Self) -> Option<Self> {
+        let (script, type_only) = pick(
+            &(base.script.clone(), base.type_only),
+            (mine.script, mine.type_only),
+            (theirs.script, theirs.type_only),
+        )?;
         Some(Self {
             label: pick(&base.label, mine.label, theirs.label)?,
-            script: pick(&base.script, mine.script, theirs.script)?,
+            script,
             defaults: pick(&base.defaults, mine.defaults, theirs.defaults)?,
-            type_only: pick(&base.type_only, mine.type_only, theirs.type_only)?,
+            type_only,
         })
     }
 
@@ -114,7 +120,6 @@ mod tests {
 
         let mine = SnippetEdit {
             label: "Follow".into(),
-            type_only: false,
             ..base.clone()
         };
         let e = update_snippet(&mut vault, id, rev, mine.clone(), None).unwrap_err();
@@ -123,17 +128,22 @@ mod tests {
         assert_eq!(saved, current + 1);
         let expected = SnippetEdit {
             label: mine.label,
-            type_only: false,
             ..theirs
         };
         assert_eq!(SnippetEdit::of(vault.snippet(id).unwrap()), expected);
 
-        let mine = SnippetEdit {
-            script: "dmesg".into(),
-            ..base.clone()
-        };
-        let e = update_snippet(&mut vault, id, rev, mine, Some(base)).unwrap_err();
-        assert!(matches!(e, Error::Conflict { .. }), "both changed it: {e}");
+        // Another command; or running at once the one that was there.
+        let changes: [fn(&mut SnippetEdit); 2] = [
+            |e| e.script = "dmesg".into(),
+            |e| e.type_only = !e.type_only,
+        ];
+        for change in changes {
+            let mut mine = base.clone();
+            change(&mut mine);
+            let e =
+                update_snippet(&mut vault, id, rev, mine.clone(), Some(base.clone())).unwrap_err();
+            assert!(matches!(e, Error::Conflict { .. }), "{mine:?}: {e}");
+        }
     }
 
     #[test]
@@ -149,15 +159,28 @@ mod tests {
         };
         let mut vault = Vault::open_in_memory().unwrap();
         let id = vault.create(Data::Snippet(stored.clone())).unwrap();
+        let read = SnippetEdit::of(&stored);
         let rev = revision(&vault, id);
         let edit = SnippetEdit {
             script: "echo ok".into(),
-            ..SnippetEdit::of(&stored)
+            ..read.clone()
         };
         update_snippet(&mut vault, id, rev, edit, None).unwrap();
         let expected = Snippet {
             script: "echo ok".into(),
             ..stored
+        };
+        assert_eq!(*vault.snippet(id).unwrap(), expected);
+
+        // Nor is it lost by putting an edit over a change of meanwhile.
+        let late = SnippetEdit {
+            label: "Check".into(),
+            ..read.clone()
+        };
+        update_snippet(&mut vault, id, rev, late, Some(read)).unwrap();
+        let expected = Snippet {
+            label: "Check".into(),
+            ..expected
         };
         assert_eq!(*vault.snippet(id).unwrap(), expected);
     }

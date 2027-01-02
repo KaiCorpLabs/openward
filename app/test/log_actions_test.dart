@@ -14,7 +14,7 @@ import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/logs/log_viewer.dart';
 import 'package:vaelik/logs/logs.dart';
 import 'package:vaelik/logs/logs_page.dart';
-import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/settings/open.dart';
 import 'package:vaelik/sftp/format.dart' show formatSize;
 import 'package:vaelik/src/rust/api/logs.dart';
 import 'package:vaelik/src/rust/api/security.dart';

@@ -3,9 +3,11 @@
 //! second.
 
 use vaelik_vault::proto::{
-    Data, Extra, ItemId, PaneLayout, PaneSplit, Target, Workspace, WorkspaceTab,
+    Data, Extra, ItemId, PaneLayout, PaneSplit, Target, Workspace, WorkspaceTab, pick,
 };
 use vaelik_vault::{Error, Result, Vault};
+
+use super::rebase;
 
 /// Splits inside splits: enough for any window. More is a list gone wrong.
 const MAX_DEPTH: usize = 32;
@@ -52,6 +54,21 @@ impl WorkspaceEdit {
             tabs: w.tabs.iter().map(TabEdit::of).collect(),
             active: w.active,
         }
+    }
+
+    /// [`pick`] for the name. Not for the tabs, which an update always
+    /// replaces: the same as they were read are still the ones to save, and
+    /// over others that came meanwhile there is no telling which to keep.
+    fn merge(base: &Self, mine: Self, theirs: Self) -> Option<Self> {
+        let same = |a: &Self, b: &Self| a.tabs == b.tabs && a.active == b.active;
+        if !same(&theirs, base) && !same(&theirs, &mine) {
+            return None;
+        }
+        Some(Self {
+            name: pick(&base.name, mine.name, theirs.name)?,
+            tabs: mine.tabs,
+            active: mine.active,
+        })
     }
 
     fn apply(self, w: &mut Workspace) -> Result<()> {
@@ -244,14 +261,20 @@ pub fn create_workspace(vault: &mut Vault, edit: WorkspaceEdit) -> Result<ItemId
 }
 
 /// Saves `edit` over workspace `id` as read at `rev`, and returns its new
-/// revision.
+/// revision. Over one that changed meanwhile it needs `base`, as
+/// [`update_host`](super::update_host) does, and only a new name is no
+/// conflict: the tabs of `edit` take the place of those that were read.
 pub fn update_workspace(
     vault: &mut Vault,
     id: ItemId,
     rev: u64,
     edit: WorkspaceEdit,
+    base: Option<WorkspaceEdit>,
 ) -> Result<u64> {
     let mut w = vault.workspace(id)?.clone();
+    let (edit, rev) = rebase(vault, id, rev, edit, base, |base, mine| {
+        WorkspaceEdit::merge(base, mine, WorkspaceEdit::of(&w))
+    })?;
     edit.apply(&mut w)?;
     vault.update(id, rev, Data::Workspace(w))
 }
@@ -469,7 +492,7 @@ mod tests {
         edit.tabs[0].panes[2].active = true;
         edit.tabs.reverse();
         edit.tabs.insert(0, of_panes(vec![pane(Some(host))]));
-        update_workspace(&mut vault, id, rev, edit).unwrap();
+        update_workspace(&mut vault, id, rev, edit, None).unwrap();
 
         let mut touched = panes;
         touched.title = None;
@@ -492,6 +515,68 @@ mod tests {
             ..renamed
         };
         assert_eq!(*vault.workspace(id).unwrap(), expected);
+
+        // Nor in one that was renamed meanwhile.
+        let read = WorkspaceEdit::of(&expected);
+        let rev = revision(&vault, id);
+        rename_workspace(&mut vault, id, rev, "Live").unwrap();
+        let mut late = read.clone();
+        late.tabs.pop();
+        update_workspace(&mut vault, id, rev, late, Some(read)).unwrap();
+        let mut expected = Workspace {
+            name: "Live".into(),
+            ..expected
+        };
+        expected.tabs.pop();
+        assert_eq!(*vault.workspace(id).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_workspace_merges_three_ways() {
+        let mut vault = Vault::open_in_memory().unwrap();
+        let base = WorkspaceEdit {
+            name: "Prod".into(),
+            tabs: vec![of_panes(vec![pane(None)]), of_panes(vec![pane(None)])],
+            active: 0,
+        };
+        let id = create_workspace(&mut vault, base.clone()).unwrap();
+        let rev = revision(&vault, id);
+        let current = rename_workspace(&mut vault, id, rev, "Production").unwrap();
+
+        let mine = WorkspaceEdit {
+            name: "Live".into(),
+            ..base.clone()
+        };
+        let e = update_workspace(&mut vault, id, rev, mine, Some(base.clone())).unwrap_err();
+        assert!(matches!(e, Error::Conflict { .. }), "two names: {e}");
+
+        // Its tabs, over a new name.
+        let mine = WorkspaceEdit {
+            tabs: vec![of_panes(vec![pane(Some(ItemId::new()))])],
+            ..base.clone()
+        };
+        let saved =
+            update_workspace(&mut vault, id, rev, mine.clone(), Some(base.clone())).unwrap();
+        assert_eq!(saved, current + 1);
+        let expected = WorkspaceEdit {
+            name: "Production".into(),
+            ..mine
+        };
+        let now = |vault: &Vault| WorkspaceEdit::of(vault.workspace(id).unwrap());
+        assert_eq!(now(&vault), expected);
+
+        // Any tabs over others, also those it had: they are what was agreed
+        // to put there.
+        let changes: [fn(&mut WorkspaceEdit); 3] =
+            [|_| (), |e| drop(e.tabs.pop()), |e| e.active = 1];
+        for change in changes {
+            let mut mine = base.clone();
+            change(&mut mine);
+            let e = update_workspace(&mut vault, id, rev, mine.clone(), Some(base.clone()))
+                .unwrap_err();
+            assert!(matches!(e, Error::Conflict { .. }), "{mine:?}: {e}");
+        }
+        assert_eq!(now(&vault), expected, "a conflict saves nothing");
     }
 
     /// Two terminals on one host: what a newer version wrote in one does not
@@ -542,7 +627,7 @@ mod tests {
         let id = create_workspace(&mut vault, edit.clone()).unwrap();
         let rev = revision(&vault, id);
         assert_eq!(rename_workspace(&mut vault, id, rev, "y").unwrap(), rev + 1);
-        let e = update_workspace(&mut vault, id, rev, edit).unwrap_err();
+        let e = update_workspace(&mut vault, id, rev, edit, None).unwrap_err();
         assert!(matches!(e, Error::Conflict { .. }), "{e}");
         let e = rename_workspace(&mut vault, id, rev, "z").unwrap_err();
         assert!(matches!(e, Error::Conflict { .. }), "{e}");

@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
-import '../core/providers.dart';
-import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/identities.dart';
 import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'identities.dart';
 
 /// Picks the groups and hosts that use `identity`, saying what changes
 /// for each host before anything is saved.
@@ -47,12 +46,9 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
   /// Who would use it, as chosen now. Drawn behind the lock (a new size,
   /// another theme), as it was.
   List<IdentityUseRow> _rows() {
-    final app = ref.read(vaelikProvider);
-    if (!vaultOpen(app)) return _last;
-    return _last = app.identityUse(
-      identityId: widget.identity.id,
-      choosers: [..._choosers],
-    );
+    final identities = ref.read(identitiesRepositoryProvider);
+    final now = identities.identityUse(widget.identity.id, [..._choosers]);
+    return _last = now ?? _last;
   }
 
   bool _matches(IdentityUseRow r) {
@@ -64,14 +60,9 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
 
   Future<void> _apply() async {
     final l = context.l10n;
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final identities = ref.read(identitiesRepositoryProvider);
     try {
-      await changes.write(
-        (app) => app.useIdentity(
-          identityId: widget.identity.id,
-          choosers: [..._choosers],
-        ),
-      );
+      await identities.use(widget.identity.id, [..._choosers]);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);

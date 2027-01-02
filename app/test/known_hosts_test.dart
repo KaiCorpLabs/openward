@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/known_hosts/known_hosts.dart';
 import 'package:vaelik/known_hosts/known_hosts_page.dart';
 import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/l10n/formats.dart';

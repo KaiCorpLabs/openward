@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
-import '../core/vault_changes.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/workspaces.dart';
 import '../tabs/tabs.dart';
@@ -35,17 +34,29 @@ Future<String?> saveWorkspaceDialog(BuildContext context, WidgetRef ref) async {
     tabs: open.tabs,
     active: open.active,
   );
-  final changes = ref.read(vaultChangesProvider.notifier);
+  final workspaces = ref.read(workspacesRepositoryProvider);
   final saved = await runAction(
     context,
-    () => changes.write(
-      (app) => replaces == null
-          ? app.createWorkspace(spec: spec)
-          : app.updateWorkspace(id: replaces.id, rev: replaces.rev, spec: spec),
-    ),
+    () => replaces == null
+        ? workspaces.create(spec)
+        : workspaces.update(replaces, spec),
   );
-  return saved ? spec.name : null;
+  if (!saved) return null;
+  return replaces == null || !context.mounted
+      ? spec.name
+      : _nameNow(ref, replaces);
 }
+
+/// The name of `w` as it is now: it may have been given another meanwhile,
+/// which stays.
+String _nameNow(WidgetRef ref, WorkspaceView w) =>
+    ref
+        .read(workspacesProvider)
+        .where((now) => now.id == w.id)
+        .firstOrNull
+        ?.spec
+        .name ??
+    w.spec.name;
 
 /// Asks before the open `tabs` take the place of what `w` keeps.
 Future<bool> confirmReplaceWorkspace(
@@ -242,12 +253,10 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     if (spec.tabs.isEmpty) return;
     final sure = await confirmReplaceWorkspace(context, w, spec.tabs);
     if (!sure || !mounted) return;
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final workspaces = ref.read(workspacesRepositoryProvider);
     try {
-      await changes.write(
-        (app) => app.updateWorkspace(id: w.id, rev: w.rev, spec: spec),
-      );
-      if (mounted) _say(l.workspaceUpdated(w.spec.name));
+      await workspaces.update(w, spec);
+      if (mounted) _say(l.workspaceUpdated(_nameNow(ref, w)));
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() => _error = saveErrorText(l, e));
@@ -277,11 +286,9 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     );
     if (name == null || name.trim() == w.spec.name) return;
     if (!mounted) return;
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final workspaces = ref.read(workspacesRepositoryProvider);
     try {
-      await changes.write(
-        (app) => app.renameWorkspace(id: w.id, rev: w.rev, name: name),
-      );
+      await workspaces.rename(w, name);
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() => _error = saveErrorText(l, e));
@@ -298,10 +305,10 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
       actionKey: const ValueKey('workspace.delete.confirm'),
     );
     if (!sure || !mounted) return;
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final workspaces = ref.read(workspacesRepositoryProvider);
     await runAction(
       context,
-      () => changes.write((app) => app.delete(id: w.id)),
+      () => workspaces.delete(w.id),
       failed: (l, e) => l.deleteFailed(errorReason(l, e)),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
 import '../core/vault_changes.dart';

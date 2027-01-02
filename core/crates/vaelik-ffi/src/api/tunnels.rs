@@ -309,14 +309,23 @@ impl Vaelik {
         })?
     }
 
-    /// Returns the new revision. An open tunnel whose forward changed
-    /// closes, to open again as it is now; a new name or "open on connect"
-    /// leaves it open.
-    pub fn update_tunnel(&self, id: String, rev: u64, spec: TunnelSpec) -> Result<u64, VaultError> {
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`. An open
+    /// tunnel whose forward changed closes, to open again as it is now; a
+    /// new name or "open on connect" leaves it open.
+    pub fn update_tunnel(
+        &self,
+        id: String,
+        rev: u64,
+        spec: TunnelSpec,
+        base: Option<TunnelSpec>,
+    ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let tid = super::vault::id(&id)?;
-            Ok(self.app.update_tunnel(tid, rev, spec.into_edit()?)?)
+            let edit = spec.into_edit()?;
+            let base = base.map(TunnelSpec::into_edit).transpose()?;
+            Ok(self.app.update_tunnel(tid, rev, edit, base)?)
         })?
     }
 

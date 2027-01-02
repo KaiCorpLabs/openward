@@ -120,18 +120,21 @@ impl Vaelik {
         })?
     }
 
-    /// Returns the new revision. Fails if it changed since `rev`.
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`.
     pub fn update_snippet(
         &self,
         id: String,
         rev: u64,
         spec: SnippetSpec,
+        base: Option<SnippetSpec>,
     ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let sid = super::vault::id(&id)?;
             let edit = spec.into_edit();
-            let rev = library::update_snippet(&mut self.app.vault(), sid, rev, edit, None)?;
+            let base = base.map(SnippetSpec::into_edit);
+            let rev = library::update_snippet(&mut self.app.vault(), sid, rev, edit, base)?;
             Ok(rev)
         })?
     }

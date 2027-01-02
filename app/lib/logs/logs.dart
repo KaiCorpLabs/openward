@@ -7,9 +7,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
+import '../core/format.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
-import '../home/start_page.dart' show durationText;
 import '../l10n/app_localizations.dart';
 import '../l10n/formats.dart';
 import '../src/rust/api/logs.dart';

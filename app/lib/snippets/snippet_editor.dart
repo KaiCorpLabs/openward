@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
-import '../core/providers.dart';
-import '../core/vault_changes.dart';
+import '../core/library.dart';
 import '../core/visible_text.dart' show visibleName;
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
@@ -106,14 +105,14 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     if (_script.text.trim().isEmpty) {
       return setState(() => _error = l.snippetNeedsCommand);
     }
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final snippets = ref.read(snippetsRepositoryProvider);
     try {
       final old = widget.snippet;
-      await changes.write(
-        (app) => old == null
-            ? app.createSnippet(spec: _spec())
-            : app.updateSnippet(id: old.id, rev: old.rev, spec: _spec()),
-      );
+      if (old == null) {
+        await snippets.create(_spec());
+      } else {
+        await snippets.update(old, _spec());
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return showLateError(saveErrorText(l, e), e);
@@ -130,7 +129,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     final old = widget.snippet;
     if (old == null) return;
     final l = context.l10n;
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final snippets = ref.read(snippetsRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     final users = ref
         .read(libraryProvider)
@@ -149,7 +148,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     }
     if (!mounted) return;
     try {
-      await changes.write((app) => app.delete(id: old.id));
+      await snippets.delete(old.id);
     } catch (e) {
       final text = l.deleteFailed(errorReason(l, e));
       if (!mounted) return showLateError(text, e);
@@ -162,7 +161,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     showUndoNotice(
       messenger,
       l.snippetDeleted(visibleName(old.spec.label)),
-      () => changes.write((app) => app.undoDelete(id: old.id)),
+      () => snippets.undoDelete(old.id),
       // The core forgets what was deleted.
       untilLock: true,
     );

@@ -8,6 +8,7 @@ import '../core/vault_changes.dart';
 import '../keys/keys.dart' show isStoredKey;
 import '../l10n/formats.dart';
 import '../l10n/l10n.dart';
+import '../src/rust/api/app.dart';
 import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
 import '../ui/widgets.dart';
@@ -33,6 +34,57 @@ final identitiesProvider =
     AsyncNotifierProvider<IdentitiesNotifier, List<IdentityView>>(
       IdentitiesNotifier.new,
     );
+
+/// What is asked of the core about identities, and what changes them. Not
+/// in [IdentitiesNotifier]: asking for that reads them all.
+///
+/// Take it before the first `await`: by the time it is needed the widget
+/// may be gone, and its `ref` with it.
+class IdentitiesRepository {
+  IdentitiesRepository(this._ref);
+
+  final Ref _ref;
+
+  Vaelik get _app => _ref.read(vaelikProvider);
+  VaultChanges get _changes => _ref.read(vaultChangesProvider.notifier);
+
+  Future<IdentityView> identity(String id) => _app.identity(id: id);
+
+  /// The groups and hosts as they would be if exactly `choosers` chose the
+  /// identity; null with the vault locked, which is not that there are none.
+  List<IdentityUseRow>? identityUse(String id, List<String> choosers) {
+    final app = _app;
+    return vaultOpen(app)
+        ? app.identityUse(identityId: id, choosers: choosers)
+        : null;
+  }
+
+  /// Returns its id.
+  Future<String> create(IdentitySpec spec) =>
+      _changes.write((app) => app.createIdentity(spec: spec));
+
+  /// Saves `spec` over `old`, as it was read. What changed meanwhile and what
+  /// was changed here go together; only the same field fails.
+  Future<void> update(IdentityView old, IdentitySpec spec) => _changes.write(
+    (app) => app.updateIdentity(
+      id: old.id,
+      rev: old.rev,
+      spec: spec,
+      base: old.spec,
+    ),
+  );
+
+  /// Has exactly `choosers`, groups and hosts, choose it.
+  Future<int> use(String id, List<String> choosers) => _changes.write(
+    (app) => app.useIdentity(identityId: id, choosers: choosers),
+  );
+
+  Future<void> delete(String id) => _changes.write((app) => app.delete(id: id));
+}
+
+final identitiesRepositoryProvider = Provider<IdentitiesRepository>(
+  IdentitiesRepository.new,
+);
 
 IdentityView? identityById(List<IdentityView> all, String id) =>
     all.where((i) => i.id == id).firstOrNull;

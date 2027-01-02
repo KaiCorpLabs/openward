@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
-import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
+import '../hosts/status.dart' show hostStatusText, tabStatus;
 import '../l10n/l10n.dart';
 import '../logs/log_chip.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView, HostView;
@@ -20,8 +20,8 @@ import '../ui/widgets.dart';
 import '../window/shortcut_table.dart';
 import 'close_guard.dart' as guard;
 import 'drag.dart';
-import 'tab_strip.dart' show tabTitle;
 import 'tabs.dart';
+import 'titles.dart';
 
 /// Says when the title of any of them changes: where two are alike, one's
 /// name depends on the others'.

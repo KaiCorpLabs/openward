@@ -19,7 +19,7 @@ import '../core/platform.dart';
 import '../core/save_file.dart';
 import '../core/settings.dart';
 import '../core/visible_text.dart';
-import '../hosts/sidebar.dart' show hostStatusText, tabStatus;
+import '../hosts/status.dart' show hostStatusText, tabStatus;
 import '../l10n/formats.dart' show timeFormat;
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart' show FailureKind;

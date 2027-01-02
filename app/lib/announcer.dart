@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/errors.dart' show fileErrorText;
 import 'core/vault_state.dart';
-import 'hosts/sidebar.dart' show tabConnections;
+import 'hosts/status.dart' show tabConnections;
 import 'l10n/l10n.dart';
 import 'logs/logs.dart' show logStopTitle;
 import 'sftp/queue_view.dart' show jobName;
@@ -15,8 +15,8 @@ import 'src/rust/api/tunnels.dart';
 import 'tabs/messages.dart';
 import 'tabs/tabs.dart';
 import 'terminal/controller.dart';
+import 'tunnels/format.dart';
 import 'tunnels/tunnels.dart';
-import 'tunnels/tunnels_page.dart';
 import 'ui/announce.dart';
 
 /// Tells screen readers what changes away from the focus: a session or a

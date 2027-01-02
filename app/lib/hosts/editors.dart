@@ -5,8 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/errors.dart';
-import '../core/providers.dart';
-import '../core/vault_changes.dart';
+import '../core/library.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
@@ -39,8 +38,8 @@ Future<bool> showHostEditor(
   HostSpec? draft,
   String? field,
 }) async {
-  final app = ref.read(vaelikProvider);
-  if (id != null && !_opens(context, () => app.host(id: id))) return false;
+  final hosts = ref.read(hostsRepositoryProvider);
+  if (id != null && !_opens(context, () => hosts.host(id))) return false;
   return showSidePanel(
     context,
     (_) => _HostEditor(id: id, groupId: groupId, draft: draft, field: field),
@@ -71,15 +70,9 @@ Future<bool> showGroupEditor(
   String? parentId,
   String? field,
 }) async {
-  final app = ref.read(vaelikProvider);
+  final hosts = ref.read(hostsRepositoryProvider);
   if (id != null &&
-      !_opens(context, () {
-        app.inherited(
-          groupId: app.group(id: id).spec.parentId,
-          identity: null,
-          identityId: '',
-        );
-      })) {
+      !_opens(context, () => hosts.inherited(hosts.group(id).spec.parentId))) {
     return false;
   }
   return showSidePanel(
@@ -152,7 +145,7 @@ class _HostEditor extends ConsumerStatefulWidget {
 class _HostEditorState extends ConsumerState<_HostEditor> {
   late final HostDetail? _detail = widget.id == null
       ? null
-      : ref.read(vaelikProvider).host(id: widget.id!);
+      : ref.read(hostsRepositoryProvider).host(widget.id!);
   late final HostSpec _spec =
       _detail?.spec ??
       widget.draft ??
@@ -301,16 +294,16 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
       favorite: _favorite,
       systemCode: _systemCode,
     );
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final hosts = ref.read(hostsRepositoryProvider);
     try {
       final d = _detail;
-      final id = await changes.write((app) async {
-        if (d == null) return app.createHost(spec: spec);
-        // What changed meanwhile (connecting learned its system) and
-        // what was changed here go together.
-        await app.updateHost(id: d.id, rev: d.rev, spec: spec, base: _spec);
-        return d.id;
-      });
+      final String id;
+      if (d == null) {
+        id = await hosts.createHost(spec);
+      } else {
+        await hosts.updateHost(d, spec);
+        id = d.id;
+      }
       if (!mounted) return;
       if (connect) {
         final host = ref.read(libraryProvider).host(id);
@@ -345,12 +338,8 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
   /// protocol, or its group's. Behind the lock, where a new size or theme
   /// still draws it, as it was.
   ProtocolKind get _protocol {
-    final app = ref.read(vaelikProvider);
-    if (vaultOpen(app)) {
-      _fromGroup = app
-          .inherited(groupId: _group, identity: null, identityId: '')
-          .effective;
-    }
+    final hosts = ref.read(hostsRepositoryProvider);
+    if (hosts.readable) _fromGroup = hosts.inherited(_group).effective;
     return _settings.protocolWith(_fromGroup);
   }
 
@@ -480,7 +469,7 @@ class _GroupEditor extends ConsumerStatefulWidget {
 class _GroupEditorState extends ConsumerState<_GroupEditor> {
   late final GroupDetail? _detail = widget.id == null
       ? null
-      : ref.read(vaelikProvider).group(id: widget.id!);
+      : ref.read(hostsRepositoryProvider).group(widget.id!);
   late final GroupSpec _spec =
       _detail?.spec ?? GroupSpec(name: '', parentId: widget.parentId);
   late final _name = TextEditingController(text: _spec.name);
@@ -509,13 +498,11 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
 
   Future<void> _save() async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
+    final hosts = ref.read(hostsRepositoryProvider);
     final name = _name.text.trim();
     // Locked, saving is what says so.
-    final from = vaultOpen(app)
-        ? app
-              .inherited(groupId: _parent, identity: null, identityId: '')
-              .effective
+    final from = hosts.readable
+        ? hosts.inherited(_parent).effective
         : const SettingsSpec();
     final protocol = _settings.protocolWith(from);
     if (protocol != ProtocolKind.serial) _settings.takeJump();
@@ -531,14 +518,9 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
       parentId: _parent,
       settings: _settings.toSpec(),
     );
-    final changes = ref.read(vaultChangesProvider.notifier);
     try {
       final d = _detail;
-      await changes.write(
-        (app) => d == null
-            ? app.createGroup(spec: spec)
-            : app.updateGroup(id: d.id, rev: d.rev, spec: spec),
-      );
+      await (d == null ? hosts.createGroup(spec) : hosts.updateGroup(d, spec));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       final text = isVaultError(e, VaultErrorKind.cycle)

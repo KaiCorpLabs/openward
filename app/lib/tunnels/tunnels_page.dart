@@ -3,22 +3,20 @@
 // that did not open on connect.
 
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/vault_changes.dart';
 import '../hosts/import_ssh_config.dart';
 import '../l10n/l10n.dart';
 import '../sftp/format.dart' show formatDate;
 import '../src/rust/api/tunnels.dart';
-import '../tabs/messages.dart';
 import '../ui/notices.dart';
 import '../ui/page.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'format.dart';
 import 'tunnel_editor.dart';
 import 'tunnels.dart';
 
@@ -30,19 +28,6 @@ String? openToText(AppLocalizations l, TunnelView t) => switch (t.scope) {
     t.spec.kind == TunnelKind.remote ? l.theServerNetwork : l.theLocalNetwork,
   TunnelScope.address => l.tunnelForWhoReaches(listenText(t)),
 };
-
-/// `localhost:5433 → 10.0.4.21:5432`, `localhost:1080 (SOCKS5)`,
-/// `web-2:8080 → localhost:5173`.
-String forwardText(TunnelView t) {
-  final s = t.spec;
-  final here = '${listenText(t)}:${s.listenPort}';
-  final dest = '${s.destHost}:${s.destPort}';
-  return switch (s.kind) {
-    TunnelKind.local => '$here → $dest',
-    TunnelKind.dynamic_ => '$here (SOCKS5)',
-    TunnelKind.remote => '${t.hostLabel}:${s.listenPort} → $dest',
-  };
-}
 
 String kindText(AppLocalizations l, TunnelKind k) => switch (k) {
   TunnelKind.local => l.kindLocalShort,
@@ -60,31 +45,6 @@ String stateText(AppLocalizations l, TunnelView t) => switch (t.state) {
   TunnelStateKind.failed =>
     t.error?.kind == TunnelErrorKind.lost ? l.tunnelLost : l.tunnelFailed,
 };
-
-/// Whether a port that the system does not let be used is one of those that
-/// only an administrator may. Windows has none: it keeps some for itself.
-bool needsAdmin(int port) => port < 1024 && !Platform.isWindows;
-
-/// Why it failed, in words.
-String tunnelErrorText(AppLocalizations l, TunnelView t) {
-  final e = t.error;
-  if (e == null) return '';
-  return switch (e.kind) {
-    TunnelErrorKind.portInUse =>
-      e.remote
-          ? l.tunnelRemotePortBusy(e.port, t.hostLabel)
-          : l.tunnelPortBusy(e.port),
-    TunnelErrorKind.portNotAllowed =>
-      needsAdmin(e.port)
-          ? l.tunnelPortNeedsAdmin(e.port)
-          : l.tunnelPortNotAllowed(e.port),
-    TunnelErrorKind.badAddress => l.tunnelBadAddress,
-    TunnelErrorKind.connection =>
-      e.failure == null ? l.failureOther : failureText(l, e.failure!),
-    TunnelErrorKind.lost => l.tunnelLostBody(t.hostLabel),
-    TunnelErrorKind.other => l.failureOther,
-  };
-}
 
 /// The last connection that an open one could not carry where it leads: why,
 /// where, when, and how many there were.
@@ -127,8 +87,7 @@ int? suggestedPort(WidgetRef ref, TunnelView t) {
     case TunnelErrorKind.portInUse || TunnelErrorKind.portNotAllowed:
       if (e!.remote) return e.port < 65535 ? e.port + 1 : null;
       return ref
-          .read(tunnelBoardProvider)
-          .app
+          .read(tunnelsRepositoryProvider)
           .freePortNear(listenAddress: t.spec.listenAddress, port: e.port);
     default:
       return null;
@@ -143,24 +102,21 @@ Future<void> useOtherPort(
   int port,
 ) async {
   final board = ref.read(tunnelBoardProvider);
-  final changes = ref.read(vaultChangesProvider.notifier);
+  final tunnels = ref.read(tunnelsRepositoryProvider);
   final s = t.spec;
   final saved = await runAction(
     context,
-    () => changes.write(
-      (app) => app.updateTunnel(
-        id: t.id,
-        rev: t.rev,
-        spec: TunnelSpec(
-          label: s.label,
-          hostId: s.hostId,
-          kind: s.kind,
-          listenPort: port,
-          listenAddress: s.listenAddress,
-          destHost: s.destHost,
-          destPort: s.destPort,
-          autostart: s.autostart,
-        ),
+    () => tunnels.update(
+      t,
+      TunnelSpec(
+        label: s.label,
+        hostId: s.hostId,
+        kind: s.kind,
+        listenPort: port,
+        listenAddress: s.listenAddress,
+        destHost: s.destHost,
+        destPort: s.destPort,
+        autostart: s.autostart,
       ),
     ),
   );
@@ -544,24 +500,21 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
 
   Future<void> _setAutostart(TunnelView t, bool on) async {
     final s = t.spec;
-    final changes = ref.read(vaultChangesProvider.notifier);
+    final tunnels = ref.read(tunnelsRepositoryProvider);
     // A failure says so, and the switch stays as it was.
     await runAction(
       context,
-      () => changes.write(
-        (app) => app.updateTunnel(
-          id: t.id,
-          rev: t.rev,
-          spec: TunnelSpec(
-            label: s.label,
-            hostId: s.hostId,
-            kind: s.kind,
-            listenPort: s.listenPort,
-            listenAddress: s.listenAddress,
-            destHost: s.destHost,
-            destPort: s.destPort,
-            autostart: on,
-          ),
+      () => tunnels.update(
+        t,
+        TunnelSpec(
+          label: s.label,
+          hostId: s.hostId,
+          kind: s.kind,
+          listenPort: s.listenPort,
+          listenAddress: s.listenAddress,
+          destHost: s.destHost,
+          destPort: s.destPort,
+          autostart: on,
         ),
       ),
     );

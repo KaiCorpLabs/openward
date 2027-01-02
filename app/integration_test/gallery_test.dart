@@ -24,6 +24,7 @@ import 'package:vaelik/core/address.dart';
 import 'package:vaelik/core/providers.dart';
 import 'package:vaelik/core/rust_init.dart';
 import 'package:vaelik/security/state.dart';
+import 'package:vaelik/settings/open.dart';
 import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/security/credentials.dart';
 import 'package:vaelik/core/settings.dart';

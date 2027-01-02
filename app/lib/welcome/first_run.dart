@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../core/library.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
-import '../core/vault_changes.dart';
 import '../hosts/import_ssh_config.dart';
 import '../import/import_dialog.dart';
 import '../import/programs.dart';
@@ -56,8 +56,8 @@ class _FirstRunState extends ConsumerState<FirstRun> {
     );
     unawaited(
       ref
-          .read(vaelikProvider)
-          .previewSshConfig(file: ref.read(sshConfigFileProvider))
+          .read(hostsRepositoryProvider)
+          .previewSshConfig(ref.read(sshConfigFileProvider))
           .then((p) => mounted ? setState(() => _previews = p) : null)
           .catchError((_) => mounted ? setState(() => _previews = []) : null),
     );
@@ -74,8 +74,8 @@ class _FirstRunState extends ConsumerState<FirstRun> {
     try {
       final file = ref.read(sshConfigFileProvider);
       final report = await ref
-          .read(vaultChangesProvider.notifier)
-          .write((app) => app.importSshConfig(file: file, only: _only));
+          .read(hostsRepositoryProvider)
+          .importSshConfig(file, only: _only);
       if (mounted && reportNeedsLook(report)) {
         await showImportReport(context, report);
       }

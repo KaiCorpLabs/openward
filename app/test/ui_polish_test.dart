@@ -11,6 +11,7 @@ import 'package:vaelik/hosts/sidebar.dart';
 import 'package:vaelik/keys/key_dialogs.dart';
 import 'package:vaelik/l10n/l10n.dart';
 import 'package:vaelik/logs/logs_page.dart';
+import 'package:vaelik/settings/open.dart';
 import 'package:vaelik/settings/settings_page.dart';
 import 'package:vaelik/src/rust/api/identities.dart';
 import 'package:vaelik/src/rust/api/keychain.dart';

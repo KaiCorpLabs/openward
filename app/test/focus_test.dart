@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:vaelik/core/format.dart';
 import 'package:vaelik/core/local_documents.dart';
 
 import 'local_documents_fake.dart';
@@ -8,8 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaelik/core/settings.dart';
 import 'package:vaelik/home/recent.dart';
-import 'package:vaelik/home/start_page.dart';
-import 'package:vaelik/palette/command_palette.dart';
 import 'package:vaelik/tabs/latency.dart';
 import 'package:vaelik/l10n/app_localizations_es.dart';
 import 'package:vaelik/window/shortcuts.dart';

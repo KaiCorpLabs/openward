@@ -7,15 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/errors.dart';
+import '../core/library.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
-import '../core/ssh_files.dart';
-import '../core/vault_changes.dart';
 import '../core/vault_state.dart';
 import '../hosts/host_actions.dart' show overSsh;
 import '../l10n/l10n.dart';
-import '../src/rust/api/app.dart';
 import '../src/rust/api/keychain.dart';
 import '../src/rust/api/security.dart';
 import '../security/lock_routes.dart';
@@ -45,23 +42,22 @@ Widget _labelled(BuildContext context, String text, Widget field) {
 /// none, in words, and the failure behind them, for «Detalles».
 typedef _Outcome = ({SshKey? key, String? error, Object? cause});
 
-/// Runs [make] and has the page read the keys again. What the core
-/// throws counts as a failure too: a vault that locks meanwhile refuses the
-/// answer, not the key, which may be made. With the dialog gone by then
-/// (locking closes those with a passphrase), the window says what failed.
+/// Runs [make], and says what came of it. What the core throws counts as a
+/// failure too: a vault that locks meanwhile refuses the answer, not the
+/// key, which may be made. With the dialog gone by then (locking closes
+/// those with a passphrase), the window says what failed.
 Future<_Outcome> _outcome(
   WidgetRef ref,
   AppLocalizations l,
-  Future<SshKeyResult> Function(Vaelik app) make,
+  Future<SshKeyResult> Function(KeysRepository keys) make,
   String name, {
   bool stored = false,
 }) async {
   final context = ref.context;
-  final changes = ref.read(vaultChangesProvider.notifier);
-  final files = ref.read(sshFilesProvider.notifier);
+  final keys = ref.read(keysRepositoryProvider);
   _Outcome outcome;
   try {
-    final r = await changes.write(make);
+    final r = await make(keys);
     final f = r.failure;
     outcome = (
       key: r.key,
@@ -75,7 +71,6 @@ Future<_Outcome> _outcome(
       cause: e,
     );
   }
-  files.changed();
   if (outcome case (key: _, :final error?, :final cause?)
       when !context.mounted) {
     showLateError(error, cause);
@@ -125,7 +120,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
   final _pin = TextEditingController();
   late final _name = TextEditingController(text: _freeName());
   late final _comment = TextEditingController(
-    text: ref.read(vaelikProvider).keyComment(),
+    text: ref.read(keysRepositoryProvider).comment(),
   );
   final _passphrase = TextEditingController();
   final _again = TextEditingController();
@@ -172,13 +167,13 @@ class _NewKeyState extends ConsumerState<_NewKey> {
     final r = await _outcome(
       ref,
       l,
-      (app) {
+      (keys) {
         if (_enclave) {
-          return app.generateEnclaveKey(name: name, comment: comment);
+          return keys.generateInEnclave(name: name, comment: comment);
         }
         if (_onKey) {
           // It waits for the touch.
-          return app.generateSecurityKey(
+          return keys.generateOnSecurityKey(
             name: name,
             kind: _type == SshKeyType.ecdsa
                 ? SecurityKeyType.ecdsa
@@ -188,7 +183,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
             verify: _verify,
           );
         }
-        return (_inVault ? app.generateVaultKey : app.generateKey)(
+        return (_inVault ? keys.generateInVault : keys.generate)(
           name: name,
           kind: _type,
           comment: comment,
@@ -563,15 +558,15 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
     final r = await _outcome(
       ref,
       l,
-      (app) => !_inVault
-          ? app.importKey(name: name, text: _text.text)
+      (keys) => !_inVault
+          ? keys.import(name: name, text: _text.text)
           : _file != null
-          ? app.importVaultKeyFile(
+          ? keys.importFileToVault(
               name: name,
               path: _file!.path,
               passphrase: phrase,
             )
-          : app.importVaultKey(
+          : keys.importToVault(
               name: name,
               text: _text.text,
               passphrase: phrase,
@@ -793,13 +788,14 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
   }
 
   void _start({HostView? host, QuickTarget? target}) {
-    final install = startKeyInstall(
-      ref.read(vaelikProvider),
-      widget.line,
-      hostId: host?.id,
-      target: target,
-      label: host?.label ?? target!.address,
-    );
+    final install = ref
+        .read(keysRepositoryProvider)
+        .install(
+          widget.line,
+          hostId: host?.id,
+          target: target,
+          label: host?.label ?? target!.address,
+        );
     install.addListener(_changed);
     setState(() => _install = install);
   }

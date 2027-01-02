@@ -132,5 +132,13 @@ mod tests {
             ..stored
         };
         assert_eq!(*vault.group(id).unwrap(), expected);
+
+        // Nor is it lost by putting an edit over a change of meanwhile.
+        let mut late = named("web");
+        late.settings.port = Some(2222);
+        update_group(&mut vault, id, rev, late, Some(named("web"))).unwrap();
+        let mut expected = expected;
+        expected.settings.port = Some(2222);
+        assert_eq!(*vault.group(id).unwrap(), expected);
     }
 }

@@ -217,7 +217,7 @@ jobs:
           cargo test --release --locked -p vaelik-ghostty --lib copying_a_long_selection -- --ignored --nocapture
           cargo test --release --locked -p vaelik-app --lib -- --ignored --nocapture --test-threads=1 at_scale looks_at_a_busy_terminal logs::tests::waits
           cargo test --release --locked -p vaelik-app --test log_memory -- --ignored --nocapture
-          cargo test --release --locked -p vaelik-ffi --lib at_scale -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-ffi --lib -- --ignored --nocapture --test-threads=1 at_scale
       - name: Stop SSH test servers
         if: always() && runner.os == 'Linux'
         env:

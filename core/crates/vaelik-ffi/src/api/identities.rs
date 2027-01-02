@@ -280,18 +280,21 @@ impl Vaelik {
         })?
     }
 
-    /// Returns the new revision. Fails if it changed since `rev`.
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`.
     pub fn update_identity(
         &self,
         id: String,
         rev: u64,
         spec: IdentitySpec,
+        base: Option<IdentitySpec>,
     ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let iid = super::vault::id(&id)?;
             let edit = spec.into_edit();
-            let rev = library::update_identity(&mut self.app.vault(), iid, rev, edit, None)?;
+            let base = base.map(IdentitySpec::into_edit);
+            let rev = library::update_identity(&mut self.app.vault(), iid, rev, edit, base)?;
             Ok(rev)
         })?
     }

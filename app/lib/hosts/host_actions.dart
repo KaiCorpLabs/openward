@@ -6,11 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
-import '../core/providers.dart';
-import '../core/vault_changes.dart';
+import '../core/library.dart';
 import '../import/import_dialog.dart';
 import '../l10n/l10n.dart';
-import '../src/rust/api/app.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
 import '../tunnels/tunnels.dart';
@@ -42,13 +40,13 @@ bool overSsh(HostView h) => h.protocol == ProtocolKind.ssh;
 /// The actions, for the widget at `context`.
 class HostActions {
   HostActions(this.context, this.ref)
-    : _changes = ref.read(vaultChangesProvider.notifier);
+    : _hosts = ref.read(hostsRepositoryProvider);
 
   final BuildContext context;
   final WidgetRef ref;
 
   /// Taken now: a change can end after the widget that asked for it is gone.
-  final VaultChanges _changes;
+  final HostsRepository _hosts;
 
   void connect(HostView h) => ref.read(tabsProvider.notifier).openHost(h);
 
@@ -62,9 +60,7 @@ class HostActions {
   Future<void> toggleFavorite(HostView h) async {
     await runAction(
       context,
-      () => _changes.write(
-        (app) => app.setFavorite(id: h.id, favorite: h.favorite == null),
-      ),
+      () => _hosts.setFavorite(h.id, favorite: h.favorite == null),
     );
   }
 
@@ -78,20 +74,18 @@ class HostActions {
     final l = context.l10n;
     String? copy;
     final ok = await runAction(context, () async {
-      copy = await _changes.write((app) {
-        final s = app.host(id: h.id).spec;
-        return app.createHost(
-          spec: HostSpec(
-            label: l.copyOfName(s.label),
-            address: s.address,
-            groupId: s.groupId,
-            tags: s.tags,
-            notes: s.notes,
-            settings: s.settings,
-            systemCode: s.systemCode,
-          ),
-        );
-      });
+      final s = _hosts.host(h.id).spec;
+      copy = await _hosts.createHost(
+        HostSpec(
+          label: l.copyOfName(s.label),
+          address: s.address,
+          groupId: s.groupId,
+          tags: s.tags,
+          notes: s.notes,
+          settings: s.settings,
+          systemCode: s.systemCode,
+        ),
+      );
     });
     if (ok && copy != null && context.mounted) await editHost(id: copy);
   }
@@ -104,8 +98,7 @@ class HostActions {
     final group = groupId == null
         ? l.hostsNoGroup
         : ref.read(libraryProvider).group(groupId)?.name ?? '';
-    Future<void> put(String? groupId) =>
-        _changes.write((app) => _putInGroup(app, h.id, groupId));
+    Future<void> put(String? groupId) => _putInGroup(h.id, groupId);
     final ok = await runAction(context, () => put(groupId));
     if (!ok || messenger == null) return;
     showUndoNotice(
@@ -116,17 +109,12 @@ class HostActions {
   }
 
   /// Everything else of the host stays as it is at that moment.
-  static Future<void> _putInGroup(
-    Vaelik app,
-    String id,
-    String? groupId,
-  ) async {
-    final d = app.host(id: id);
+  Future<void> _putInGroup(String id, String? groupId) async {
+    final d = _hosts.host(id);
     final s = d.spec;
-    await app.updateHost(
-      id: id,
-      rev: d.rev,
-      spec: HostSpec(
+    await _hosts.updateHost(
+      d,
+      HostSpec(
         label: s.label,
         address: s.address,
         groupId: groupId,
@@ -136,7 +124,6 @@ class HostActions {
         favorite: s.favorite,
         systemCode: s.systemCode,
       ),
-      base: s,
     );
   }
 
@@ -150,21 +137,20 @@ class HostActions {
   /// notice; a host others jump through stays.
   Future<void> delete(String id, String name, {required bool group}) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     final board = ref.read(tunnelBoardProvider);
     final messenger = ScaffoldMessenger.of(context);
     final ok = await confirmDestructive(
       context,
       title: group ? l.deleteGroupTitle(name) : l.deleteHostTitle(name),
       body: group
-          ? _groupLosses(l, app, id)
+          ? _groupLosses(l, id)
           : l.deleteHostBody(board.ofHost(id).length),
       action: l.delete,
       actionKey: const ValueKey('host.delete.confirm'),
     );
     if (!ok) return;
     try {
-      await _changes.write((app) => app.delete(id: id));
+      await _hosts.delete(id);
     } catch (e) {
       final why = isVaultError(e, VaultErrorKind.inUse)
           ? l.hostInUse(name)
@@ -175,18 +161,18 @@ class HostActions {
     showUndoNotice(
       messenger,
       group ? l.groupDeleted(name) : l.hostDeleted(name),
-      () => _changes.write((app) => app.undoDelete(id: id)),
+      () => _hosts.undoDelete(id),
       // The core forgets what was deleted.
       untilLock: true,
     );
   }
 
   /// What deleting a group does to what is in it.
-  String _groupLosses(AppLocalizations l, Vaelik app, String id) {
+  String _groupLosses(AppLocalizations l, String id) {
     final hosts = ref.read(libraryProvider).countUnder(id);
     SettingsSpec? own;
     try {
-      own = app.group(id: id).spec.settings;
+      own = _hosts.group(id).spec.settings;
     } catch (_) {
       // Not known: better to warn of a loss that is not.
     }
@@ -216,12 +202,11 @@ class HostActions {
   /// now if it is connected; says what came of it.
   Future<void> findOutSystem(HostView h) async {
     final l = context.l10n;
-    final app = ref.read(vaelikProvider);
     final messenger = ScaffoldMessenger.of(context);
     String text;
     try {
-      if (await _changes.write((app) => app.readOsRelease(id: h.id))) {
-        final s = app.host(id: h.id).system;
+      if (await _hosts.readOsRelease(h.id)) {
+        final s = _hosts.host(h.id).system;
         text = systemKnown(s?.code)
             ? l.systemTold(
                 h.label,

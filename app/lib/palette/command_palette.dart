@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/connection.dart' show Phase;
+import '../core/format.dart';
 import '../core/keys.dart';
+import '../core/library.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
@@ -33,8 +35,9 @@ import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
 import '../tabs/close_guard.dart' as guard;
 import '../tabs/drag.dart' show paneTitle;
-import '../tabs/tab_strip.dart' show pageIcon, renameTab, tabTitle;
+import '../tabs/tab_strip.dart' show renameTab;
 import '../tabs/tabs.dart';
+import '../tabs/titles.dart';
 import '../ui/list_focus.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -1129,13 +1132,4 @@ class _PaletteState extends ConsumerState<_Palette> {
       ),
     );
   }
-}
-
-/// How long ago, in a few words: «ahora», «hace 5 min», «hace 3 h»,
-/// «hace 2 d».
-String agoText(AppLocalizations l, Duration d) {
-  if (d.inMinutes < 1) return l.agoNow;
-  if (d.inHours < 1) return l.agoMinutes(d.inMinutes);
-  if (d.inDays < 1) return l.agoHours(d.inHours);
-  return l.agoDays(d.inDays);
 }

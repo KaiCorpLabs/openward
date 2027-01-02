@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/address.dart';
+import '../../core/library.dart';
 import '../../core/platform.dart';
-import '../../core/providers.dart';
 import '../../core/settings.dart';
 import '../../identities/identities.dart';
 import '../../identities/identity_editor.dart';
@@ -276,19 +276,15 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   /// Asks the core, which waits for the vault: once for each build and each
   /// change of the form, not for each field that needs it.
   void _resolve() {
-    final app = ref.read(vaelikProvider);
+    final hosts = ref.read(hostsRepositoryProvider);
     // Drawn behind the lock (a new size, another theme): as it was.
-    if (!vaultOpen(app)) return;
-    _base = app.inherited(
-      groupId: widget.groupId,
-      identity: null,
-      identityId: '',
-    );
+    if (!hosts.readable) return;
+    _base = hosts.inherited(widget.groupId);
     final choice = f.identityChoice;
     _inherited = choice == null
         ? _base
-        : app.inherited(
-            groupId: widget.groupId,
+        : hosts.inherited(
+            widget.groupId,
             identity: choice,
             identityId: choice == IdentityChoice.use ? f.identityId : '',
           );
@@ -1216,7 +1212,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                   isExpanded: true,
                   items: [
                     for (final c in {
-                      ...ref.read(vaelikProvider).charsets(),
+                      ...ref.read(hostsRepositoryProvider).charsets(),
                       ?f.encoding,
                     })
                       DropdownMenuItem(value: c, child: Text(charsetLabel(c))),

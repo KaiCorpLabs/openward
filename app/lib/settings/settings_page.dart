@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../core/library.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
@@ -20,7 +21,6 @@ import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/app.dart';
 import '../src/rust/api/logs.dart' show LogSetIn;
-import '../tabs/tabs.dart';
 import '../core/keys.dart';
 import '../ui/confirm.dart';
 import '../ui/environment.dart';
@@ -32,6 +32,7 @@ import '../welcome/whats_new.dart';
 import 'appearance_page.dart';
 import '../security/settings.dart';
 import 'highlight_rules.dart';
+import 'open.dart';
 import 'report.dart';
 import 'setting_row.dart';
 import '../window/shortcut_table.dart';
@@ -49,29 +50,6 @@ String formatOperatingSystem([String? os]) =>
       final other =>
         other.isEmpty ? other : other[0].toUpperCase() + other.substring(1),
     };
-
-enum SettingsSection { general, appearance, terminal, logs, security }
-
-class SettingsSectionNotifier extends Notifier<SettingsSection> {
-  @override
-  SettingsSection build() => SettingsSection.general;
-
-  void show(SettingsSection section) => state = section;
-}
-
-/// The section Ajustes shows: the last one chosen, or the one asked for.
-final settingsSectionProvider =
-    NotifierProvider<SettingsSectionNotifier, SettingsSection>(
-      SettingsSectionNotifier.new,
-    );
-
-/// Opens Ajustes, at `section` if one is given.
-void openSettings(WidgetRef ref, [SettingsSection? section]) {
-  if (section != null) {
-    ref.read(settingsSectionProvider.notifier).show(section);
-  }
-  ref.read(tabsProvider.notifier).openPage(PageKind.settings);
-}
 
 /// Settings, in a tab of their own. They take effect as they change;
 /// there is nothing to save.

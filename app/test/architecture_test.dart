@@ -8,8 +8,9 @@
 // shows the start page). Those pairs are in [_mutual], which only gets
 // shorter.
 //
-// And what the app reads of the vault is read again by one alone,
-// `VaultChanges`.
+// What the app reads of the vault is read again by one alone,
+// `VaultChanges`. And who calls the core is counted: a page, an editor or a
+// dialog asks the repository of what it shows.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -33,14 +34,12 @@ const _mutual = {
   ('history', 'tabs'),
   ('history', 'terminal'),
   ('home', 'hosts'),
-  ('home', 'logs'),
   ('home', 'palette'),
   ('home', 'tabs'),
   ('hosts', 'identities'),
   ('hosts', 'import'),
   ('hosts', 'keys'),
   ('hosts', 'logs'),
-  ('hosts', 'palette'),
   ('hosts', 'settings'),
   ('hosts', 'snippets'),
   ('hosts', 'tabs'),
@@ -167,6 +166,85 @@ List<String> around(Map<String, String> sources) {
   return found;
 }
 
+/// Who names `vaelikProvider`, which is how the core is called, and how many
+/// times. Only to go down: what a screen needs of hosts, identities, keys,
+/// snippets, tunnels or workspaces, it asks of their repository.
+const _callers = {
+  'core/library.dart': 3,
+  'core/local_documents.dart': 2,
+  'core/providers.dart': 2,
+  'core/vault_changes.dart': 3,
+  'core/vault_state.dart': 2,
+  'home.dart': 2,
+  'identities/identities.dart': 3,
+  'import/import_dialog.dart': 1,
+  'import/programs.dart': 2,
+  'keys/keys.dart': 3,
+  'known_hosts/known_hosts.dart': 1,
+  'known_hosts/known_hosts_page.dart': 2,
+  'logs/log_chip.dart': 1,
+  'logs/log_viewer.dart': 8,
+  'logs/logs.dart': 6,
+  'logs/logs_page.dart': 3,
+  'palette/command_palette.dart': 1,
+  'security/backups.dart': 4,
+  'security/boundary.dart': 5,
+  'security/credentials.dart': 1,
+  'security/new_password.dart': 1,
+  'security/onboarding.dart': 2,
+  'security/quarantine.dart': 2,
+  'security/recovery.dart': 1,
+  'security/settings.dart': 8,
+  'security/start_over.dart': 5,
+  'security/state.dart': 1,
+  'security/unlock.dart': 4,
+  'settings/report.dart': 1,
+  'settings/settings_page.dart': 3,
+  'sftp/transfers.dart': 1,
+  'snippets/snippets.dart': 2,
+  'startup.dart': 1,
+  'tabs/background_work.dart': 1,
+  'tabs/close_guard.dart': 1,
+  'tabs/tabs.dart': 7,
+  'tunnels/tunnels.dart': 3,
+  'welcome/first_run.dart': 1,
+  'window/menu_bar.dart': 1,
+  'workspaces/workspaces.dart': 2,
+};
+
+/// The folders of what has a repository, and the one file of each that
+/// calls the core. That of the hosts is in `core/library.dart`.
+const _repositories = {
+  'hosts': null,
+  'identities': 'identities/identities.dart',
+  'keys': 'keys/keys.dart',
+  'snippets': 'snippets/snippets.dart',
+  'tunnels': 'tunnels/tunnels.dart',
+  'workspaces': 'workspaces/workspaces.dart',
+};
+
+final _core = RegExp(r'\bvaelikProvider\b');
+
+/// How many times each of `sources` names the core.
+Map<String, int> callers(Map<String, String> sources) => {
+  for (final MapEntry(key: path, value: source) in sources.entries)
+    if (_core.allMatches(source.replaceAll(_comment, '')).length case final n
+        when n > 0)
+      path: n,
+};
+
+/// What is wrong with who calls the core, for what `known` allows.
+List<String> calls(Map<String, int> found, Map<String, int> known) => [
+  for (final path in {...found.keys, ...known.keys})
+    if ((found[path] ?? 0, known[path] ?? 0) case (final now, final before)
+        when now != before)
+      now > before
+          ? 'lib/$path names vaelikProvider $now times, not $before: ask a '
+                'repository or a controller'
+          : 'lib/$path names vaelikProvider $now times: lower its $before in '
+                '_callers',
+];
+
 /// The app's own code; Windows lists `lib\ui`.
 Map<String, String> _sources() => {
   for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
@@ -248,6 +326,28 @@ final _ = ref.refresh(keysProvider.future);
     );
   });
 
+  test('it sees who calls the core', () {
+    final found = callers({
+      'hosts/hosts_page.dart': '''
+// Not vaelikProvider.
+final app = ref.read(vaelikProvider);
+ref
+    .read(vaelikProvider)
+    .lockVault();
+''',
+      'keys/keys.dart': 'ref.read(vaelikProvider).keys();',
+      'tabs/tabs.dart': 'ref.read(tabsProvider); // vaelikProvider',
+    });
+    expect(found, {'hosts/hosts_page.dart': 2, 'keys/keys.dart': 1});
+    expect(calls(found, found), isEmpty);
+    // One more than there were, one that is new, and one that is gone.
+    expect(calls(found, {'hosts/hosts_page.dart': 1, 'tabs/tabs.dart': 1}), [
+      contains('hosts/hosts_page.dart names vaelikProvider 2 times, not 1'),
+      contains('keys/keys.dart names vaelikProvider 1 times, not 0'),
+      contains('tabs/tabs.dart names vaelikProvider 0 times: lower'),
+    ]);
+  });
+
   final sources = _sources();
   final graph = graphOf(sources);
 
@@ -268,6 +368,19 @@ final _ = ref.refresh(keysProvider.future);
           'Write with VaultChanges.write, and listen to '
           'vaultChangesProvider.\n${found.join('\n')}',
     );
+  });
+
+  test('no more of the app calls the core than did', () {
+    final wrong = calls(callers(sources), _callers);
+    expect(wrong, isEmpty, reason: wrong.join('\n'));
+  });
+
+  test('what has a repository calls the core from there alone', () {
+    for (final MapEntry(key: folder, value: file) in _repositories.entries) {
+      expect(callers(sources).keys.where((path) => _folder(path) == folder), [
+        ?file,
+      ], reason: 'ask the repository');
+    }
   });
 
   test('the base imports nothing from above it', () {

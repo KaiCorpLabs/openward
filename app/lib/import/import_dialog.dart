@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../hosts/import_ssh_config.dart';
 import '../identities/identities.dart';
@@ -25,12 +26,13 @@ Future<void> showImport(
   bool sshConfig = true,
 }) async {
   final app = ref.read(vaelikProvider);
+  final hosts = ref.read(hostsRepositoryProvider);
   final file = ref.read(sshConfigFileProvider);
   final pick = await showDialog<ImportSource>(
     context: context,
     builder: (_) => _Origin(
       programs: app.installedPrograms,
-      sshConfig: sshConfig ? () => app.previewSshConfig(file: file) : null,
+      sshConfig: sshConfig ? () => hosts.previewSshConfig(file) : null,
     ),
   );
   if (pick == null || !context.mounted) return;

@@ -9,10 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/errors.dart';
-import '../core/providers.dart';
 import '../core/save_file.dart';
-import '../core/ssh_files.dart';
-import '../core/vault_changes.dart';
 import '../identities/identities.dart' show baseName;
 import '../l10n/l10n.dart';
 import '../src/rust/api/keychain.dart';
@@ -42,7 +39,7 @@ Future<void> revealFolder(String dir) async {
 
 /// The key's file in the file manager: chosen, where the system can.
 Future<void> revealKey(WidgetRef ref, SshKey k) async {
-  final file = ref.read(vaelikProvider).keyFilePath(path: k.path);
+  final file = ref.read(keysRepositoryProvider).filePath(k.path);
   if (Platform.isMacOS) {
     await Process.run('open', ['-R', file]);
   } else if (Platform.isWindows) {
@@ -63,7 +60,7 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final to = await chooseSave(k.name);
   if (to == null) return;
   if (!context.mounted) return to.cancel();
-  final app = ref.read(vaelikProvider);
+  final keys = ref.read(keysRepositoryProvider);
   try {
     if (k.path.startsWith('vault:')) {
       final sure = await confirmDestructive(
@@ -85,11 +82,7 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
       );
       if (!sure) return await to.cancel();
     }
-    final private = await app.exportKey(
-      path: k.path,
-      to: to.path,
-      replace: replace,
-    );
+    final private = await keys.export(k.path, to: to.path, replace: replace);
     if (!await to.finish()) return;
     showAnswerNotice(
       messenger,
@@ -109,8 +102,7 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
 Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
-  final changes = ref.read(vaultChangesProvider.notifier);
-  final files = ref.read(sshFilesProvider.notifier);
+  final keys = ref.read(keysRepositoryProvider);
   final stored = isStoredKey(k.path);
   final who = k.usedBy.join(', ');
   final sure = await confirmDestructive(
@@ -131,15 +123,12 @@ Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   if (!sure) return;
   (String, Object)? failed;
   try {
-    if (await changes.write((app) => app.deleteKey(path: k.path))
-        case final f?) {
+    if (await keys.delete(k.path) case final f?) {
       failed = (keyFailureText(l, f, k.name, stored: stored), f);
     }
   } catch (e) {
     failed = (keyThrownText(l, e, l.deleteFailed(errorReason(l, e))), e);
   }
-  // After a failure too, as in a rename: it may be gone.
-  files.changed();
   if (failed case (final text, final e)?) {
     return showErrorNotice(messenger, text, e);
   }
@@ -181,14 +170,11 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
     final name = _name.text.trim();
     if (name == widget.k.name) return Navigator.pop(context);
     // By the time it ends the dialog may be gone, and its `ref` with it.
-    final changes = ref.read(vaultChangesProvider.notifier);
-    final files = ref.read(sshFilesProvider.notifier);
+    final keys = ref.read(keysRepositoryProvider);
     setState(() => _busy = true);
     (String, Object)? failed;
     try {
-      final r = await changes.write(
-        (app) => app.renameKey(path: widget.k.path, name: name),
-      );
+      final r = await keys.rename(widget.k.path, name);
       if (r.failure case final f?) {
         final stored = isStoredKey(widget.k.path);
         failed = (keyFailureText(l, f, name, stored: stored), f);
@@ -196,9 +182,6 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
     } catch (e) {
       failed = (keyThrownText(l, e, saveErrorText(l, e)), e);
     }
-    // After a failure too: a vault that locks meanwhile refuses the answer,
-    // not the change, which may be made.
-    files.changed();
     if (!mounted) {
       if (failed case (final text, final e)?) showLateError(text, e);
       return;
@@ -290,17 +273,14 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
       return setState(() => _error = l.passphrasesDiffer);
     }
     // As in the one above: it may end without the dialog.
-    final changes = ref.read(vaultChangesProvider.notifier);
-    final files = ref.read(sshFilesProvider.notifier);
+    final keys = ref.read(keysRepositoryProvider);
     setState(() => _busy = true);
     (String, Object)? failed;
     try {
-      final failure = await changes.write(
-        (app) => app.changeKeyPassphrase(
-          path: widget.k.path,
-          old: widget.k.encrypted ? _old.text : null,
-          new_: _new.text.isEmpty ? null : _new.text,
-        ),
+      final failure = await keys.changePassphrase(
+        widget.k.path,
+        old: widget.k.encrypted ? _old.text : null,
+        next: _new.text.isEmpty ? null : _new.text,
       );
       if (failure case final f?) {
         failed = (keyFailureText(l, f, widget.k.name), f);
@@ -308,7 +288,6 @@ class _PassphraseState extends ConsumerState<_Passphrase> {
     } catch (e) {
       failed = (keyThrownText(l, e, saveErrorText(l, e)), e);
     }
-    files.changed();
     if (!mounted) {
       // Locking closes this dialog: the window says it.
       if (failed case (final text, final e)?) showLateError(text, e);
@@ -401,20 +380,17 @@ Future<void> storeKeyInVault(
 ) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
-  final changes = ref.read(vaultChangesProvider.notifier);
-  final files = ref.read(sshFilesProvider.notifier);
+  final keys = ref.read(keysRepositoryProvider);
   final how = await showDialog<_StoreHow>(
     context: context,
     builder: (_) => const _StoreKey(),
   );
   if (how == null) return;
   try {
-    final result = await changes.write(
-      (app) => app.storeKeyFile(
-        path: key.path,
-        removeSource: how.remove,
-        passphrase: how.passphrase,
-      ),
+    final result = await keys.store(
+      key.path,
+      removeSource: how.remove,
+      passphrase: how.passphrase,
     );
     if (result.failure case final failure?) {
       showErrorNotice(messenger, l.keyFailed, failure);
@@ -422,7 +398,6 @@ Future<void> storeKeyInVault(
   } catch (e) {
     showErrorNotice(messenger, keyThrownText(l, e, saveErrorText(l, e)), e);
   }
-  files.changed();
 }
 
 typedef _StoreHow = ({String? passphrase, bool remove});

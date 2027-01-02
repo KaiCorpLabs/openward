@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'announcer.dart';
 import 'core/connection.dart' show systemsNotTold;
+import 'core/library.dart';
 import 'core/platform.dart';
 import 'core/providers.dart';
 import 'core/settings.dart';

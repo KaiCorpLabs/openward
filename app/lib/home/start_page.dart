@@ -7,15 +7,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
+import '../core/format.dart';
 import '../core/keys.dart';
+import '../core/library.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
-import '../core/providers.dart';
-import '../core/vault_changes.dart';
 import '../hosts/editors.dart';
 import '../hosts/host_actions.dart' show hostAddress;
 import '../hosts/serial_dialog.dart';
-import '../hosts/sidebar.dart' show HostStatusDot;
+import '../hosts/status.dart' show HostStatusDot;
 import '../import/import_dialog.dart';
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
@@ -25,8 +25,8 @@ import '../src/rust/api/tunnels.dart' show TunnelStateKind;
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart' show TerminalController;
+import '../tunnels/format.dart';
 import '../tunnels/tunnels.dart';
-import '../tunnels/tunnels_page.dart' show forwardText;
 import '../ui/double_click.dart';
 import '../ui/environment.dart';
 import '../ui/list_focus.dart';
@@ -870,13 +870,6 @@ Widget _launcher(
   );
 }
 
-/// How long, in a few words: «menos de 1 min», «38 min», «2 h 14 min».
-String durationText(AppLocalizations l, Duration d) {
-  if (d.inMinutes < 1) return l.durationUnderMinute;
-  if (d.inHours < 1) return l.durationMinutes(d.inMinutes);
-  return l.durationHours(d.inHours, d.inMinutes % 60);
-}
-
 /// Which columns the recent connections have room for, and how wide the
 /// fixed ones are: wider with a bigger text size.
 class _Columns {
@@ -950,11 +943,8 @@ class _Favorites extends ConsumerWidget {
       final from = ids.indexOf(id);
       if (from < 0 || to < 0 || to >= ids.length || from == to) return;
       ids.insert(to, ids.removeAt(from));
-      final changes = ref.read(vaultChangesProvider.notifier);
-      await runAction(
-        context,
-        () => changes.write((app) => app.orderFavorites(ids: ids)),
-      );
+      final hosts = ref.read(hostsRepositoryProvider);
+      await runAction(context, () => hosts.orderFavorites(ids));
     }
 
     return Column(

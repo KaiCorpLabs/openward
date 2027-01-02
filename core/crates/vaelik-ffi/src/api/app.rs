@@ -431,11 +431,11 @@ impl Vaelik {
         })?
     }
 
-    /// Returns the new revision. Fails if the host changed since `rev`.
-    /// Saves `spec` over host `id` as read at `rev`. If it changed
-    /// meanwhile (connecting learned its system, another window) and
-    /// `base` is the spec as it was read, what this one changed goes over
-    /// what is there now: only a field both changed is a conflict.
+    /// Saves `spec` over host `id` as read at `rev`, and returns its new
+    /// revision. If it changed meanwhile (connecting learned its system,
+    /// another window) and `base` is the spec as it was read, what this one
+    /// changed goes over what is there now: only a field both changed is a
+    /// conflict.
     pub fn update_host(
         &self,
         id: String,
@@ -462,12 +462,21 @@ impl Vaelik {
         })?
     }
 
-    pub fn update_group(&self, id: String, rev: u64, spec: GroupSpec) -> Result<u64, VaultError> {
+    /// Returns the new revision. Over one that changed since `rev`, `base`
+    /// (the spec as it was read) does what it does in `update_host`.
+    pub fn update_group(
+        &self,
+        id: String,
+        rev: u64,
+        spec: GroupSpec,
+        base: Option<GroupSpec>,
+    ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let gid = super::vault::id(&id)?;
             let edit = spec.into_edit()?;
-            let rev = library::update_group(&mut self.app.vault(), gid, rev, edit, None)?;
+            let base = base.map(GroupSpec::into_edit).transpose()?;
+            let rev = library::update_group(&mut self.app.vault(), gid, rev, edit, base)?;
             Ok(rev)
         })?
     }
@@ -959,26 +968,20 @@ mod tests {
         assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
     }
 
-    /// UI-148: the core's part of reading the library, that the interface
-    /// waits for after each change. A release measurement, not a check:
-    /// `cargo test --release -p vaelik-ffi --lib at_scale -- --ignored --nocapture`.
-    /// What Dart makes of it is in `app/integration_test/ffi_test.dart`.
-    #[test]
-    #[ignore = "a measurement: run it in release"]
-    fn reading_the_library_at_scale() {
-        let dir = tempfile::tempdir().unwrap();
+    /// An app of its own in `dir`, with twenty groups, each inside the one
+    /// before up to four deep: what a host inherits is looked for all the
+    /// way up.
+    fn with_groups(dir: &std::path::Path) -> (Vaelik, Vec<ItemId>) {
         let local = vaelik_app::Local {
-            home: dir.path().into(),
+            home: dir.into(),
             user: "test".into(),
-            ssh_dir: dir.path().join("ssh"),
-            system_ssh_dir: dir.path().join("etc-ssh"),
+            ssh_dir: dir.join("ssh"),
+            system_ssh_dir: dir.join("etc-ssh"),
             agent: None,
         };
         let ui = Vaelik {
-            app: Arc::new(App::open_as(dir.path(), local).unwrap()),
+            app: Arc::new(App::open_as(dir, local).unwrap()),
         };
-        // Twenty groups, each inside the one before up to four deep: what a
-        // host inherits is looked for all the way up.
         let mut groups: Vec<ItemId> = Vec::new();
         for i in 0..20 {
             let group = Group {
@@ -988,21 +991,36 @@ mod tests {
             };
             groups.push(ui.app.vault().create(Data::Group(group)).unwrap());
         }
-        let mut made = 0;
+        (ui, groups)
+    }
+
+    /// Adds hosts, spread over `groups`, until there are `n`.
+    fn fill(ui: &Vaelik, groups: &[ItemId], n: usize) {
+        let more = (ui.hosts().len()..n)
+            .map(|i| {
+                let host = Host {
+                    label: format!("web-{i}"),
+                    address: format!("web-{i}.example.com"),
+                    group: Some(groups[i % groups.len()]),
+                    ..Host::default()
+                };
+                (ItemId::new(), Data::Host(host))
+            })
+            .collect();
+        ui.app.vault().create_all(more).unwrap();
+    }
+
+    /// UI-148: the core's part of reading the library, that the interface
+    /// waits for after each change. A release measurement, not a check:
+    /// `cargo test --release -p vaelik-ffi --lib -- --ignored --nocapture --test-threads=1 at_scale`.
+    /// What Dart makes of it is in `app/integration_test/ffi_test.dart`.
+    #[test]
+    #[ignore = "a measurement: run it in release"]
+    fn reading_the_library_at_scale() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ui, groups) = with_groups(dir.path());
         for n in [1_000, 5_000, 10_000] {
-            let more = (made..n)
-                .map(|i| {
-                    let host = Host {
-                        label: format!("web-{i}"),
-                        address: format!("web-{i}.example.com"),
-                        group: Some(groups[i % groups.len()]),
-                        ..Host::default()
-                    };
-                    (ItemId::new(), Data::Host(host))
-                })
-                .collect();
-            ui.app.vault().create_all(more).unwrap();
-            made = n;
+            fill(&ui, &groups, n);
             let best = (0..5)
                 .map(|_| {
                     let start = std::time::Instant::now();
@@ -1016,6 +1034,71 @@ mod tests {
             let what = format!("the core's read of {n} hosts, microseconds");
             measured("UI-148", &what, best.as_micros());
             assert!(best < std::time::Duration::from_secs(5), "{best:?}");
+        }
+    }
+
+    /// AR-102: the longest that the interface's thread stands still in
+    /// `hosts` and `groups` while another one writes and imports: both wait
+    /// for the vault, and then read it. Over 8 ms, half a frame, is for
+    /// whoever reads the figure to weigh; the limit here is only for what
+    /// hangs. It runs as [`reading_the_library_at_scale`] does.
+    #[test]
+    #[ignore = "a measurement: run it in release"]
+    fn waiting_for_the_library_at_scale() {
+        use std::thread::{self, sleep};
+        use std::time::{Duration, Instant};
+        const IMPORTED: usize = 1_000;
+        // Between two of each: a thread that takes the vault again at once
+        // may keep the other one out, which nobody's hands do.
+        const REST: Duration = Duration::from_millis(1);
+
+        let dir = tempfile::tempdir().unwrap();
+        let (ui, groups) = with_groups(dir.path());
+        for n in [2_000, 10_000] {
+            fill(&ui, &groups, n);
+            let config = dir.path().join(format!("config-{n}"));
+            let text: String = (0..IMPORTED)
+                .map(|i| format!("Host new-{n}-{i}\n  HostName new-{i}.example.com\n"))
+                .collect();
+            std::fs::write(&config, text).unwrap();
+            let config = config.to_str().unwrap();
+            let id = ui.hosts()[0].id.clone();
+
+            let (hosts, groups) = thread::scope(|s| {
+                let writer = s.spawn(|| {
+                    let write = || {
+                        for favorite in [true, false].repeat(15) {
+                            ui.set_favorite(id.clone(), favorite).unwrap();
+                            sleep(REST);
+                        }
+                    };
+                    write();
+                    let report = ui.import_ssh_config(Some(config.into()), None).unwrap();
+                    assert_eq!(report.created as usize, IMPORTED);
+                    write();
+                });
+                let mut longest = (Duration::ZERO, Duration::ZERO);
+                while !writer.is_finished() {
+                    let start = Instant::now();
+                    let hosts = ui.hosts();
+                    longest.0 = longest.0.max(start.elapsed());
+                    let start = Instant::now();
+                    let read = ui.groups();
+                    longest.1 = longest.1.max(start.elapsed());
+                    // Refused, they would answer at once with nothing.
+                    assert!(hosts.len() >= n && read.len() >= groups.len());
+                    sleep(REST);
+                }
+                writer.join().unwrap();
+                longest
+            });
+            for (what, longest) in [("hosts", hosts), ("groups", groups)] {
+                let what =
+                    format!("the longest wait for {what}, {n} hosts and writing, microseconds");
+                measured("AR-102", &what, longest.as_micros());
+                assert!(longest > Duration::ZERO, "nothing was read");
+                assert!(longest < Duration::from_secs(1), "{what}: {longest:?}");
+            }
         }
     }
 }

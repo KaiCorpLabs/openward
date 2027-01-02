@@ -184,18 +184,22 @@ impl Vaelik {
         })?
     }
 
-    /// Returns the new revision. Fails if it changed since `rev`.
+    /// Returns the new revision. The tabs of `spec` take the place of those
+    /// of `base`, the spec as it was read: with it, one that was only renamed
+    /// since `rev` keeps its new name, and other tabs are a conflict.
     pub fn update_workspace(
         &self,
         id: String,
         rev: u64,
         spec: WorkspaceSpec,
+        base: Option<WorkspaceSpec>,
     ) -> Result<u64, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let wid = super::vault::id(&id)?;
             let edit = spec.into_edit()?;
-            let rev = library::update_workspace(&mut self.app.vault(), wid, rev, edit)?;
+            let base = base.map(WorkspaceSpec::into_edit).transpose()?;
+            let rev = library::update_workspace(&mut self.app.vault(), wid, rev, edit, base)?;
             Ok(rev)
         })?
     }

@@ -6,13 +6,13 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/library.dart';
 import 'package:vaelik/core/ssh_files.dart';
 import 'package:vaelik/core/vault_changes.dart';
 import 'package:vaelik/core/vault_state.dart';
 import 'package:vaelik/identities/identities.dart';
 import 'package:vaelik/keys/keys.dart';
-import 'package:vaelik/known_hosts/known_hosts_page.dart';
+import 'package:vaelik/known_hosts/known_hosts.dart';
 import 'package:vaelik/security/credentials.dart';
 import 'package:vaelik/snippets/snippets.dart';
 import 'package:vaelik/src/rust/api/credentials.dart';
@@ -272,7 +272,7 @@ void main() {
       ..counts.clear()
       ..fill('after');
     container.read(sshFilesProvider.notifier).changed();
-    await tester.pump();
+    await burst(tester);
     expect(reads(), {..._each(0), 'keys': 1, 'identities': 1});
     expect((await container.read(keysProvider.future)).single.name, 'after');
 
@@ -280,7 +280,7 @@ void main() {
       ..counts.clear()
       ..phase(VaultPhase.locked);
     container.read(sshFilesProvider.notifier).changed();
-    await tester.pump();
+    await burst(tester);
     expect(reads(), _each(0), reason: 'opening reads it all');
   });
 

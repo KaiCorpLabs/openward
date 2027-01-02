@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/address.dart' show defaultSerialLine;
-import '../../core/providers.dart';
+import '../../core/library.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/app.dart';
 import '../../src/rust/api/vault.dart';
@@ -186,7 +186,7 @@ class SerialPortField extends ConsumerWidget {
   Future<void> _pick(BuildContext context, WidgetRef ref) async {
     final l = context.l10n;
     final box = context.findRenderObject() as RenderBox?;
-    final ports = await ref.read(vaelikProvider).serialPorts();
+    final ports = await ref.read(hostsRepositoryProvider).serialPorts();
     if (!context.mounted || box == null) return;
     final at = box.localToGlobal(Offset(0, box.size.height));
     final chosen = await showMenu<SerialPortView>(

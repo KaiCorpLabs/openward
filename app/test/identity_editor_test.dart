@@ -18,6 +18,9 @@ import 'phone.dart';
 class _Core extends LockCore {
   IdentitySpec? kept;
 
+  /// What the last save said it had read.
+  IdentitySpec? read;
+
   /// The one there is to edit.
   IdentityView? editing;
   @override
@@ -28,8 +31,10 @@ class _Core extends LockCore {
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
+    IdentitySpec? base,
   }) async {
     calls.add('update $id $rev');
+    read = base;
     kept = spec;
     tellChange();
     return rev + BigInt.one;
@@ -123,6 +128,30 @@ void main() {
     await tester.enterText(path, '/srv/keys/b');
     await save(tester);
     expect(core.kept?.identityFiles, ['/srv/keys/a', '/srv/keys/b']);
+    await endPhone(tester);
+  });
+
+  testWidgets('saved over a change of meanwhile, it says what it read', (
+    tester,
+  ) async {
+    final opened = _identity(
+      spec: const IdentitySpec(label: 'deploy', user: 'ana'),
+    );
+    final core = await open(tester, saved: opened);
+    core
+      ..editing = _identity(
+        spec: const IdentitySpec(label: 'deploy', user: 'ops'),
+      )
+      ..tellChange();
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('identity.label')),
+      'deploy-1',
+    );
+    await save(tester);
+    expect(core.calls, ['update id1 4']);
+    expect(core.kept?.label, 'deploy-1');
+    expect(core.read, same(opened.spec));
     await endPhone(tester);
   });
 

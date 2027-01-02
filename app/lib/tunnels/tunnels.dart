@@ -96,6 +96,55 @@ final tunnelBoardProvider = Provider<TunnelBoard>((ref) {
   return board;
 });
 
+/// What is asked of the core about the saved tunnels, and what changes them.
+/// Not in [TunnelBoard]: asking for that reads them all.
+///
+/// Take it before the first `await`: by the time it is needed the widget
+/// may be gone, and its `ref` with it.
+class TunnelsRepository {
+  TunnelsRepository(this._ref);
+
+  final Ref _ref;
+
+  Vaelik get _app => _ref.read(vaelikProvider);
+  VaultChanges get _changes => _ref.read(vaultChangesProvider.notifier);
+
+  /// Returns its id.
+  Future<String> create(TunnelSpec spec) =>
+      _changes.write((app) => app.createTunnel(spec: spec));
+
+  /// Saves `spec` over `old`, as it was read. What changed meanwhile and what
+  /// was changed here go together; only the same field fails, and for that
+  /// who it lets in and where it takes them are one.
+  Future<void> update(TunnelView old, TunnelSpec spec) => _changes.write(
+    (app) =>
+        app.updateTunnel(id: old.id, rev: old.rev, spec: spec, base: old.spec),
+  );
+
+  /// Closes it too, if it is open.
+  Future<void> delete(String id) => _changes.write((app) => app.delete(id: id));
+
+  /// Only the last one deleted, and not once the vault has locked. It comes
+  /// back closed.
+  Future<void> undoDelete(String id) =>
+      _changes.write((app) => app.undoDelete(id: id));
+
+  /// What would keep a tunnel from listening there right now, here; null
+  /// for nothing.
+  Future<TunnelErrorView?> listenProblem({
+    String? listenAddress,
+    required int port,
+  }) => _app.listenProblem(listenAddress: listenAddress, port: port);
+
+  /// A port near `port` that can be used here, or null.
+  int? freePortNear({String? listenAddress, required int port}) =>
+      _app.freePortNear(listenAddress: listenAddress, port: port);
+}
+
+final tunnelsRepositoryProvider = Provider<TunnelsRepository>(
+  TunnelsRepository.new,
+);
+
 /// Opening a tunnel: when its host is not connected, the connection's
 /// questions (a password, a new host key) show in a dialog.
 class _Opening extends ConnectionController {

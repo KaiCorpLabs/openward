@@ -5,13 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../hosts/editors.dart';
-import '../hosts/sidebar.dart' show hostStatus, hostStatusText, tabConnections;
+import '../hosts/status.dart' show hostStatus, hostStatusText, tabConnections;
 import '../l10n/l10n.dart';
 import '../snippets/palette.dart';
 import '../tabs/close_guard.dart' as guard;
-import '../tabs/tab_strip.dart' show pageIcon, tabTitle;
 import '../tabs/background_work.dart';
 import '../tabs/tabs.dart';
+import '../tabs/titles.dart';
 import '../ui/tokens.dart';
 
 /// The phone's top bar, in place of the tab strip: the drawer with the

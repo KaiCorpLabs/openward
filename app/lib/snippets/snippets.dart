@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/library.dart';
 import '../core/providers.dart';
 import '../core/vault_changes.dart';
 import '../core/vault_state.dart' show securityProvider, vaultVisible;
@@ -39,6 +40,40 @@ class SnippetsNotifier extends Notifier<List<SnippetView>> {
 
 final snippetsProvider = NotifierProvider<SnippetsNotifier, List<SnippetView>>(
   SnippetsNotifier.new,
+);
+
+/// What is asked of the core about snippets, and what changes them. Not
+/// in [SnippetsNotifier]: asking for that reads them all.
+///
+/// Take it before the first `await`: by the time it is needed the widget
+/// may be gone, and its `ref` with it.
+class SnippetsRepository {
+  SnippetsRepository(this._ref);
+
+  final Ref _ref;
+
+  VaultChanges get _changes => _ref.read(vaultChangesProvider.notifier);
+
+  /// Returns its id.
+  Future<String> create(SnippetSpec spec) =>
+      _changes.write((app) => app.createSnippet(spec: spec));
+
+  /// Saves `spec` over `old`, as it was read. What changed meanwhile and what
+  /// was changed here go together; only the same field fails.
+  Future<void> update(SnippetView old, SnippetSpec spec) => _changes.write(
+    (app) =>
+        app.updateSnippet(id: old.id, rev: old.rev, spec: spec, base: old.spec),
+  );
+
+  Future<void> delete(String id) => _changes.write((app) => app.delete(id: id));
+
+  /// Only the last one deleted, and not once the vault has locked.
+  Future<void> undoDelete(String id) =>
+      _changes.write((app) => app.undoDelete(id: id));
+}
+
+final snippetsRepositoryProvider = Provider<SnippetsRepository>(
+  SnippetsRepository.new,
 );
 
 /// `{{name}}`, as the core reads them (an escaped `\{{` is not one).

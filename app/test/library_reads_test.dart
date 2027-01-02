@@ -6,7 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/library.dart';
 import 'package:vaelik/core/vault_changes.dart';
 import 'package:vaelik/home.dart';
 import 'package:vaelik/hosts/host_actions.dart';

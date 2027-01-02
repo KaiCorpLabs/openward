@@ -9,6 +9,7 @@ import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/tunnels.dart';
 import 'package:vaelik/tabs/prompt_card.dart';
+import 'package:vaelik/tunnels/format.dart';
 import 'package:vaelik/tunnels/tunnel_editor.dart';
 import 'package:vaelik/tunnels/tunnels.dart';
 import 'package:vaelik/tunnels/tunnels_page.dart';
