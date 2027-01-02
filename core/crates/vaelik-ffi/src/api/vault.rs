@@ -1,16 +1,17 @@
 //! Hosts and groups as Dart sees them: plain values, ids as strings.
 //!
 //! Editing goes through specs that carry only the fields Vaelik knows;
-//! updates apply them over the stored item, so fields written by a newer
-//! version survive (vaelik-proto).
+//! `vaelik_app::library` saves them over the stored item, so fields written
+//! by a newer version survive.
 
 use std::str::FromStr;
 
 use flutter_rust_bridge::frb;
+use vaelik_app::library::{GroupEdit, HostEdit};
 use vaelik_app::vault::Origin;
 use vaelik_app::vault::proto::{
-    Agent, Backspace, Environment, EnvironmentMark, FlowControl, HostKeyPolicy, ItemId, Jump,
-    Parity, Protocol, Proxy, ProxyServer, Route, SerialLine, Settings, System, SystemSource,
+    Agent, Backspace, Environment, EnvironmentMark, Extra, FlowControl, HostKeyPolicy, ItemId,
+    Jump, Parity, Protocol, Proxy, ProxyServer, Route, SerialLine, Settings, System, SystemSource,
     UseIdentity,
 };
 
@@ -286,8 +287,8 @@ impl SerialLineSpec {
         }
     }
 
-    /// As the vault keeps it, with what a newer version wrote in `old`.
-    pub(crate) fn line(&self, old: Option<&SerialLine>) -> SerialLine {
+    /// As the vault keeps it.
+    pub(crate) fn line(&self) -> SerialLine {
         SerialLine {
             baud: self.baud,
             data_bits: self.data_bits,
@@ -302,7 +303,7 @@ impl SerialLineSpec {
                 FlowKind::Software => FlowControl::Software,
                 FlowKind::Hardware => FlowControl::Hardware,
             },
-            extra: old.map(|o| o.extra.clone()).unwrap_or_default(),
+            extra: Extra::new(),
         }
     }
 }
@@ -397,6 +398,23 @@ pub struct JumpSpec {
     pub address: Option<String>,
     pub user: Option<String>,
     pub port: Option<u16>,
+}
+
+impl JumpSpec {
+    fn into_jump(self) -> anyhow::Result<Jump> {
+        match (self.host_id, self.address) {
+            (Some(host), _) => Ok(Jump::Host(id(&host)?)),
+            (None, Some(host)) => Ok(Jump::Address {
+                host,
+                user: self.user,
+                port: self.port,
+                extra: Extra::new(),
+            }),
+            (None, None) => Err(anyhow::Error::new(vaelik_app::vault::Error::Invalid(
+                "a jump needs a host or an address",
+            ))),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -611,141 +629,83 @@ impl SettingsSpec {
         }
     }
 
-    /// Writes these fields over `s`, keeping what Vaelik does not know.
-    pub(crate) fn apply(&self, s: &mut Settings) -> anyhow::Result<()> {
-        s.user = self.user.clone().filter(|u| !u.is_empty());
-        s.port = self.port;
-        s.identity_files = self.identity_files.clone();
-        s.certificate_files = self.certificate_files.clone();
-        s.identities_only = self.identities_only;
-        s.agent = self.agent.map(|a| match a {
-            AgentKind::Off => Agent::Off,
-            AgentKind::System => Agent::System,
-            AgentKind::Socket => Agent::Socket(self.agent_socket.clone()),
-        });
-        // What a newer version wrote inside them stays: in a jump to the
-        // same address, in the proxy server and in the mark.
-        let jump_extra = |host: &str| match &s.route {
-            Some(Route::Jump(jumps)) => jumps.iter().find_map(|j| match j {
-                Jump::Address { host: h, extra, .. } if h == host => Some(extra.clone()),
-                _ => None,
+    /// As the vault keeps them, for an edit: saving it tidies them up.
+    pub(crate) fn into_settings(self) -> anyhow::Result<Settings> {
+        let identity = identity_choice(self.identity, &self.identity_id)?;
+        let server = ProxyServer {
+            host: self.proxy_host,
+            port: self.proxy_port,
+            user: Some(self.proxy_user).filter(|u| !u.is_empty()),
+            extra: Extra::new(),
+        };
+        // No `..default()`: a new setting has to come here, or no editor
+        // would keep it.
+        Ok(Settings {
+            user: self.user,
+            port: self.port,
+            identity_files: self.identity_files,
+            certificate_files: self.certificate_files,
+            identities_only: self.identities_only,
+            agent: self.agent.map(|a| match a {
+                AgentKind::Off => Agent::Off,
+                AgentKind::System => Agent::System,
+                AgentKind::Socket => Agent::Socket(self.agent_socket),
             }),
-            _ => None,
-        };
-        let jump_extras: Vec<_> = self
-            .jumps
-            .iter()
-            .map(|j| {
-                j.address
-                    .as_deref()
-                    .and_then(jump_extra)
-                    .unwrap_or_default()
-            })
-            .collect();
-        let proxy_extra = match &s.proxy {
-            Some(Proxy::Http(p) | Proxy::Socks5(p)) => p.extra.clone(),
-            _ => Default::default(),
-        };
-        let mark_extra = match &s.environment {
-            Some(Environment::Mark(m)) => m.extra.clone(),
-            _ => Default::default(),
-        };
-        s.route = match self.route {
-            None => None,
-            Some(RouteKind::Direct) => Some(Route::Direct),
-            Some(RouteKind::Command) => Some(Route::Command(self.proxy_command.clone())),
-            Some(RouteKind::Jump) => Some(Route::Jump(
-                self.jumps
-                    .iter()
-                    .zip(jump_extras)
-                    .map(|(j, extra)| match (&j.host_id, &j.address) {
-                        (Some(hid), _) => Ok(Jump::Host(id(hid)?)),
-                        (None, Some(address)) => Ok(Jump::Address {
-                            host: address.clone(),
-                            user: j.user.clone(),
-                            port: j.port,
-                            extra,
-                        }),
-                        (None, None) => Err(anyhow::Error::new(vaelik_app::vault::Error::Invalid(
-                            "a jump needs a host or an address",
-                        ))),
-                    })
-                    .collect::<anyhow::Result<_>>()?,
-            )),
-        };
-        let server = || -> anyhow::Result<ProxyServer> {
-            let host = self.proxy_host.trim();
-            if host.is_empty() || self.proxy_port == 0 {
-                return Err(
-                    vaelik_app::vault::Error::Invalid("a proxy needs a host and a port").into(),
-                );
-            }
-            Ok(ProxyServer {
-                host: host.to_owned(),
-                port: self.proxy_port,
-                user: Some(self.proxy_user.trim().to_owned()).filter(|u| !u.is_empty()),
-                extra: proxy_extra.clone(),
-            })
-        };
-        s.proxy = match self.proxy {
-            None => None,
-            Some(ProxyKind::Off) => Some(Proxy::None),
-            Some(ProxyKind::Http) => Some(Proxy::Http(server()?)),
-            Some(ProxyKind::Socks5) => Some(Proxy::Socks5(server()?)),
-        };
-        s.keepalive_secs = self.keepalive_secs;
-        s.connect_timeout_secs = self.connect_timeout_secs;
-        s.agent_forward = self.agent_forward;
-        s.persistent_session = self.persistent_session;
-        s.term = self.term.clone().filter(|t| !t.is_empty());
-        s.env = self.env.as_ref().map(|env| {
-            env.iter()
-                .map(|v| (v.name.clone(), v.value.clone()))
-                .collect()
-        });
-        s.host_key_policy = self.host_key_policy.map(|p| match p {
-            KeyPolicy::Ask => HostKeyPolicy::Ask,
-            KeyPolicy::AcceptNew => HostKeyPolicy::AcceptNew,
-            KeyPolicy::Strict => HostKeyPolicy::Strict,
-        });
-        s.identity = identity_choice(self.identity, &self.identity_id)?;
-        s.environment = match self.environment {
-            None => None,
-            Some(EnvironmentKind::None) => Some(Environment::None),
-            Some(EnvironmentKind::Mark) => {
-                let name = self.environment_name.trim();
-                if name.is_empty() {
-                    return Err(
-                        vaelik_app::vault::Error::Invalid("an environment needs a name").into(),
-                    );
-                }
-                let short = self.environment_short.trim();
-                Some(Environment::Mark(EnvironmentMark {
-                    name: name.to_owned(),
-                    short: if short.is_empty() { name } else { short }.to_owned(),
-                    color: self.environment_color.trim().to_owned(),
-                    extra: mark_extra,
-                }))
-            }
-        };
-        s.read_os_release = self.read_os_release;
-        s.session_log = self.session_log;
-        s.legacy_host_keys = self.legacy_host_keys;
-        s.protocol = self.protocol.map(ProtocolKind::proto);
-        s.serial = self.serial.map(|l| l.line(s.serial.as_ref()));
-        s.mosh = self.mosh;
-        s.mosh_server = self.mosh_server.clone().filter(|m| !m.trim().is_empty());
-        s.encoding = self
-            .encoding
-            .as_deref()
-            .map(str::trim)
-            .filter(|e| !e.is_empty())
-            .map(str::to_lowercase);
-        s.backspace = self.backspace.map(BackspaceKind::proto);
-        // Empty here is the app's own colors, over a group's scheme.
-        s.terminal_scheme = self.terminal_scheme.as_deref().map(|t| t.trim().to_owned());
-        s.startup_snippet = self.startup_snippet.as_deref().map(|t| t.trim().to_owned());
-        Ok(())
+            route: match self.route {
+                None => None,
+                Some(RouteKind::Direct) => Some(Route::Direct),
+                Some(RouteKind::Command) => Some(Route::Command(self.proxy_command)),
+                Some(RouteKind::Jump) => Some(Route::Jump(
+                    self.jumps
+                        .into_iter()
+                        .map(JumpSpec::into_jump)
+                        .collect::<anyhow::Result<_>>()?,
+                )),
+            },
+            proxy: self.proxy.map(|p| match p {
+                ProxyKind::Off => Proxy::None,
+                ProxyKind::Http => Proxy::Http(server),
+                ProxyKind::Socks5 => Proxy::Socks5(server),
+            }),
+            keepalive_secs: self.keepalive_secs,
+            connect_timeout_secs: self.connect_timeout_secs,
+            agent_forward: self.agent_forward,
+            persistent_session: self.persistent_session,
+            term: self.term,
+            env: self
+                .env
+                .map(|env| env.into_iter().map(|v| (v.name, v.value)).collect()),
+            host_key_policy: self.host_key_policy.map(|p| match p {
+                KeyPolicy::Ask => HostKeyPolicy::Ask,
+                KeyPolicy::AcceptNew => HostKeyPolicy::AcceptNew,
+                KeyPolicy::Strict => HostKeyPolicy::Strict,
+            }),
+            // No editor shows these two: saving keeps the stored ones.
+            known_hosts_files: None,
+            global_known_hosts_files: None,
+            legacy_host_keys: self.legacy_host_keys,
+            identity,
+            environment: self.environment.map(|e| match e {
+                EnvironmentKind::None => Environment::None,
+                EnvironmentKind::Mark => Environment::Mark(EnvironmentMark {
+                    name: self.environment_name,
+                    short: self.environment_short,
+                    color: self.environment_color,
+                    extra: Extra::new(),
+                }),
+            }),
+            read_os_release: self.read_os_release,
+            session_log: self.session_log,
+            protocol: self.protocol.map(ProtocolKind::proto),
+            serial: self.serial.map(|l| l.line()),
+            mosh: self.mosh,
+            mosh_server: self.mosh_server,
+            encoding: self.encoding,
+            backspace: self.backspace.map(BackspaceKind::proto),
+            terminal_scheme: self.terminal_scheme,
+            startup_snippet: self.startup_snippet,
+            extra: Extra::new(),
+        })
     }
 }
 
@@ -813,178 +773,30 @@ pub struct HostSpec {
     pub system_code: Option<String>,
 }
 
-/// Three ways: what an editor changed from what it read (`base`) goes over
-/// what is there now (`theirs`); a field both changed, each its own way,
-/// is a conflict (`None`).
-fn pick<T: PartialEq>(base: &T, mine: T, theirs: T) -> Option<T> {
-    if mine == *base || mine == theirs {
-        Some(theirs)
-    } else if theirs == *base {
-        Some(mine)
-    } else {
-        None
-    }
-}
-
-impl SettingsSpec {
-    /// [`pick`] field by field; those that go together (an agent and its
-    /// socket, a route and its jumps, a proxy and its server, an identity
-    /// and its id, a mark and its name) as one.
-    pub(crate) fn merge(base: &Self, mine: Self, theirs: Self) -> Option<Self> {
-        let b = base.clone();
-        let (agent, agent_socket) = pick(
-            &(b.agent, b.agent_socket),
-            (mine.agent, mine.agent_socket),
-            (theirs.agent, theirs.agent_socket),
-        )?;
-        let (route, jumps, proxy_command) = pick(
-            &(b.route, b.jumps, b.proxy_command),
-            (mine.route, mine.jumps, mine.proxy_command),
-            (theirs.route, theirs.jumps, theirs.proxy_command),
-        )?;
-        let (proxy, proxy_host, proxy_port, proxy_user) = pick(
-            &(b.proxy, b.proxy_host, b.proxy_port, b.proxy_user),
-            (
-                mine.proxy,
-                mine.proxy_host,
-                mine.proxy_port,
-                mine.proxy_user,
-            ),
-            (
-                theirs.proxy,
-                theirs.proxy_host,
-                theirs.proxy_port,
-                theirs.proxy_user,
-            ),
-        )?;
-        let (identity, identity_id) = pick(
-            &(b.identity, b.identity_id),
-            (mine.identity, mine.identity_id),
-            (theirs.identity, theirs.identity_id),
-        )?;
-        let (environment, environment_name, environment_short, environment_color) = pick(
-            &(
-                b.environment,
-                b.environment_name,
-                b.environment_short,
-                b.environment_color,
-            ),
-            (
-                mine.environment,
-                mine.environment_name,
-                mine.environment_short,
-                mine.environment_color,
-            ),
-            (
-                theirs.environment,
-                theirs.environment_name,
-                theirs.environment_short,
-                theirs.environment_color,
-            ),
-        )?;
-        Some(Self {
-            user: pick(&base.user, mine.user, theirs.user)?,
-            port: pick(&base.port, mine.port, theirs.port)?,
-            identity_files: pick(
-                &base.identity_files,
-                mine.identity_files,
-                theirs.identity_files,
-            )?,
-            certificate_files: pick(
-                &base.certificate_files,
-                mine.certificate_files,
-                theirs.certificate_files,
-            )?,
-            identities_only: pick(
-                &base.identities_only,
-                mine.identities_only,
-                theirs.identities_only,
-            )?,
-            agent,
-            agent_socket,
-            route,
-            jumps,
-            proxy_command,
-            proxy,
-            proxy_host,
-            proxy_port,
-            proxy_user,
-            keepalive_secs: pick(
-                &base.keepalive_secs,
-                mine.keepalive_secs,
-                theirs.keepalive_secs,
-            )?,
-            connect_timeout_secs: pick(
-                &base.connect_timeout_secs,
-                mine.connect_timeout_secs,
-                theirs.connect_timeout_secs,
-            )?,
-            agent_forward: pick(
-                &base.agent_forward,
-                mine.agent_forward,
-                theirs.agent_forward,
-            )?,
-            persistent_session: pick(
-                &base.persistent_session,
-                mine.persistent_session,
-                theirs.persistent_session,
-            )?,
-            term: pick(&base.term, mine.term, theirs.term)?,
-            env: pick(&base.env, mine.env, theirs.env)?,
-            host_key_policy: pick(
-                &base.host_key_policy,
-                mine.host_key_policy,
-                theirs.host_key_policy,
-            )?,
-            legacy_host_keys: pick(
-                &base.legacy_host_keys,
-                mine.legacy_host_keys,
-                theirs.legacy_host_keys,
-            )?,
-            identity,
-            identity_id,
-            environment,
-            environment_name,
-            environment_short,
-            environment_color,
-            read_os_release: pick(
-                &base.read_os_release,
-                mine.read_os_release,
-                theirs.read_os_release,
-            )?,
-            session_log: pick(&base.session_log, mine.session_log, theirs.session_log)?,
-            protocol: pick(&base.protocol, mine.protocol, theirs.protocol)?,
-            serial: pick(&base.serial, mine.serial, theirs.serial)?,
-            mosh: pick(&base.mosh, mine.mosh, theirs.mosh)?,
-            mosh_server: pick(&base.mosh_server, mine.mosh_server, theirs.mosh_server)?,
-            encoding: pick(&base.encoding, mine.encoding, theirs.encoding)?,
-            backspace: pick(&base.backspace, mine.backspace, theirs.backspace)?,
-            terminal_scheme: pick(
-                &base.terminal_scheme,
-                mine.terminal_scheme,
-                theirs.terminal_scheme,
-            )?,
-            startup_snippet: pick(
-                &base.startup_snippet,
-                mine.startup_snippet,
-                theirs.startup_snippet,
-            )?,
-        })
-    }
-}
-
 impl HostSpec {
-    /// [`pick`] field by field, and the settings by [`SettingsSpec::merge`].
-    pub(crate) fn merge(base: &Self, mine: Self, theirs: Self) -> Option<Self> {
-        Some(Self {
-            label: pick(&base.label, mine.label, theirs.label)?,
-            address: pick(&base.address, mine.address, theirs.address)?,
-            group_id: pick(&base.group_id, mine.group_id, theirs.group_id)?,
-            tags: pick(&base.tags, mine.tags, theirs.tags)?,
-            notes: pick(&base.notes, mine.notes, theirs.notes)?,
-            settings: SettingsSpec::merge(&base.settings, mine.settings, theirs.settings)?,
-            favorite: pick(&base.favorite, mine.favorite, theirs.favorite)?,
-            system_code: pick(&base.system_code, mine.system_code, theirs.system_code)?,
+    pub(crate) fn of(edit: HostEdit) -> Self {
+        Self {
+            label: edit.label,
+            address: edit.address,
+            group_id: edit.group.map(|g| g.to_string()),
+            tags: edit.tags,
+            notes: edit.notes,
+            settings: SettingsSpec::from_settings(&edit.settings),
+            favorite: edit.favorite,
+            system_code: edit.system_code,
+        }
+    }
+
+    pub(crate) fn into_edit(self) -> anyhow::Result<HostEdit> {
+        Ok(HostEdit {
+            label: self.label,
+            address: self.address,
+            group: opt_id(&self.group_id)?,
+            tags: self.tags,
+            notes: self.notes,
+            settings: self.settings.into_settings()?,
+            favorite: self.favorite,
+            system_code: self.system_code,
         })
     }
 }
@@ -996,6 +808,24 @@ pub struct GroupSpec {
     pub parent_id: Option<String>,
     #[frb(default = "const SettingsSpec()")]
     pub settings: SettingsSpec,
+}
+
+impl GroupSpec {
+    pub(crate) fn of(edit: GroupEdit) -> Self {
+        Self {
+            name: edit.name,
+            parent_id: edit.parent.map(|p| p.to_string()),
+            settings: SettingsSpec::from_settings(&edit.settings),
+        }
+    }
+
+    pub(crate) fn into_edit(self) -> anyhow::Result<GroupEdit> {
+        Ok(GroupEdit {
+            name: self.name,
+            parent: opt_id(&self.parent_id)?,
+            settings: self.settings.into_settings()?,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1157,49 +987,79 @@ mod tests {
             ..Settings::default()
         };
         let spec = SettingsSpec::from_settings(&settings);
-        let mut back = Settings::default();
-        spec.apply(&mut back).unwrap();
-        assert_eq!(back, settings);
+        assert_eq!(spec.into_settings().unwrap(), settings);
     }
 
-    /// An edit over a host that changed meanwhile: what each side changed
-    /// stays; the same field changed both ways is a conflict.
+    /// Every setting an editor shows comes back as it went, and so does the
+    /// rest of a host and of a group.
     #[test]
-    fn edits_merge_three_ways() {
-        let base = HostSpec {
+    fn hosts_and_groups_round_trip_through_their_specs() {
+        let settings = SettingsSpec {
+            user: Some("ops".into()),
+            port: Some(2222),
+            identity_files: Some(vec!["~/.ssh/ops".into()]),
+            certificate_files: Some(vec![]),
+            identities_only: Some(true),
+            agent: Some(AgentKind::System),
+            agent_socket: String::new(),
+            route: Some(RouteKind::Command),
+            jumps: vec![],
+            proxy_command: "nc %h %p".into(),
+            proxy: Some(ProxyKind::Socks5),
+            proxy_host: "proxy".into(),
+            proxy_port: 1080,
+            proxy_user: "ana".into(),
+            keepalive_secs: Some(30),
+            connect_timeout_secs: Some(10),
+            agent_forward: Some(true),
+            persistent_session: Some(true),
+            term: Some("xterm".into()),
+            env: Some(vec![EnvVar {
+                name: "LANG".into(),
+                value: "C".into(),
+            }]),
+            host_key_policy: Some(KeyPolicy::AcceptNew),
+            legacy_host_keys: Some(true),
+            identity: Some(IdentityChoice::None),
+            identity_id: String::new(),
+            environment: Some(EnvironmentKind::Mark),
+            environment_name: "Producción".into(),
+            environment_short: "prod".into(),
+            environment_color: "red".into(),
+            read_os_release: Some(true),
+            session_log: Some(false),
+            protocol: Some(ProtocolKind::Telnet),
+            serial: Some(SerialLineSpec {
+                baud: 115_200,
+                data_bits: 7,
+                parity: ParityKind::Even,
+                stop_bits: 2,
+                flow: FlowKind::Hardware,
+            }),
+            mosh: Some(true),
+            mosh_server: Some("/opt/mosh-server".into()),
+            encoding: Some("cp437".into()),
+            backspace: Some(BackspaceKind::ControlH),
+            terminal_scheme: Some("Nord".into()),
+            startup_snippet: Some(String::new()),
+        };
+        let host = HostSpec {
             label: "web".into(),
             address: "web.example.com".into(),
-            settings: SettingsSpec {
-                port: Some(22),
-                ..SettingsSpec::default()
-            },
-            ..HostSpec::default()
+            group_id: Some(ItemId::new().to_string()),
+            tags: vec!["prod".into()],
+            notes: Some("rack 4".into()),
+            settings: settings.clone(),
+            favorite: true,
+            system_code: Some("deb".into()),
         };
-        let mut mine = base.clone();
-        mine.label = "web-1".into();
-        mine.settings.user = Some("ops".into());
-        let mut theirs = base.clone();
-        theirs.favorite = true;
-        theirs.settings.port = Some(2222);
-        let merged = HostSpec::merge(&base, mine.clone(), theirs.clone()).unwrap();
-        assert_eq!(merged.label, "web-1");
-        assert_eq!(merged.settings.user.as_deref(), Some("ops"));
-        assert_eq!(merged.settings.port, Some(2222));
-        assert!(merged.favorite);
-
-        theirs.label = "web-2".into();
-        assert_eq!(
-            HostSpec::merge(&base, mine, theirs),
-            None,
-            "both renamed it"
-        );
-        // A route and its jumps go as one.
-        let mut mine = base.clone();
-        mine.settings.route = Some(RouteKind::Command);
-        mine.settings.proxy_command = "nc %h %p".into();
-        let mut theirs = base.clone();
-        theirs.settings.proxy_command = "ssh -W %h:%p bastion".into();
-        assert_eq!(HostSpec::merge(&base, mine, theirs), None);
+        assert_eq!(HostSpec::of(host.clone().into_edit().unwrap()), host);
+        let group = GroupSpec {
+            name: "web".into(),
+            parent_id: Some(ItemId::new().to_string()),
+            settings,
+        };
+        assert_eq!(GroupSpec::of(group.clone().into_edit().unwrap()), group);
     }
 
     /// The core's errors reach the app by kind, with their text for
@@ -1233,6 +1093,10 @@ mod tests {
             kind(E::SetAside(ItemId::new()).into()),
             VaultErrorKind::Damaged
         );
+        // What saving an edit says of one that misses something.
+        let invalid = VaultError::from(E::Invalid("a proxy needs a host and a port"));
+        assert_eq!(invalid.kind, VaultErrorKind::Invalid);
+        assert_eq!(invalid.message, "a proxy needs a host and a port");
         assert_eq!(kind(E::BeforeRename.into()), VaultErrorKind::BeforeRename);
         assert_eq!(kind(anyhow::anyhow!("other")), VaultErrorKind::Other);
         let locked = VaultError::from(E::Locked);
@@ -1243,31 +1107,17 @@ mod tests {
         assert!(installed.message.contains("was installed; reopen"));
     }
 
+    /// The core has no way to say it, so it is caught on the way in.
     #[test]
-    fn settings_that_miss_something_are_invalid() {
+    fn a_jump_to_nowhere_is_invalid() {
         let jump = SettingsSpec {
             route: Some(RouteKind::Jump),
             jumps: vec![JumpSpec::default()],
             ..SettingsSpec::default()
         };
-        let proxy = SettingsSpec {
-            proxy: Some(ProxyKind::Http),
-            proxy_port: 8080,
-            ..SettingsSpec::default()
-        };
-        let mark = SettingsSpec {
-            environment: Some(EnvironmentKind::Mark),
-            ..SettingsSpec::default()
-        };
-        for (spec, message) in [
-            (jump, "a jump needs a host or an address"),
-            (proxy, "a proxy needs a host and a port"),
-            (mark, "an environment needs a name"),
-        ] {
-            let e = VaultError::from(spec.apply(&mut Settings::default()).unwrap_err());
-            assert_eq!(e.kind, VaultErrorKind::Invalid, "{message}");
-            assert_eq!(e.message, message);
-        }
+        let e = VaultError::from(jump.into_settings().unwrap_err());
+        assert_eq!(e.kind, VaultErrorKind::Invalid);
+        assert_eq!(e.message, "a jump needs a host or an address");
     }
 
     /// A wrong password or kit is told apart from data that is damaged:
@@ -1333,53 +1183,5 @@ mod tests {
             open(&damaged, b"public password"),
             Some(VaultErrorKind::Storage)
         );
-    }
-
-    /// Saving from the editor keeps what a newer version wrote inside a
-    /// jump, the proxy server and the mark: the editor only knows the rest.
-    #[test]
-    fn saving_keeps_what_a_newer_version_wrote_inside() {
-        let future = || {
-            let mut extra = vaelik_app::vault::proto::Extra::new();
-            extra.insert("future".into(), true.into());
-            extra
-        };
-        let mut settings = Settings {
-            route: Some(Route::Jump(vec![Jump::Address {
-                host: "bastion".into(),
-                user: None,
-                port: None,
-                extra: future(),
-            }])),
-            proxy: Some(Proxy::Socks5(ProxyServer {
-                host: "proxy".into(),
-                port: 1080,
-                user: None,
-                extra: future(),
-            })),
-            environment: Some(Environment::Mark(EnvironmentMark {
-                name: "Producción".into(),
-                short: "prod".into(),
-                color: "red".into(),
-                extra: future(),
-            })),
-            ..Settings::default()
-        };
-        let mut spec = SettingsSpec::from_settings(&settings);
-        spec.environment_color = "orange".into();
-        spec.proxy_port = 1081;
-        spec.apply(&mut settings).unwrap();
-        let Some(Route::Jump(jumps)) = &settings.route else {
-            panic!("no jumps")
-        };
-        assert!(matches!(&jumps[0], Jump::Address { extra, .. } if *extra == future()));
-        let Some(Proxy::Socks5(proxy)) = &settings.proxy else {
-            panic!("no proxy")
-        };
-        assert_eq!((proxy.port, &proxy.extra), (1081, &future()));
-        let Some(Environment::Mark(mark)) = &settings.environment else {
-            panic!("no mark")
-        };
-        assert_eq!((mark.color.as_str(), &mark.extra), ("orange", &future()));
     }
 }

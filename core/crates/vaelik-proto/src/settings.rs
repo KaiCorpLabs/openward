@@ -15,8 +15,80 @@ pub const IDENTITY_FIELDS: &[&str] = &[
     "agent",
 ];
 
-/// Declares the settings once: the struct, its field names and the overlay
-/// that inheritance is built on.
+/// Three ways: what an edit changed from what it read (`base`) goes over
+/// what is there now (`theirs`); what both changed, each its own way, is a
+/// conflict (`None`).
+pub fn pick<T: PartialEq>(base: &T, mine: T, theirs: T) -> Option<T> {
+    if mine == *base || mine == theirs {
+        Some(theirs)
+    } else if theirs == *base {
+        Some(mine)
+    } else {
+        None
+    }
+}
+
+/// A setting without what a newer version wrote inside it. Each type says
+/// it, so that one with an `extra` cannot be forgotten.
+trait Known: Sized {
+    fn known(self) -> Self {
+        self
+    }
+}
+
+impl Known for String {}
+impl Known for bool {}
+impl Known for u16 {}
+impl Known for u32 {}
+impl Known for Vec<String> {}
+impl Known for BTreeMap<String, String> {}
+impl Known for Agent {}
+impl Known for Backspace {}
+impl Known for HostKeyPolicy {}
+impl Known for Protocol {}
+impl Known for UseIdentity {}
+
+impl Known for Route {
+    fn known(mut self) -> Self {
+        if let Self::Jump(jumps) = &mut self {
+            for jump in jumps {
+                match jump {
+                    Jump::Host(_) => {}
+                    Jump::Address { extra, .. } => extra.clear(),
+                }
+            }
+        }
+        self
+    }
+}
+
+impl Known for Proxy {
+    fn known(mut self) -> Self {
+        if let Self::Http(server) | Self::Socks5(server) = &mut self {
+            server.extra.clear();
+        }
+        self
+    }
+}
+
+impl Known for Environment {
+    fn known(mut self) -> Self {
+        if let Self::Mark(mark) = &mut self {
+            mark.extra.clear();
+        }
+        self
+    }
+}
+
+impl Known for SerialLine {
+    fn known(mut self) -> Self {
+        self.extra.clear();
+        self
+    }
+}
+
+/// Declares the settings once: the struct, its field names, the overlay
+/// that inheritance is built on and the merge of an edit.
 macro_rules! settings {
     ($( $(#[doc = $doc:literal])* $name:ident: $ty:ty, )*) => {
         /// Every field is optional: `None` means "inherit".
@@ -46,6 +118,35 @@ macro_rules! settings {
                     if let Some(value) = &layer.$name {
                         self.$name = Some(value.clone());
                         set(stringify!($name));
+                    }
+                )*
+            }
+
+            /// [`pick`] setting by setting, each as a whole: an agent goes
+            /// with its socket, a route with its jumps. Compare what is
+            /// [`Settings::known`] when an edit cannot carry the rest.
+            pub fn merge(base: &Settings, mine: Settings, theirs: Settings) -> Option<Settings> {
+                Some(Settings {
+                    $($name: pick(&base.$name, mine.$name, theirs.$name)?,)*
+                    extra: pick(&base.extra, mine.extra, theirs.extra)?,
+                })
+            }
+
+            /// These settings without what a newer version wrote, here or
+            /// inside one of them: what an editor can show and give back.
+            pub fn known(&self) -> Settings {
+                Settings {
+                    $($name: self.$name.clone().map(Known::known),)*
+                    extra: Extra::new(),
+                }
+            }
+
+            /// Takes one setting from `from`, set there or not.
+            #[cfg(test)]
+            fn take(&mut self, name: &str, from: &Settings) {
+                $(
+                    if name == stringify!($name) {
+                        self.$name = from.$name.clone();
                     }
                 )*
             }
@@ -309,4 +410,198 @@ pub enum HostKeyPolicy {
     AcceptNew,
     /// Refuse it: only known keys and certified hosts get in.
     Strict,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn future() -> Extra {
+        [("future".to_owned(), ciborium::Value::Bool(true))].into()
+    }
+
+    /// Every setting set. No `..default()`: a new one has to come here.
+    fn full() -> Settings {
+        Settings {
+            user: Some("ops".into()),
+            port: Some(2222),
+            identity_files: Some(vec!["~/.ssh/ops".into()]),
+            certificate_files: Some(vec!["~/.ssh/ops-cert.pub".into()]),
+            identities_only: Some(true),
+            agent: Some(Agent::Socket("~/agent.sock".into())),
+            route: Some(Route::Jump(vec![
+                Jump::Host(ItemId::from_bytes([7; 16])),
+                Jump::Address {
+                    host: "bastion".into(),
+                    user: None,
+                    port: Some(22),
+                    extra: Extra::new(),
+                },
+            ])),
+            proxy: Some(Proxy::Http(ProxyServer {
+                host: "proxy".into(),
+                port: 8080,
+                user: None,
+                extra: Extra::new(),
+            })),
+            keepalive_secs: Some(30),
+            connect_timeout_secs: Some(10),
+            agent_forward: Some(true),
+            persistent_session: Some(true),
+            term: Some("xterm".into()),
+            env: Some([("LANG".to_owned(), "C".to_owned())].into()),
+            host_key_policy: Some(HostKeyPolicy::Strict),
+            known_hosts_files: Some(vec!["~/.ssh/known".into()]),
+            global_known_hosts_files: Some(vec!["/etc/ssh/known".into()]),
+            legacy_host_keys: Some(true),
+            identity: Some(UseIdentity::Id(ItemId::from_bytes([9; 16]))),
+            environment: Some(Environment::Mark(EnvironmentMark {
+                name: "Producción".into(),
+                short: "prod".into(),
+                color: "red".into(),
+                extra: Extra::new(),
+            })),
+            read_os_release: Some(true),
+            session_log: Some(true),
+            protocol: Some(Protocol::Telnet),
+            serial: Some(SerialLine::default()),
+            mosh: Some(true),
+            mosh_server: Some("/opt/mosh-server".into()),
+            encoding: Some("cp437".into()),
+            backspace: Some(Backspace::ControlH),
+            terminal_scheme: Some("Nord".into()),
+            startup_snippet: Some("one".into()),
+            extra: Extra::new(),
+        }
+    }
+
+    /// Every setting set to something else.
+    fn other() -> Settings {
+        Settings {
+            user: Some("root".into()),
+            port: Some(22),
+            identity_files: Some(vec![]),
+            certificate_files: Some(vec![]),
+            identities_only: Some(false),
+            agent: Some(Agent::Off),
+            route: Some(Route::Command("nc %h %p".into())),
+            proxy: Some(Proxy::None),
+            keepalive_secs: Some(0),
+            connect_timeout_secs: Some(60),
+            agent_forward: Some(false),
+            persistent_session: Some(false),
+            term: Some("vt100".into()),
+            env: Some(BTreeMap::new()),
+            host_key_policy: Some(HostKeyPolicy::Ask),
+            known_hosts_files: Some(vec![]),
+            global_known_hosts_files: Some(vec![]),
+            legacy_host_keys: Some(false),
+            identity: Some(UseIdentity::None),
+            environment: Some(Environment::None),
+            read_os_release: Some(false),
+            session_log: Some(false),
+            protocol: Some(Protocol::Ssh),
+            serial: Some(SerialLine {
+                baud: 115_200,
+                ..SerialLine::default()
+            }),
+            mosh: Some(false),
+            mosh_server: Some("/usr/bin/mosh-server".into()),
+            encoding: Some("utf-8".into()),
+            backspace: Some(Backspace::Delete),
+            terminal_scheme: Some(String::new()),
+            startup_snippet: Some(String::new()),
+            extra: Extra::new(),
+        }
+    }
+
+    /// For each setting: what one side changed stays with what the other
+    /// did, and both changing it is a conflict unless they agree.
+    #[test]
+    fn each_setting_merges_three_ways() {
+        let (none, full, other) = (Settings::default(), full(), other());
+        for name in Settings::FIELDS {
+            let only = |from: &Settings| {
+                let mut s = Settings::default();
+                s.take(name, from);
+                s
+            };
+            let without = |from: &Settings| {
+                let mut s = from.clone();
+                s.take(name, &none);
+                s
+            };
+            let (mine, theirs) = (only(&full), only(&other));
+            assert_ne!(mine, none, "{name}");
+            assert_ne!(mine, theirs, "{name}");
+            // Set here, and the rest there; then the other way around.
+            let rest = without(&full);
+            for (mine, theirs) in [(&mine, &rest), (&rest, &mine)] {
+                assert_eq!(
+                    Settings::merge(&none, mine.clone(), theirs.clone()).as_ref(),
+                    Some(&full),
+                    "{name}"
+                );
+            }
+            // Back to inheriting it is a change too.
+            assert_eq!(
+                Settings::merge(&full, rest.clone(), full.clone()),
+                Some(rest),
+                "{name}"
+            );
+            assert_eq!(
+                Settings::merge(&none, mine.clone(), mine.clone()).as_ref(),
+                Some(&mine),
+                "{name}"
+            );
+            assert_eq!(Settings::merge(&none, mine, theirs), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn known_leaves_out_what_a_newer_version_wrote() {
+        let mut newer = full();
+        newer.extra = future();
+        let Some(Route::Jump(jumps)) = &mut newer.route else {
+            panic!("no jumps")
+        };
+        let Jump::Address { extra, .. } = &mut jumps[1] else {
+            panic!("no address")
+        };
+        *extra = future();
+        let Some(Proxy::Http(server)) = &mut newer.proxy else {
+            panic!("no proxy")
+        };
+        server.extra = future();
+        let Some(Environment::Mark(mark)) = &mut newer.environment else {
+            panic!("no mark")
+        };
+        mark.extra = future();
+        newer.serial.as_mut().unwrap().extra = future();
+        assert_eq!(newer.known(), full());
+
+        let socks = |extra| Settings {
+            proxy: Some(Proxy::Socks5(ProxyServer {
+                host: "proxy".into(),
+                port: 1080,
+                user: None,
+                extra,
+            })),
+            ..Settings::default()
+        };
+        assert_eq!(socks(future()).known(), socks(Extra::new()));
+    }
+
+    /// What only the stored side has is not lost by merging.
+    #[test]
+    fn merging_keeps_what_a_newer_version_wrote() {
+        let newer = Settings {
+            extra: future(),
+            ..full()
+        };
+        let mut mine = full();
+        mine.port = Some(1);
+        let merged = Settings::merge(&full(), mine, newer).unwrap();
+        assert_eq!((merged.port, merged.extra), (Some(1), future()));
+    }
 }

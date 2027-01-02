@@ -17,6 +17,7 @@ pub mod import;
 pub mod keychain;
 pub mod keys;
 pub mod known;
+pub mod library;
 pub mod local;
 pub mod logs;
 pub mod plan;
